@@ -199,6 +199,21 @@ tr[data-go]{cursor:pointer}tr[data-go]:hover td{background:var(--hov)}
 .more{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
 textarea.in{width:100%;min-height:110px;resize:vertical;font:inherit}
 </style>
+<style>
+.nb{flex:none;margin-left:auto;display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line);border-radius:999px;padding:4px 12px;font:inherit;font-weight:700;font-size:13px;background:var(--card);color:var(--ink);cursor:pointer}
+.nb i{width:8px;height:8px;border-radius:50%;background:var(--mut);display:inline-block}
+.nb[data-e=ok] i{background:var(--ok)}.nb[data-e=sync] i{background:var(--pri)}.nb[data-e=err] i{background:var(--bad)}.nb[data-e=off] i{background:var(--warn)}
+.nbf{display:flex;flex-direction:column;gap:12px}
+.nbf h2{margin:0;font-size:20px}
+.nbf p{margin:0;color:var(--mut);font-size:14px}
+.nbf .row{display:flex;gap:8px;flex-wrap:wrap}.nbf .row .b{flex:1 1 140px}
+.nbf .lk{border:0;background:none;color:var(--pri);font:inherit;font-size:14px;padding:4px 0;cursor:pointer;text-align:left;text-decoration:underline}
+.nbf .er{color:var(--bad);font-size:14px;margin:0}.nbf .er:empty{display:none}
+.nbf .okm{color:var(--ok);font-size:14px;margin:0}.nbf .okm:empty{display:none}
+@media (max-width:600px){.nb span{display:none}.nb{padding:0;width:40px;height:40px;justify-content:center;position:relative}.nb i{position:absolute;right:7px;bottom:9px;border:2px solid var(--card);width:10px;height:10px}}
+.nb+.me{margin-left:0}
+</style>
+<script defer src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/dist/umd/supabase.js" integrity="sha384-52qrr4g2otI6DO3GY9aVkrMvpcIQmZsUFXzMF3SqV/x7cWDxfdXmNBaNj1lio1MV" crossorigin="anonymous"></script>
 </head>
 <body>
 <header class="top">
@@ -1069,6 +1084,156 @@ document.addEventListener('keydown',e=>{const el=e.target,now=performance.now();
 window.addEventListener('hashchange',camClose);
 window.addEventListener('hashchange',render);
 READY=true;prepRes();dlQ();render();
+/* ---------- guardado en línea (Supabase) ----------
+   Cada usuario guarda el estado completo de cada empresa en la tabla ruta_datos (una fila por usuario y empresa).
+   El navegador sigue guardando todo localmente; la nube es la copia principal cuando hay sesión.
+   La clave publicable es pública por diseño: la seguridad la dan las reglas RLS de la tabla. */
+(function(){
+const SB_URL='https://npqdbpltdwmtoojoomlx.supabase.co',SB_KEY='sb_publishable_3BtUzzhgX5-JvgmIiMLPZg_zlAoWQ6m';
+let sb=null,user=null,E='off',pend=null,timer=null,busy=false,pulled='',lastErr='';
+const K=()=>has('multi')?EMP:'ej';
+const L=(p,k)=>PFX+p+'-'+(k||K());
+
+/* estado visible en la barra superior */
+const chip=document.createElement('button');chip.type='button';chip.className='nb';chip.id='nube';
+{const me=document.querySelector('.top .me');me.parentNode.insertBefore(chip,me)}
+const TXT={off:'Guardar en línea',ok:'Guardado en línea',sync:'Guardando…',err:'Sin conexión',local:'Guardar en línea'};
+function setE(e){E=e;chip.dataset.e=e;chip.innerHTML=`<svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 18h10a4 4 0 0 0 .5-7.97A6 6 0 0 0 6 9.5 4.25 4.25 0 0 0 7 18z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg><i></i><span>${TXT[e]}</span>`;chip.title=e==='err'&&lastErr?'No se pudo guardar en línea: '+lastErr:TXT[e];chip.setAttribute('aria-label',TXT[e])}
+setE('off');
+chip.onclick=()=>user?menu():login();
+
+/* cada vez que la app guarda, se anota el cambio y se sube a los 1,2 s */
+const save0=save;
+save=function(){const ok=save0();const k=K();LS.set(L('dirty',k),'1');LS.set(L('ts',k),new Date().toISOString());
+ if(user){if(pend&&pend.k!==k)flush();pend={k,j:LS.get(L('d',k))};clearTimeout(timer);timer=setTimeout(flush,1200);setE('sync')}return ok};
+/* al cambiar de empresa o de plan, se traen los datos de la nube de esa empresa */
+const load0=load;
+load=function(){load0();if(user&&pulled!==K())pull()};
+
+function flush(){clearTimeout(timer);if(!pend)return;const p=pend;pend=null;upload(p.k,p.j)}
+async function upload(k,j){if(!user||!j)return false;
+ if(busy){await new Promise(r=>{const t=setInterval(()=>{if(!busy){clearInterval(t);r()}},100)})}
+ busy=true;setE('sync');let res;
+ try{res=await sb.from('ruta_datos').upsert({user_id:user.id,empresa:k,data:JSON.parse(j)}).select('updated_at').single()}catch(e){res={error:e}}
+ busy=false;
+ if(res.error){lastErr=res.error.message||String(res.error);setE('err');if(!pend)pend={k,j};clearTimeout(timer);timer=setTimeout(flush,15000);return false}
+ LS.set(L('sync',k),res.data.updated_at);if(!pend||pend.k!==k)LS.set(L('dirty',k),'0');setE(pend?'sync':'ok');return true}
+
+function aplicar(data){LS.set(L('d'),JSON.stringify(data));load0();
+ ui.edit=null;ui.pick={};ui.rec={pc:'',guia:'',rows:[]};if(READY){prepRes();dlQ();render()}}
+
+async function pull(){const k=K();pulled=k;setE('sync');let res;
+ try{res=await sb.from('ruta_datos').select('data,updated_at').eq('empresa',k).maybeSingle()}catch(e){res={error:e}}
+ if(K()!==k)return;
+ if(res.error){lastErr=res.error.message||String(res.error);pulled='';setE('err');return}
+ const r=res.data,dirty=LS.get(L('dirty',k))==='1',last=LS.get(L('sync',k));
+ /* primera vez: lo que hay en este navegador pasa a la nube */
+ if(!r){await upload(k,LS.get(L('d',k))||JSON.stringify(S));return}
+ /* la nube no cambió desde la última vez: si aquí hay cambios, se suben */
+ if(r.updated_at===last){if(dirty)await upload(k,LS.get(L('d',k)));else setE('ok');return}
+ /* la nube tiene otra versión: gana la más reciente y la otra queda como copia */
+ const tsLocal=LS.get(L('ts',k))||'';
+ if(dirty&&tsLocal>r.updated_at){LS.set(L('copia',k),JSON.stringify(r.data));await upload(k,LS.get(L('d',k)));
+  toast('i','Este navegador tenía cambios más nuevos que los guardados en línea, así que se subieron. La versión anterior quedó como copia en el menú «Guardado en línea».');return}
+ if(dirty){LS.set(L('copia',k),LS.get(L('d',k)));toast('i','Había cambios en este navegador que no se habían subido. Cargamos la versión en línea, que es más nueva, y dejamos una copia en el menú «Guardado en línea».')}
+ else if(last)toast('i','Cargamos los cambios guardados en línea.');
+ aplicar(r.data);LS.set(L('sync',k),r.updated_at);LS.set(L('dirty',k),'0');setE('ok')}
+
+/* ---------- ventanas ---------- */
+function ventana(html){cerrar();const d=document.createElement('div');d.className='camv';d.id='nubev';d.setAttribute('role','dialog');d.setAttribute('aria-modal','true');
+ d.innerHTML=`<div class="cfm nbf">${html}</div>`;document.body.appendChild(d);
+ d.addEventListener('keydown',e=>{if(e.key==='Escape'){e.stopPropagation();cerrar()}});
+ const f=d.querySelector('input,button');if(f)f.focus();return d}
+function cerrar(){const w=document.getElementById('nubev');if(w)w.remove()}
+const msgES=m=>{m=String(m||'');
+ if(/Invalid login credentials/i.test(m))return'El correo o la contraseña no coinciden.';
+ if(/Email not confirmed/i.test(m))return'Falta confirmar tu correo. Abre el enlace que te enviamos y vuelve a entrar.';
+ if(/already registered|already been registered/i.test(m))return'Ese correo ya tiene cuenta. Usa «Entrar».';
+ if(/Password should be|weak/i.test(m))return'La contraseña debe tener al menos 8 caracteres.';
+ if(/rate limit|security purposes/i.test(m))return'Demasiados intentos seguidos. Espera unos minutos y vuelve a probar.';
+ if(/Failed to fetch|NetworkError|network/i.test(m))return'No hay conexión con el servidor. Revisa tu internet.';
+ if(/valid email|invalid format/i.test(m))return'Revisa el correo: no parece válido.';
+ return m};
+
+function login(modo){if(!sb){toast('e','No se pudo cargar el guardado en línea. Revisa tu conexión y recarga la página.');return}
+ const crear=modo==='crear';
+ const d=ventana(`<h2>${crear?'Crear cuenta':'Guarda tus datos en línea'}</h2>
+ <p>${crear?'Con tu cuenta, lo que hagas en Ruta queda guardado en línea y lo puedes abrir desde cualquier computador o celular.':'Entra con tu correo para que lo que hagas en Ruta quede guardado y lo puedas abrir desde cualquier computador o celular.'}</p>
+ <form class="nbf" novalidate>
+ <label class="fl">Correo<input class="in" type="email" name="e" autocomplete="email" required></label>
+ <label class="fl">Contraseña${crear?' <small>Mínimo 8 caracteres</small>':''}<input class="in" type="password" name="p" minlength="8" autocomplete="${crear?'new-password':'current-password'}" required></label>
+ <p class="er" role="alert"></p><p class="okm" role="status"></p>
+ <div class="row"><button class="b p" type="submit">${crear?'Crear cuenta':'Entrar'}</button></div>
+ </form>
+ <button class="lk" type="button" data-m="${crear?'entrar':'crear'}">${crear?'Ya tengo cuenta: entrar':'No tengo cuenta: crear una'}</button>
+ ${crear?'':'<button class="lk" type="button" data-m="olvido">Olvidé mi contraseña</button>'}
+ <button class="lk" type="button" data-m="no">Seguir sin cuenta (solo en este navegador)</button>`);
+ const f=d.querySelector('form'),er=d.querySelector('.er'),okm=d.querySelector('.okm'),bt=f.querySelector('[type=submit]');
+ d.querySelector('[data-m=no]').onclick=()=>{LS.set(PFX+'nube-no','1');cerrar();setE('local')};
+ d.querySelector(`[data-m=${crear?'entrar':'crear'}]`).onclick=()=>login(crear?'':'crear');
+ const ol=d.querySelector('[data-m=olvido]');if(ol)ol.onclick=async()=>{const em=f.e.value.trim();er.textContent='';okm.textContent='';
+  if(!em){er.textContent='Escribe tu correo arriba y vuelve a presionar «Olvidé mi contraseña».';f.e.focus();return}
+  const {error}=await sb.auth.resetPasswordForEmail(em,{redirectTo:location.origin+location.pathname});
+  if(error)er.textContent=msgES(error.message);else okm.textContent='Te enviamos un correo para crear una contraseña nueva.'};
+ f.onsubmit=async e=>{e.preventDefault();er.textContent='';okm.textContent='';const em=f.e.value.trim(),pw=f.p.value;
+  if(!em||!/^\S+@\S+\.\S+$/.test(em)){er.textContent='Revisa el correo: no parece válido.';f.e.focus();return}
+  if(pw.length<8){er.textContent='La contraseña debe tener al menos 8 caracteres.';f.p.focus();return}
+  bt.disabled=true;bt.textContent=crear?'Creando…':'Entrando…';
+  const {data,error}=crear?await sb.auth.signUp({email:em,password:pw,options:{emailRedirectTo:location.origin+location.pathname}}):await sb.auth.signInWithPassword({email:em,password:pw});
+  bt.disabled=false;bt.textContent=crear?'Crear cuenta':'Entrar';
+  if(error){er.textContent=msgES(error.message);return}
+  if(crear&&!data.session){if(data.user&&data.user.identities&&!data.user.identities.length){er.textContent='Ese correo ya tiene cuenta. Usa «Entrar».';return}
+   okm.textContent='Listo. Te enviamos un correo a '+em+' para confirmar la cuenta. Ábrelo, y después entra aquí con tu correo y contraseña.';return}
+  LS.set(PFX+'nube-no','');cerrar()}}
+
+function menu(){const k=K(),last=LS.get(L('sync',k)),copia=LS.get(L('copia',k));
+ const cuando=last?new Date(last).toLocaleString('es-CL',{dateStyle:'medium',timeStyle:'short'}):'todavía no';
+ const d=ventana(`<h2>Guardado en línea</h2>
+ <p>Cuenta: <b>${esc(user.email||'')}</b></p>
+ <p>Última vez guardado: ${esc(cuando)}${E==='err'?`<br><span class="bad">No se pudo guardar: ${esc(msgES(lastErr))}</span>`:''}</p>
+ <div class="row"><button class="b p" type="button" data-m="ya">Guardar ahora</button><button class="b" type="button" data-m="salir">Cerrar sesión</button></div>
+ ${copia?'<button class="lk" type="button" data-m="copia">Usar la copia anterior de esta empresa</button>':''}
+ <button class="lk" type="button" data-m="x">Volver</button>`);
+ d.querySelector('[data-m=x]').onclick=cerrar;
+ d.querySelector('[data-m=ya]').onclick=async()=>{cerrar();if(!pend)pend={k,j:LS.get(L('d',k))||JSON.stringify(S)};flush()};
+ d.querySelector('[data-m=salir]').onclick=salir;
+ const c=d.querySelector('[data-m=copia]');if(c)c.onclick=()=>{let data;try{data=JSON.parse(copia)}catch(e){}
+  if(!data||!data.mats){toast('e','La copia está dañada y no se puede usar.');return}
+  LS.set(L('copia',k),LS.get(L('d',k)));aplicar(data);save();cerrar();toast('i','Volviste a la copia anterior. La versión que tenías quedó como copia, por si la necesitas.')}}
+
+async function salir(){cerrar();flush();while(busy)await new Promise(r=>setTimeout(r,100));
+ const pendiente=EMPS.some(([k])=>LS.get(L('dirty',k))==='1');
+ if(pendiente&&!confirm('Hay cambios que no se alcanzaron a guardar en línea. Si cierras sesión ahora, se pierden. ¿Cerrar sesión igual?'))return;
+ await sb.auth.signOut();user=null;pulled='';
+ /* al salir no quedan datos de la cuenta en este navegador */
+ for(const [k] of EMPS)for(const p of ['d','dirty','sync','ts','copia'])try{localStorage.removeItem(L(p,k))}catch(e){}
+ load0();ui.edit=null;ui.pick={};ui.rec={pc:'',guia:'',rows:[]};prepRes();dlQ();go('inicio');setE('off');toast('i','Cerraste sesión. Tus datos siguen guardados en línea.')}
+
+function nuevaClave(){const d=ventana(`<h2>Crea tu contraseña nueva</h2>
+ <form class="nbf" novalidate><label class="fl">Contraseña nueva <small>Mínimo 8 caracteres</small><input class="in" type="password" name="p" minlength="8" autocomplete="new-password" required></label>
+ <p class="er" role="alert"></p><div class="row"><button class="b p" type="submit">Guardar contraseña</button></div></form>`);
+ const f=d.querySelector('form'),er=d.querySelector('.er');
+ f.onsubmit=async e=>{e.preventDefault();if(f.p.value.length<8){er.textContent='La contraseña debe tener al menos 8 caracteres.';return}
+  const {error}=await sb.auth.updateUser({password:f.p.value});if(error){er.textContent=msgES(error.message);return}cerrar();toast('i','Tu contraseña quedó cambiada.')}}
+
+/* ---------- inicio ---------- */
+function iniciar(){
+ if(!window.supabase||!window.supabase.createClient){setE('err');lastErr='no se pudo cargar la conexión';return}
+ sb=window.supabase.createClient(SB_URL,SB_KEY,{auth:{flowType:'implicit',persistSession:true,autoRefreshToken:true,detectSessionInUrl:true,storageKey:PFX+'auth'}});
+ let primera=true;
+ sb.auth.onAuthStateChange((ev,ses)=>{
+  if(ev==='PASSWORD_RECOVERY'){setTimeout(nuevaClave,0)}
+  const u=ses&&ses.user||null,antes=user&&user.id;user=u;
+  if(u&&u.id!==antes){setTimeout(()=>{pulled='';pull()},0)}
+  if(!u&&primera&&ev==='INITIAL_SESSION'&&LS.get(PFX+'nube-no')!=='1')setTimeout(()=>login(),300);
+  if(!u)setE(LS.get(PFX+'nube-no')==='1'?'local':'off');
+  primera=false});
+ /* volver a intentar cuando vuelve internet */
+ window.addEventListener('online',()=>{if(user){if(pend)flush();else if(E==='err')pull()}});
+ window.addEventListener('beforeunload',e=>{if(pend){flush();e.preventDefault();e.returnValue=''}});
+}
+if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',iniciar);else iniciar();
+})();
 }
 
 </script>
