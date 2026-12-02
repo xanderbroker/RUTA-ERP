@@ -455,10 +455,10 @@ function recACxp(d){const k=Object.keys(PRV).find(k=>rutX((PRV[k]||[])[2])===rut
 /* ---------- Contabilidad ---------- */
 function vConta(){const g=ui.cnt=ui.cnt||{tab:'resultados',per:'año',cta:'1101'},E=asientos(),[d0,d1]=perRango(g.per);
  const meses=[...new Set([...E.map(e=>e.f.slice(0,7)),HOY.slice(0,7)])].sort().reverse();if(g.per!=='año'&&!meses.includes(g.per))g.per=meses[0];
- const tabs=[['panel','Panel financiero'],['resultados','Estado de resultados'],['balance','Balance'],['diario','Libro diario'],['mayor','Libro mayor'],['plan','Cuentas y centros de costo'],['asiento','Asiento manual'],['cierre','Cierre de mes'],['f29','Propuesta F29']];
+ const tabs=[['panel','Panel financiero'],['resultados','Estado de resultados'],['balance','Balance'],['diario','Libro diario'],['mayor','Libro mayor'],['plan','Cuentas y centros de costo'],['asiento','Asiento manual'],['cierre','Cierre de mes'],['f29','Propuesta F29'],['pres','Presupuesto']];
  const enP=E.filter(e=>e.f>=d0&&e.f<=d1),perT=g.per==='año'?'el año '+HOY.slice(0,4)+' hasta hoy':mesN(g.per);
  const head=`<div class="row" style="justify-content:space-between;align-items:flex-end"><div class="chips" role="group" aria-label="Libros y estados">${tabs.map(([k,t])=>`<button type="button" data-a="cntTab" data-v="${k}" aria-pressed="${g.tab===k}">${t}</button>`).join('')}</div>
-  ${['plan','asiento','cierre','f29','panel'].includes(g.tab)?'':`<div style="width:min(240px,100%)">${fl('Período',sl('cnt.per',g.per,[...meses.map(m=>[m,mesN(m)[0].toUpperCase()+mesN(m).slice(1)]),['año','Año '+HOY.slice(0,4)+' hasta hoy']],{l:'Período'}))}</div>`}</div>`;
+  ${['plan','asiento','cierre','f29','panel','pres'].includes(g.tab)?'':`<div style="width:min(240px,100%)">${fl('Período',sl('cnt.per',g.per,[...meses.map(m=>[m,mesN(m)[0].toUpperCase()+mesN(m).slice(1)]),['año','Año '+HOY.slice(0,4)+' hasta hoy']],{l:'Período'}))}</div>`}</div>`;
  let b='';
  if(g.tab==='resultados'){const R=sumCtas(enP),v=c=>natural(c,R[c]);const ven=v('4101'),cos=v('5101'),mb=ven-cos;
   const gas=ctas().filter(c=>c[2]==='G'&&c[0]!=='5101').map(c=>[c,v(c[0])]).filter(x=>x[1]),oi=ctas().filter(c=>c[2]==='I'&&c[0]!=='4101').map(c=>[c,v(c[0])]).filter(x=>x[1]);
@@ -490,6 +490,7 @@ function vConta(){const g=ui.cnt=ui.cnt||{tab:'resultados',per:'año',cta:'1101'
    tbl('may',[{k:'f',t:'Fecha',f:r=>fdn(r.f)},{k:'n',t:'N°',f:r=>`<span class="m">${r.e.n}</span>`},{k:'g',t:'Glosa',ns:1,f:r=>oriL(r.e,r.e.gl)},{k:'d',t:'Debe',n:1,f:r=>r.d?N(r.d):''},{k:'h',t:'Haber',n:1,f:r=>r.h?N(r.h):''},{k:'s',t:'Saldo',n:1,f:r=>N(r.s)}],rows,{none:'Sin movimientos en '+perT+'.'}),copyBtn('may'))}
  else if(g.tab==='f29')b=vF29();
  else if(g.tab==='panel')b=vPanel(E);
+ else if(g.tab==='pres')b=vPres(E);
  else if(g.tab==='cierre'){const admin=ROLE()==='admin',mH=HOY.slice(0,7),ms=[...new Set([...E.map(e=>e.f.slice(0,7)),...Object.keys(S.cierre)])].filter(m=>m<mH).sort().reverse(),rb=ui.reab;
   const rows=ms.map(m=>{const L=E.filter(e=>e.f.slice(0,7)===m),d=L.reduce((s,e)=>s+e.L.reduce((t,l)=>t+(l.d||0),0),0),h=L.reduce((s,e)=>s+e.L.reduce((t,l)=>t+(l.h||0),0),0);return{m,n:L.length,d,h,c:S.cierre[m]}});
   b=card('Cierre de mes',`<div class="cb"><p class="note" style="margin:0">Cierra un mes cuando ya lo revisaste con tu contador: nadie podrá registrar facturas de proveedores, asientos manuales ni remuneraciones con fecha en ese mes. Para corregir algo, un administrador lo reabre indicando el motivo y queda registrado.</p></div>`+
@@ -529,6 +530,19 @@ function vPanel(E){const R=sumCtas(E.filter(e=>e.f<=HOY)),s=c=>natural(c,R[c]),m
  <div class="stats" style="margin-top:10px"><div class="stat"><span>Ventas de ${mesN(m)}</span><b>${CLP(M.v)}</b></div><div class="stat"><span>Margen bruto del mes</span><b>${fmtD(pct(M.v-M.c,M.v))} %</b></div><div class="stat"><span>Ventas de ${mesN(mA)}</span><b>${CLP(A.v)}</b></div><div class="stat"><span>Margen bruto ${mesN(mA)}</span><b>${fmtD(pct(A.v-A.c,A.v))} %</b></div></div>`+
  card('Flujo de caja de las próximas 4 semanas',tbl('flujo',[{k:'i',t:'Semana',f:r=>`<strong>${fdl(r.d0)} al ${fdl(r.d1)}</strong>`},{k:'ini',t:'Caja al empezar',n:1,hs:1,f:r=>CLP(r.ini)},{k:'e',t:'Entra',n:1,f:r=>CLP(r.e)},{k:'s',t:'Sale',n:1,f:r=>CLP(r.s)},{k:'fin',t:'Caja al terminar',n:1,f:r=>`<strong class="${r.fin<0?'neg':''}">${CLP(r.fin)}</strong>`}],W)+
   `<div class="cb"><p class="note" style="margin:0">${W.some(w=>w.fin<0)?chip('bad','Ojo: la caja queda negativa en alguna semana')+' ':''}Supuestos: los clientes pagan en la fecha de vencimiento de cada factura (lo atrasado, esta semana); a los proveedores se les paga al vencer; sueldos al fin de mes y cotizaciones el día 10 del mes siguiente. No incluye ventas ni compras futuras, IVA ni otros gastos que no estén registrados. Liquidez = (caja + por cobrar + inventario) ÷ por pagar.</p></div>`)}
+/* presupuesto mensual por cuenta de gasto y centro de costo, contra el gasto real de la contabilidad */
+function vPres(E){if(!S.pres)S.pres={};const g=ui.pres=ui.pres||{m:HOY.slice(0,7),c:'5201',k:'ADM',v:''},admin=ROLE()==='admin',P=S.pres[g.m]=S.pres[g.m]||{};
+ const ms=[...new Set([...E.map(e=>e.f.slice(0,7)),...Object.keys(S.pres),HOY.slice(0,7)])].sort().reverse(),real={};
+ for(const e of E)if(e.f.slice(0,7)===g.m)for(const l of e.L)if(ctaT(l.c)==='G'&&l.c!=='5101'){const k=l.c+'|'+(l.cc||'');real[k]=(real[k]||0)+(l.d||0)-(l.h||0)}
+ const rows=[...new Set([...Object.keys(P),...Object.keys(real)])].map(k=>{const [c,cc]=k.split('|'),p=P[k]||0,r=real[k]||0;return{k,c,cc,p,r,d:p-r,u:p?Math.round(r/p*100):null}}).sort((x,y)=>x.c<y.c?-1:x.c>y.c?1:x.cc<y.cc?-1:1);
+ const ops=ctas().filter(c=>c[2]==='G'&&c[0]!=='5101').map(c=>[c[0],c[0]+' · '+c[1]]),tp=sum(rows,'p'),tr=sum(rows,'r');
+ return`<div class="row" style="align-items:flex-end"><div style="width:min(240px,100%)">${fl('Mes',sl('pres.m',g.m,ms.map(m=>[m,remCap(mesN(m))]),{l:'Mes del presupuesto'}))}</div>${admin?'<button class="b" data-a="presCopiar">Copiar el presupuesto del mes anterior</button>':''}</div>
+ <div class="stats"><div class="stat"><span>Presupuesto</span><b>${CLP(tp)}</b></div><div class="stat"><span>Gasto real</span><b class="${tp&&tr>tp?'neg':''}">${CLP(tr)}</b></div><div class="stat"><span>${tr>tp?'Exceso':'Disponible'}</span><b class="${tr>tp?'neg':''}">${CLP(Math.abs(tp-tr))}</b></div></div>`+
+ card('Presupuesto contra gasto real · '+mesN(g.m),tbl('pres',[{k:'c',t:'Cuenta',f:r=>`<strong>${esc(ctaN(r.c))}</strong><span class="sub">${r.c} · ${esc(ccN(r.cc)||'Sin centro de costo')}</span>`},
+  {k:'p',t:'Presupuesto',n:1,f:r=>admin&&!cerrado(g.m)?ix(`pres.${g.m}.${r.k}`,r.p,'Presupuesto de '+ctaN(r.c)+(r.cc?' · '+ccN(r.cc):'')):CLP(r.p),tf:CLP},
+  {k:'r',t:'Real',n:1,f:r=>CLP(r.r),tf:CLP},{k:'d',t:'Diferencia',n:1,hs:1,f:r=>`<span class="${r.d<0?'neg':''}">${CLP(r.d)}</span>`,tf:CLP},
+  {k:'u',t:'Usado',n:1,f:r=>r.u==null?(r.r?chip('warn','Sin presupuesto'):''):chip(r.u>100?'bad':r.u>=90?'warn':'ok',r.u+' %')}],rows,{tot:['p','r','d'],none:'Sin presupuesto ni gastos en este mes.'})+
+  (admin?`<div class="cb"><div class="form">${fl('Cuenta de gasto',sl('pres.c',g.c,ops,{l:'Cuenta de gasto'}))}${fl('Centro de costo',sl('pres.k',g.k,[['','Sin centro de costo'],...S.cc],{l:'Centro de costo'}))}${fl('Monto del mes',inp('pres.v',g.v,{l:'Monto presupuestado',max:12,ph:'Ej.: 500000'}))}</div><div class="row" style="margin-top:12px"><button class="b" data-a="presAdd">Agregar al presupuesto</button><span class="muted small">El gasto real sale de las facturas de proveedores, honorarios, remuneraciones y asientos manuales con ese centro de costo.</span></div></div>`:''),copyBtn('pres'))}
 function vF29(){const g=ui.cnt,mH=HOY.slice(0,7),ms=[...new Set([...S.fac.map(f=>f.f.slice(0,7)),...(S.fp||[]).map(x=>x.f.slice(0,7)),mH])].sort();
  if(!g.f29||!ms.includes(g.f29))g.f29=ms.filter(m=>m<mH).pop()||mH;let rem=0,x;for(const m of ms){x=f29Mes(m);x.remAnt=rem;x.ivaDet=x.deb-x.cred-rem;x.ivaPag=Math.max(0,x.ivaDet);rem=Math.max(0,-x.ivaDet);x.remSig=rem;if(m===g.f29)break}
  const tot=x.ivaPag+x.iu+x.rh+x.ppm,fila=(a,m,o={})=>`<tr${o.tot?' class="tot"':''}><td>${o.tot?'<strong>'+a+'</strong>':a}</td><td class="n">${o.tot?'<strong>'+CLP(m)+'</strong>':CLP(m)}</td></tr>`,admin=ROLE()==='admin';
@@ -545,6 +559,10 @@ function vF29(){const g=ui.cnt,mH=HOY.slice(0,7),ms=[...new Set([...S.fac.map(f=
   ${fila('Total a pagar estimado',tot,{tot:1})}</tbody></table></div>
   <div class="cb"><p class="note" style="margin:0">Sale de las facturas y notas de crédito emitidas en Ruta, de las facturas de proveedores registradas en Cuentas por pagar y de las liquidaciones de sueldo. No incluye documentos que no estén en Ruta, el reajuste del remanente por UTM ni otros impuestos. La tasa de PPM la fija el SII para tu empresa: pídesela a tu contador.</p></div>`)}
 const ACT_FIN={
+ presAdd:()=>{if(ROLE()!=='admin')return;const g=ui.pres||{},v=num(g.v);if(cerrado(g.m))return toast('e',cerrErr(g.m+'-01'));if(v<=0)return toast('e','Escribe el monto del presupuesto.');if(!S.pres)S.pres={};const P=S.pres[g.m]=S.pres[g.m]||{},k=g.c+'|'+(g.k||'');
+  P[k]=v;g.v='';done('s',`Presupuesto de ${ctaN(g.c)}${g.k?' · '+ccN(g.k):''} para ${mesN(g.m)}: ${CLP(v)}.`)},
+ presCopiar:()=>{if(ROLE()!=='admin')return;const g=ui.pres||{},[y,m]=g.m.split('-').map(Number),d=new Date(y,m-2,1),ant=d.getFullYear()+'-'+pad(d.getMonth()+1);if(cerrado(g.m))return toast('e',cerrErr(g.m+'-01'));
+  if(!S.pres||!S.pres[ant]||!Object.keys(S.pres[ant]).length)return toast('e',`${remCap(mesN(ant))} no tiene presupuesto para copiar.`);S.pres[g.m]={...S.pres[ant],...(S.pres[g.m]||{})};done('s',`Presupuesto de ${mesN(ant)} copiado a ${mesN(g.m)} (sin reemplazar lo que ya tenías).`)},
  bhAdd:()=>{if(ROLE()!=='admin')return;const g=ui.nbh||{},rs=String(g.rs||'').trim(),rut=rutFmt(g.rut),nm=String(g.num||'').trim(),b=num(g.b);
   if(rs.length<3)return toast('e','Escribe el nombre del prestador.');if(!rut)return toast('e','El RUT no es válido. Revisa los números y el dígito verificador.');if(!/^\d{1,10}$/.test(nm))return toast('e','Escribe el número de la boleta (solo números).');
   if(!/^\d{4}-\d{2}-\d{2}$/.test(g.f||''))return toast('e','Revisa la fecha de la boleta.');if(cerrado(g.f))return toast('e',cerrErr(g.f));if(b<=0)return toast('e','Escribe el monto bruto de la boleta.');
