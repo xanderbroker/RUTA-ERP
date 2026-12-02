@@ -347,7 +347,7 @@ const ROL={admin:null,bodega:['inicio','indicadores','entrar','stock','producto'
    movimientos de bodega, cobros y pagos), así la contabilidad nunca se descuadra de la operación.
    Solo los asientos manuales se guardan (S.asi). */
 const PC0=[['1101','Caja y bancos','A'],['1102','Clientes','A'],['1103','IVA crédito fiscal','A'],['1104','Mercaderías','A'],['1110','Anticipos al personal','A'],['1201','Activo fijo','A'],
- ['2101','Proveedores','P'],['2102','IVA débito fiscal','P'],['2104','Facturas por recibir','P'],['2110','Remuneraciones por pagar','P'],['2111','Instituciones previsionales por pagar','P'],['2112','Impuesto único por pagar','P'],['3101','Capital','T'],['3102','Resultados acumulados','T'],
+ ['2101','Proveedores','P'],['2102','IVA débito fiscal','P'],['2104','Facturas por recibir','P'],['2110','Remuneraciones por pagar','P'],['2111','Instituciones previsionales por pagar','P'],['2112','Impuesto único por pagar','P'],['2113','Retención de honorarios por pagar','P'],['2114','Honorarios por pagar','P'],['3101','Capital','T'],['3102','Resultados acumulados','T'],
  ['4101','Ventas','I'],['4201','Otros ingresos','I'],['5101','Costo de ventas','G'],['5201','Gastos de administración','G'],['5202','Gastos de venta y distribución','G'],
  ['5203','Arriendos y servicios','G'],['5210','Remuneraciones','G'],['5211','Leyes sociales de cargo del empleador','G'],['5301','Mermas y diferencias de inventario','G']];
 const CTT={A:'Activo',P:'Pasivo',T:'Patrimonio',I:'Ingreso',G:'Gasto'};
@@ -367,7 +367,12 @@ const rutDv=n=>{let s=0,m=2;for(const d of String(n).split('').reverse()){s+=+d*
 function finPrep(){if(!S.cc)S.cc=CC0.map(x=>x.slice());if(!S.ctas)S.ctas=[];S.ctas=S.ctas.filter(c=>!PC0.some(p=>p[0]===c[0]));if(!S.asi)S.asi=[];if(!S.cierre)S.cierre={};if(!S.cierreH)S.cierreH=[];
  for(const k of ['fp','pp','as'])if(!S.seq[k])S.seq[k]=1;
  if(!S.fp){S.fp=[];if(!CUENTA())seedFin()}
+ if(!S.bh){S.bh=[];if(!S.seq.bh)S.seq.bh=1;if(!CUENTA()){const f=addD(HOY.slice(0,8)+'01',-20);S.bh.push({n:S.seq.bh++,num:'184',rs:'Camila Rivas Toro',rut:rutFmt(rutDv(16543210)),f,b:400000,r:bhRet(400000,f),cta:'5201',cc:'ADM',gl:'Asesoría legal contratos de distribución',pag:addD(f,5)})}}
  remPrep()}
+/* boletas de honorarios: retención según el año de la boleta (Ley 21.133; SII: 15,25 % desde el 01-01-2026) */
+const BHR={2025:14.5,2026:15.25,2027:16,2028:17};
+const bhTasa=f=>{const y=+String(f).slice(0,4);return BHR[y]??(y>2028?17:14.5)};
+const bhRet=(b,f)=>Math.round(b*bhTasa(f)/100);
 /* datos de ejemplo: las facturas de lo que ya llegó por orden de compra, más algunos gastos */
 function seedFin(){
  for(const o of S.pc){const neto=o.pos.reduce((a,p)=>a+(p.r||0)*p.pr,0);if(!neto)continue;
@@ -403,6 +408,8 @@ function asientos(){const E=[];const add=(f,gl,ori,L)=>{L=L.filter(l=>(l.d||0)>0
  for(const x of S.fp||[]){const doc=`Factura ${x.folio} · ${x.rs}`;
   add(x.f,doc+(x.glosa?' · '+x.glosa:''),['pagar'],[{c:x.cta,d:x.neto+x.exe,cc:x.cc},{c:'1103',d:x.iva},{c:'2101',h:x.m}]);
   if(x.comp)add(x.cf||x.f,`Pago ${x.comp} · ${doc}`,['pagar'],[{c:'2101',d:x.m},{c:'1101',h:x.m}])}
+ for(const x of S.bh||[]){const doc=`Boleta de honorarios ${x.num} · ${x.rs}`;add(x.f,doc+(x.gl?' · '+x.gl:''),['pagar'],[{c:x.cta,d:x.b,cc:x.cc},{c:'2113',h:x.r},{c:'2114',h:x.b-x.r}]);
+  if(x.pag)add(x.pag,'Pago '+doc,['pagar'],[{c:'2114',d:x.b-x.r},{c:'1101',h:x.b-x.r}])}
  remAsi(add);
  for(const a of S.asi||[])add(a.f,a.gl,['manual',a.n],a.L.map(l=>({...l})));
  E.sort((a,b)=>a.f<b.f?-1:a.f>b.f?1:0);E.forEach((e,i)=>e.n=i+1);return E}
@@ -424,7 +431,14 @@ function vPagar(){const g=ui.cxp=ui.cxp||{prov:'',todas:false,sel:{}},admin=ROLE
   {k:'rs',t:'Proveedor',f:r=>`<strong>${esc(r.rs)}</strong><span class="sub">Factura ${esc(r.folio)}${r.glosa?' · '+esc(r.glosa):''}</span>`},
   {k:'v',t:'Vence',f:r=>r.comp?`<span class="muted">Pagada ${fdl(r.cf)}</span><span class="sub">${esc(r.comp)}</span>`:r.at?`<span class="neg">${fdl(r.v)}</span><span class="sub neg">hace ${r.at} ${r.at>1?'días':'día'}</span>`:fdl(r.v)},
   {k:'cta',t:'Cuenta',hs:1,f:r=>`${esc(ctaN(r.cta))}${r.cc?`<span class="sub">${esc(ccN(r.cc))}</span>`:''}`},
-  {k:'m',t:'Total',n:1,f:r=>CLP(r.m),tf:CLP}],rows,{tot:['m'],none:g.todas?'Todavía no registras facturas de proveedores.':'No hay facturas por pagar.'}),copyBtn('cxp'))+formFp()}}
+  {k:'m',t:'Total',n:1,f:r=>CLP(r.m),tf:CLP}],rows,{tot:['m'],none:g.todas?'Todavía no registras facturas de proveedores.':'No hay facturas por pagar.'}),copyBtn('cxp'))+formFp()+cardBh()}}
+function cardBh(){const admin=ROLE()==='admin',B=(S.bh||[]).slice().sort((x,y)=>x.f<y.f?1:-1),g=ui.nbh=ui.nbh||{num:'',rs:'',rut:'',f:HOY,b:'',cta:'5201',cc:'ADM',gl:''},bb=num(g.b);
+ const ops=ctas().filter(c=>c[2]==='G'&&c[0]!=='5101').map(c=>[c[0],c[1]]);
+ return card('Boletas de honorarios',tbl('bh',[{k:'f',t:'Fecha',f:r=>fdn(r.f)},{k:'rs',t:'Prestador',f:r=>`<strong>${esc(r.rs)}</strong><span class="sub">Boleta ${esc(r.num)} · ${esc(r.rut)}${r.gl?' · '+esc(r.gl):''}</span>`},{k:'b',t:'Bruto',n:1,hs:1,f:r=>CLP(r.b),tf:CLP},{k:'r',t:'Retención',n:1,f:r=>CLP(r.r)+`<span class="sub">${fmtD(bhTasa(r.f))} %</span>`,tf:CLP},{k:'l',t:'Líquido',n:1,f:r=>CLP(r.b-r.r)},
+  {k:'p',t:'',ns:1,f:r=>r.pag?chip('ok','Pagada '+fdn(r.pag)):admin?`<button class="b s" data-a="bhPagar" data-v="${r.n}">Marcar pagada</button>`:chip('warn','Por pagar')}],B,{tot:['b','r'],none:'Sin boletas de honorarios registradas.'})+
+ (admin?`<div class="cb"><div class="form">${fl('Nombre del prestador',inp('nbh.rs',g.rs,{l:'Nombre del prestador',max:80,ph:'Ej.: Camila Rivas Toro'}))}${fl('RUT',inp('nbh.rut',g.rut,{l:'RUT del prestador',max:12,ph:'Ej.: 16.543.210-5'}))}${fl('N° de boleta',inp('nbh.num',g.num,{l:'Número de la boleta',max:10}))}${fl('Fecha',inp('nbh.f',g.f,{type:'date',l:'Fecha de la boleta',lr:1}))}
+  ${fl('Monto bruto',inp('nbh.b',g.b,{l:'Monto bruto',max:12,ph:'Ej.: 400000',lr:1}),bb>0?`Retención ${fmtD(bhTasa(g.f))} %: ${CLP(bhRet(bb,g.f))} · líquido ${CLP(bb-bhRet(bb,g.f))}`:`Retención ${fmtD(bhTasa(g.f))} % (Ley 21.133).`)}${fl('Qué se pagó',sl('nbh.cta',g.cta,ops,{l:'Cuenta de gasto'}))}${fl('Centro de costo',sl('nbh.cc',g.cc,[['','Sin centro de costo'],...S.cc],{l:'Centro de costo'}))}${fl('Detalle',inp('nbh.gl',g.gl,{l:'Detalle',max:80}),'Opcional.')}</div>
+  <div class="row" style="margin-top:12px"><button class="b" data-a="bhAdd">Registrar boleta</button><span class="muted small">La retención se declara y paga en el F29 del mes siguiente.</span></div></div>`:''),copyBtn('bh'))}
 function formFp(){if(ROLE()!=='admin')return'';const k0=Object.keys(PRV)[0]||'_';
  const g=ui.nfp=ui.nfp||{prov:k0,rs:'',rut:'',folio:'',f:HOY,v:ad(30),neto:'',exe:'',cta:'2104',cc:'BOD',glosa:''};
  const ops=ctas().filter(c=>(c[2]==='G'&&c[0]!=='5101')||c[0]==='2104'||c[0]==='1201').map(c=>[c[0],c[0]==='2104'?'Mercadería que llegó a bodega':c[1]]);
@@ -497,11 +511,11 @@ function vConta(){const g=ui.cnt=ui.cnt||{tab:'resultados',per:'año',cta:'1101'
 /* propuesta de F29: solo prepara los montos del mes para revisarlos; no se presenta al SII desde Ruta */
 function f29Mes(m){const r=Math.round,v=S.fac.filter(f=>f.m&&f.f.slice(0,7)===m),neto=f=>r(f.m/(1+IVA));
  const deb=v.reduce((s,f)=>s+(f.m-neto(f)),0),vn=v.reduce((s,f)=>s+neto(f),0),c=(S.fp||[]).filter(x=>x.f.slice(0,7)===m),cred=sum(c,'iva');
- const q=(S.liq||{})[m],iu=q&&q.L?q.L.reduce((s,l)=>s+liqCalc(l,q.t,m).iu,0):0,tasa=(S.f29||{}).ppm||0,ppm=r(Math.max(0,vn)*tasa/100);
- return{m,nv:v.filter(f=>f.m>0).length,nnc:v.filter(f=>f.m<0).length,vn,deb,nc:c.length,cn:c.reduce((s,x)=>s+x.neto+x.exe,0),cred,iu,tasa,ppm}}
+ const rh=(S.bh||[]).filter(x=>x.f.slice(0,7)===m).reduce((s,x)=>s+x.r,0),q=(S.liq||{})[m],iu=q&&q.L?q.L.reduce((s,l)=>s+liqCalc(l,q.t,m).iu,0):0,tasa=(S.f29||{}).ppm||0,ppm=r(Math.max(0,vn)*tasa/100);
+ return{rh,m,nv:v.filter(f=>f.m>0).length,nnc:v.filter(f=>f.m<0).length,vn,deb,nc:c.length,cn:c.reduce((s,x)=>s+x.neto+x.exe,0),cred,iu,tasa,ppm}}
 function vF29(){const g=ui.cnt,mH=HOY.slice(0,7),ms=[...new Set([...S.fac.map(f=>f.f.slice(0,7)),...(S.fp||[]).map(x=>x.f.slice(0,7)),mH])].sort();
  if(!g.f29||!ms.includes(g.f29))g.f29=ms.filter(m=>m<mH).pop()||mH;let rem=0,x;for(const m of ms){x=f29Mes(m);x.remAnt=rem;x.ivaDet=x.deb-x.cred-rem;x.ivaPag=Math.max(0,x.ivaDet);rem=Math.max(0,-x.ivaDet);x.remSig=rem;if(m===g.f29)break}
- const tot=x.ivaPag+x.iu+x.ppm,fila=(a,m,o={})=>`<tr${o.tot?' class="tot"':''}><td>${o.tot?'<strong>'+a+'</strong>':a}</td><td class="n">${o.tot?'<strong>'+CLP(m)+'</strong>':CLP(m)}</td></tr>`,admin=ROLE()==='admin';
+ const tot=x.ivaPag+x.iu+x.rh+x.ppm,fila=(a,m,o={})=>`<tr${o.tot?' class="tot"':''}><td>${o.tot?'<strong>'+a+'</strong>':a}</td><td class="n">${o.tot?'<strong>'+CLP(m)+'</strong>':CLP(m)}</td></tr>`,admin=ROLE()==='admin';
  return`<div class="alert warn" role="note"><strong>Solo una propuesta: Ruta no presenta el F29.</strong> Revísala con tu contador y declárala en sii.cl, hasta el día 20 del mes siguiente si declaras por internet.</div>
  <div class="row" style="align-items:flex-end"><div style="width:min(240px,100%)">${fl('Mes',sl('cnt.f29',g.f29,ms.slice().reverse().map(m=>[m,remCap(mesN(m))]),{l:'Mes del F29'}))}</div>${admin?`<div style="width:min(240px,100%)">${fl('Tasa de PPM (%)',inp('f29ppm',ui.f29ppm??fmtD(x.tasa),{l:'Tasa de PPM',max:6,ph:'Ej.: 0,25'}))}</div><button class="b" data-a="f29Ppm">Guardar tasa</button>`:''}</div>`+
  card('Propuesta de F29 · '+mesN(x.m),`<div class="tbw"><table><thead><tr><th scope="col">Concepto</th><th scope="col" class="n">Monto</th></tr></thead><tbody>
@@ -510,10 +524,18 @@ function vF29(){const g=ui.cnt,mH=HOY.slice(0,7),ms=[...new Set([...S.fac.map(f=
   ${fila('Remanente de crédito del mes anterior',x.remAnt)}
   ${fila(x.ivaDet>=0?'IVA a pagar':'Remanente de crédito para el mes siguiente',x.ivaDet>=0?x.ivaPag:x.remSig,{tot:1})}
   ${fila('Impuesto único retenido a trabajadores (de las liquidaciones del mes)',x.iu)}
+  ${fila('Retención de boletas de honorarios del mes',x.rh)}
   ${fila(`PPM: ${fmtD(x.tasa)} % de las ventas netas${x.tasa?'':' <span class="sub neg">Carga la tasa de PPM de tu empresa</span>'}`,x.ppm)}
   ${fila('Total a pagar estimado',tot,{tot:1})}</tbody></table></div>
-  <div class="cb"><p class="note" style="margin:0">Sale de las facturas y notas de crédito emitidas en Ruta, de las facturas de proveedores registradas en Cuentas por pagar y de las liquidaciones de sueldo. No incluye documentos que no estén en Ruta, boletas de honorarios, el reajuste del remanente por UTM ni otros impuestos. La tasa de PPM la fija el SII para tu empresa: pídesela a tu contador.</p></div>`)}
+  <div class="cb"><p class="note" style="margin:0">Sale de las facturas y notas de crédito emitidas en Ruta, de las facturas de proveedores registradas en Cuentas por pagar y de las liquidaciones de sueldo. No incluye documentos que no estén en Ruta, el reajuste del remanente por UTM ni otros impuestos. La tasa de PPM la fija el SII para tu empresa: pídesela a tu contador.</p></div>`)}
 const ACT_FIN={
+ bhAdd:()=>{if(ROLE()!=='admin')return;const g=ui.nbh||{},rs=String(g.rs||'').trim(),rut=rutFmt(g.rut),nm=String(g.num||'').trim(),b=num(g.b);
+  if(rs.length<3)return toast('e','Escribe el nombre del prestador.');if(!rut)return toast('e','El RUT no es válido. Revisa los números y el dígito verificador.');if(!/^\d{1,10}$/.test(nm))return toast('e','Escribe el número de la boleta (solo números).');
+  if(!/^\d{4}-\d{2}-\d{2}$/.test(g.f||''))return toast('e','Revisa la fecha de la boleta.');if(cerrado(g.f))return toast('e',cerrErr(g.f));if(b<=0)return toast('e','Escribe el monto bruto de la boleta.');
+  if((S.bh||[]).some(x=>x.rut===rut&&x.num===nm))return toast('e',`La boleta ${nm} de ${rs} ya está registrada.`);
+  const r=bhRet(b,g.f);S.bh.push({n:S.seq.bh++,num:nm,rs:rs.slice(0,80),rut,f:g.f,b,r,cta:g.cta||'5201',cc:g.cc||'',gl:String(g.gl||'').trim().slice(0,80),pag:null});ui.nbh=null;
+  done('s',`Boleta ${nm} de ${rs} registrada: bruto ${CLP(b)}, retención ${CLP(r)}, líquido ${CLP(b-r)}.`)},
+ bhPagar:el=>{if(ROLE()!=='admin')return;if(cerrado(HOY))return toast('e',cerrErr(HOY));const x=(S.bh||[]).find(z=>z.n===+el.dataset.v);if(!x||x.pag)return;x.pag=HOY;done('s',`Boleta ${x.num} de ${x.rs} pagada: ${CLP(x.b-x.r)}.`)},
  f29Ppm:()=>{if(ROLE()!=='admin')return;const v=numD(ui.f29ppm??'');if(v<0||v>10)return toast('e','La tasa de PPM debe estar entre 0 % y 10 %.');S.f29={...(S.f29||{}),ppm:v};ui.f29ppm=null;done('s',`Tasa de PPM guardada: ${fmtD(v)} %.`)},
  cntTab:el=>{ui.cnt.tab=el.dataset.v;render()},
  cntMayor:el=>{ui.cnt.tab='mayor';ui.cnt.cta=el.dataset.v;render();window.scrollTo(0,0)},
@@ -2232,6 +2254,7 @@ const CONF={
  pagoProv:()=>{const g=ui.cxp||{sel:{}},sel=(S.fp||[]).filter(x=>!x.comp&&g.sel[x.n]);return sel.length?[`¿Registrar el pago de ${sel.length} ${sel.length>1?'facturas':'factura'} de proveedores por ${CLP(sum(sel,'m'))}? Queda en la contabilidad como salida de caja.`,'Sí, registrar pago']:null},
  remPagar:()=>{const q=S.liq[(ui.rem||{}).mes];if(!q||q.pag)return null;const t=q.L.reduce((a,l)=>a+liqCalc(l,q.t,ui.rem.mes).liq,0);return[`¿Registrar el pago de sueldos de ${mesN(ui.rem.mes)} por ${CLP(t)}? Después ya no se pueden cambiar las horas extra, bonos ni anticipos de ese mes.`,'Sí, registrar pago']},
  ausDel:()=>['¿Quitar este registro de vacaciones o licencia?','Sí, quitar'],
+ bhPagar:el=>{const x=(S.bh||[]).find(z=>z.n===+el.dataset.v);return x&&!x.pag?[`¿Marcar pagada la boleta ${x.num} de ${x.rs} por ${CLP(x.b-x.r)} líquido? Queda en la contabilidad como salida de caja.`,'Sí, marcar pagada']:null},
  cieCerrar:el=>[`¿Cerrar ${mesN(el.dataset.v)}? Nadie podrá registrar facturas de proveedores, asientos manuales ni remuneraciones con fecha en ese mes hasta que un administrador lo reabra.`,'Sí, cerrar'],
  remDel:()=>{const q=S.liq[(ui.rem||{}).mes];return q&&!q.pag?[`¿Eliminar las liquidaciones de ${mesN(ui.rem.mes)}? Se borran las horas extra, bonos y anticipos escritos y su asiento sale de la contabilidad. Puedes volver a generarlas.`,'Sí, eliminar']:null},
  remImp:()=>{const q=S.liq[(ui.rem||{}).mes];return q&&!q.imp?[`¿Registrar el pago de imposiciones e impuesto único de ${mesN(ui.rem.mes)}? Queda en la contabilidad como salida de caja.`,'Sí, registrar pago']:null},
