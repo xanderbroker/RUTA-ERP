@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /* Pruebas de navegador de Ruta ERP (Playwright, sin dependencias nuevas).
    Uso:  node tests/run.js            → todas
-         node tests/run.js humo       → solo las de un grupo (humo | remuneraciones | archivos)
+         node tests/run.js humo       → solo las de un grupo (humo | tactil | remuneraciones | archivos)
    Sirve una copia de app.html con un gancho de prueba (window.__t) desde una carpeta temporal:
    el app.html del repositorio no se modifica. Sale con código 1 si alguna prueba falla. */
 const fs = require('fs'), os = require('os'), path = require('path'), http = require('http');
@@ -33,8 +33,8 @@ function servir() {
 const res = [];
 const prueba = (n, c, d = '') => res.push({ n, c: !!c, d });
 
-async function abrir(b, base, W, descargas) {
-  const ctx = await b.newContext({ viewport: { width: W, height: 900 }, acceptDownloads: !!descargas });
+async function abrir(b, base, W, descargas, tactil) {
+  const ctx = await b.newContext({ viewport: { width: W, height: 900 }, acceptDownloads: !!descargas, hasTouch: !!tactil });
   // la demo arma sus datos para «el mes pasado» y las tasas de prueba son de noviembre 2026: se fija la fecha
   await ctx.clock.setFixedTime(new Date('2026-12-02T12:00:00'));
   const p = await ctx.newPage(), errs = [];
@@ -68,6 +68,28 @@ async function humo(b, base) {
     prueba(`${W}px: sin errores de JavaScript`, !errs.length, errs.join(' | '));
     await ctx.close();
   }
+}
+
+/* ---------- táctil: en celular los controles miden al menos 24 px y los botones desactivados dicen qué falta ---------- */
+async function tactil(b, base) {
+  const { p, ctx, errs } = await abrir(b, base, 390, false, true);
+  const R = await p.evaluate(() => Object.keys(window.__t.R)), chicos = [], mudos = [];
+  for (const r of R) {
+    await p.evaluate(r => window.__t.go(r), r);
+    await p.waitForTimeout(30);
+    const m = await p.evaluate(() => {
+      const vis = e => { const x = e.getBoundingClientRect(); return x.width > 0 && x.height > 0 };
+      const ch = [...document.querySelectorAll('main input[type=checkbox], main a, main button')].filter(e => { const x = e.getBoundingClientRect(); return vis(e) && (x.height < 24 || x.width < 24) }).map(e => (e.innerText || e.type || '').trim().slice(0, 20));
+      const mu = [...document.querySelectorAll('main button.p[disabled]')].filter(vis).filter(e => /^(Registrar pago|Activar emisión electrónica)$/.test(e.innerText.trim())).map(e => e.innerText.trim());
+      return { ch, mu };
+    });
+    if (m.ch.length) chicos.push(r + ': ' + m.ch.join(', '));
+    if (m.mu.length) mudos.push(r + ': ' + m.mu.join(', '));
+  }
+  prueba('Celular: controles de al menos 24 px en todas las pantallas', !chicos.length, chicos.slice(0, 4).join(' | '));
+  prueba('Botones principales desactivados dicen qué falta', !mudos.length, mudos.join(' | '));
+  prueba('Táctil sin errores de JavaScript', !errs.length, errs.join(' | '));
+  await ctx.close();
 }
 
 /* ---------- remuneraciones: pestañas y casos borde del cálculo y la validación ---------- */
@@ -157,7 +179,7 @@ async function archivos(b, base) {
   const srv = await servir(), base = 'http://127.0.0.1:' + srv.address().port;
   // el entorno puede tener un proxy de salida: el servidor local se pide directo
   const b = await chromium.launch({ args: ['--proxy-bypass-list=127.0.0.1;localhost'] });
-  const G = { humo, remuneraciones, archivos };
+  const G = { humo, tactil, remuneraciones, archivos };
   try {
     for (const [k, f] of Object.entries(G)) if (!GRUPO || GRUPO === k) await f(b, base);
   } finally { await b.close(); srv.close(); fs.rmSync(TMP, { recursive: true, force: true }) }
