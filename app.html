@@ -566,7 +566,13 @@ function liqCalc(l,t,mes){const r=Math.round,[uf,ufM,ufOk]=remVal(t.uf,mes),[utm
  const iu=Math.max(0,r(trib*t.iu[tr][1]/100-t.iu[tr][2]*utm)),leg=afp+sal+afc+iu,ant=Math.min(r(l.ant||0),Math.max(0,hab-leg));
  return{dias,bs,col,mov,vh,he,bon,gra,topeG,imp,noimp,hab,bA,bC,comi,afp,s7,plan,sal,afc,ct,ce,afcE,emp,trib,tr,iu,leg,ant,desc:leg+ant,liq:hab-leg-ant,mt,mut,costo:hab+afcE+emp+mut,uf,ufM,ufOk,utm,utmM,utmOk}}
 /* días trabajados del mes (mes comercial de 30): desde el ingreso y hasta la fecha de término si caen en el mes */
-const remDias=(w,mes)=>{const ini=w.fi.slice(0,7)===mes?+w.fi.slice(8,10):1,fin=w.ft&&w.ft.slice(0,7)===mes?(w.ft===remFin(mes)?30:Math.min(30,+w.ft.slice(8,10))):30;return Math.max(1,fin-ini+1)};
+const remDias=(w,mes)=>{const ini=w.fi.slice(0,7)===mes?+w.fi.slice(8,10):1,fin=w.ft&&w.ft.slice(0,7)===mes?(w.ft===remFin(mes)?30:Math.min(30,+w.ft.slice(8,10))):30;return Math.max(0,Math.max(1,fin-ini+1)-licMes(w,mes))};
+/* vacaciones (feriado legal: 15 días hábiles por año, se acumulan 1,25 por mes completo) y licencias médicas: van dentro de la ficha (w.aus) */
+const fDias=(a,b)=>ddif(b,a)+1;
+const habiles=(a,b)=>{let n=0;for(let d=a;d<=b;d=addD(d,1)){const k=new Date(d+'T12:00').getDay();if(k&&k<6)n++}return n};
+function licMes(w,mes){const m0=mes+'-01',m1=remFin(mes);let n=0;for(const x of w.aus||[])if(x.t==='lic'){const a=x.d>m0?x.d:m0,b=x.h<m1?x.h:m1;if(a<=b)n+=fDias(a,b)}return Math.min(30,n)}
+function vacSaldo(w){const f1=w.ft&&w.ft<HOY?w.ft:HOY,f0=w.vf&&w.vf>w.fi?w.vf:w.fi,[y0,m0,d0]=f0.split('-').map(Number),[y1,m1,d1]=f1.split('-').map(Number);let meses=(y1-y0)*12+(m1-m0)-(d1<d0?1:0);meses=Math.max(0,meses);
+ const dev=Math.round((meses*1.25+(w.vf?w.vi||0:0))*100)/100,tom=(w.aus||[]).filter(x=>x.t==='vac'&&x.d>=f0).reduce((s,x)=>s+x.n,0);return{meses,dev,tom,saldo:Math.round((dev-tom)*100)/100}}
 const remActivo=(w,mes)=>w.fi<=remFin(mes)&&(w.ft?w.ft>=mes+'-01':w.act!==false);
 const remLinea=w=>({id:w.id,n:w.n,rut:w.rut,cargo:w.cargo,fi:w.fi,ft:w.ft||'',con:w.con,base:w.base,afp:w.afp,sal:w.sal,isa:w.isa||'',plan:w.plan||0,cc:w.cc||'',col:w.col||0,mov:w.mov||0,gra:w.gra!==false});
 function remGenMes(mes){const q={f:remFin(mes),t:JSON.parse(JSON.stringify(remT())),L:S.trab.filter(w=>remActivo(w,mes)).map(w=>({...remLinea(w),dias:remDias(w,mes),he:0,bon:0,ant:0})),pag:null,imp:null};S.liq[mes]=q;return q}
@@ -577,7 +583,9 @@ function seedRem(){const W=[['María José Fuentes Rojas',rutFmt(rutDv(15234567)
   ['Pedro Andrés Muñoz Araya',rutFmt(rutDv(19876543)),'Bodeguero','2026-06-01','fijo',560000,'provida','fonasa','',0,'BOD',40000,30000]];
  W.forEach(([n,rut,cargo,fi,con,base,afp,sal,isa,plan,cc,col,mov],i)=>S.trab.push({id:i+1,n,rut,cargo,fi,con,base,afp,sal,isa,plan,cc,col,mov,gra:true,act:true}));S.seq.tr=W.length+1;
  const d=new Date(D0.getFullYear(),D0.getMonth()-1,1),mes=d.getFullYear()+'-'+pad(d.getMonth()+1),q=remGenMes(mes);
- const L=id=>q.L.find(l=>l.id===id)||{};Object.assign(L(2),{bon:120000});Object.assign(L(3),{he:10,ant:100000});q.pag={f:q.f,comp:'RS'+String(S.seq.rs++).padStart(6,'0')}}
+ const L=id=>q.L.find(l=>l.id===id)||{};Object.assign(L(2),{bon:120000});Object.assign(L(3),{he:10,ant:100000});
+ const T=id=>S.trab.find(w=>w.id===id);Object.assign(T(1),{vf:'2026-01-01',vi:12,aus:[{t:'vac',d:'2026-10-05',h:'2026-10-09',n:5,f:''}]});
+ Object.assign(T(2),{vf:'2026-01-01',vi:4,aus:[{t:'lic',d:'2026-12-14',h:'2026-12-18',n:0,f:'3-12345678'}]});q.pag={f:q.f,comp:'RS'+String(S.seq.rs++).padStart(6,'0')}}
 /* asientos: gasto por centro de costo contra remuneraciones por pagar, instituciones previsionales, impuesto único y anticipos */
 function remAsi(add){for(const mes of Object.keys(S.liq||{}).sort()){const q=S.liq[mes],mn=mesN(mes),cc={};let liq=0,prev=0,iu=0,ant=0;
   for(const l of q.L){const c=liqCalc(l,q.t,mes),k=l.cc||'',x=cc[k]=cc[k]||{h:0,e:0};x.h+=c.hab;x.e+=c.afcE+c.emp+c.mut;liq+=c.liq;prev+=c.afp+c.sal+c.afc+c.afcE+c.emp+c.mut;iu+=c.iu;ant+=c.ant}
@@ -610,7 +618,7 @@ function vRemun(){if(CUENTA())return remPiloto();const g=ui.rem=ui.rem||{tab:'li
      {k:'hab',t:'Haberes',n:1,hs:1,f:r=>CLP(r.hab),tf:CLP},{k:'desc',t:'Descuentos',n:1,hs:1,f:r=>CLP(r.desc),tf:CLP},
      {k:'liq',t:'Líquido',n:1,f:r=>`<strong>${CLP(r.liq)}</strong>`,tf:CLP},
      {k:'v',t:'',ns:1,f:r=>`<button class="b s" ${goA('liquidacion','liq',g.mes+'|'+r.i)}>Ver liquidación</button>`}],R,{tot:['hab','desc','liq']})+
-     `<div class="cb row"><span class="muted small">${ed?'Escribe los días trabajados (30 = mes completo), horas extra, bonos y anticipos; el cálculo se actualiza solo. ':''}Las tasas y fichas usadas quedan guardadas con el mes.</span>${ed?'<span style="flex:1"></span><button class="b s" data-a="remRecalc">Recalcular con fichas y tasas actuales</button><button class="b s" data-a="remDel">Eliminar el mes</button>':''}</div>`)}
+     `<div class="cb row"><span class="muted small">${ed?'Escribe los días trabajados (30 = mes completo), horas extra, bonos y anticipos; el cálculo se actualiza solo. ':''}Las tasas y fichas usadas quedan guardadas con el mes.</span>${ed?'<span style="flex:1"></span><button class="b s" data-a="remRecalc">Recalcular con fichas, licencias y tasas actuales</button><button class="b s" data-a="remDel">Eliminar el mes</button>':''}</div>`)}
    else if(g.tab==='cot'){const I={},ad=(k,n,t,e)=>{const x=I[k]=I[k]||{k,n,t:0,e:0};x.t+=t;x.e+=e};
     for(const r of R){ad('afp-'+r.l.afp,'AFP '+(AFPN[r.l.afp]||r.l.afp),r.afp,0);ad(r.l.sal==='isapre'?'isa-'+r.l.isa:'fonasa',r.l.sal==='isapre'?'Isapre '+r.l.isa:'Fonasa',r.sal,0);
      ad('afc','Seguro de cesantía (AFC)',r.afc,r.afcE);ad('emp','Aporte del empleador Ley 21.735 (incluye SIS)',0,r.emp);ad('mut','Seguro de accidentes (mutual o ISL)',0,r.mut);ad('iu','Impuesto único (se declara en el F29)',r.iu,0)}
@@ -628,8 +636,8 @@ function vRemun(){if(CUENTA())return remPiloto();const g=ui.rem=ui.rem||{tab:'li
  else if(g.tab==='trab'){const T=S.trab;
   b=card('Trabajadores',tbl('trab',[{k:'n',t:'Nombre',f:r=>`<strong>${esc(r.n)}</strong><span class="sub">${esc(r.rut)} · ${esc(r.cargo)}</span>`},{k:'con',t:'Contrato',hs:1,f:r=>`${CONTN[r.con]}<span class="sub">Desde el ${fdn(r.fi)}${r.ft?' hasta el '+fdn(r.ft):''}</span>`},
    {k:'afp',t:'Previsión',f:r=>`AFP ${AFPN[r.afp]||r.afp}<span class="sub">${r.sal==='isapre'?`Isapre ${esc(r.isa)} · ${fmtD(r.plan)} UF`:'Fonasa'}</span>`},{k:'cc',t:'Centro de costo',hs:1,f:r=>esc(ccN(r.cc)||'—')},
-   {k:'base',t:'Sueldo base',n:1,f:r=>CLP(r.base)+(r.base<remT().imm?'<span class="sub neg">Bajo el ingreso mínimo</span>':'')},{k:'act',t:'Estado',f:r=>r.ft&&r.ft<HOY?chip('neu','Terminó '+fdn(r.ft)):r.act===false?chip('neu','De baja'):r.ft?chip('warn','Termina '+fdn(r.ft)):chip('ok','Activo')},
-   {k:'e',t:'',ns:1,f:r=>admin?`<button class="b s" data-a="trEd" data-v="${r.id}">Editar</button>`:''}],T,{none:'Todavía no registras trabajadores.'}))+formTr()}
+   {k:'vac',t:'Vacaciones',n:1,hs:1,f:r=>{const v=vacSaldo(r);return`${fmtD(v.saldo)} días<span class="sub">${fmtD(v.dev)} ganados · ${fmtD(v.tom)} tomados</span>`}},{k:'base',t:'Sueldo base',n:1,f:r=>CLP(r.base)+(r.base<remT().imm?'<span class="sub neg">Bajo el ingreso mínimo</span>':'')},{k:'act',t:'Estado',f:r=>r.ft&&r.ft<HOY?chip('neu','Terminó '+fdn(r.ft)):r.act===false?chip('neu','De baja'):r.ft?chip('warn','Termina '+fdn(r.ft)):chip('ok','Activo')},
+   {k:'e',t:'',ns:1,f:r=>admin?`<button class="b s" data-a="trEd" data-v="${r.id}">Editar</button>`:''}],T,{none:'Todavía no registras trabajadores.'}))+formAus()+formTr()}
  else{const t=remT(),ed=admin,rt=ui.rt;
   b=card('Tasas usadas y su fuente',tbl('rsrc',[{k:'a',t:'Tasa',f:r=>`<strong>${esc(r.a)}</strong>`},{k:'b',t:'Valor',ns:1,f:r=>esc(r.b)},{k:'c',t:'Fuente',ns:1,f:r=>`<span class="small">${esc(r.c)}</span>`},{k:'d',t:'Estado',f:r=>r.d==='ok'?chip('ok','Confirmada'):r.d==='sec'?chip('warn','Por confirmar'):chip('bad','Pendiente')}],REMSRC.map(([a,b,c,d])=>({a,b,c,d})))+
    `<div class="cb"><p class="note" style="margin:0">Revisadas el ${fdn(TREM.fecha)}.${S.remT?' <strong>Las tasas fueron modificadas por un administrador</strong>.':''} Las tasas por confirmar salen de fuentes secundarias: compáralas con Previred antes de pagar.</p></div>`)+
@@ -651,9 +659,17 @@ function formTr(){if(ROLE()!=='admin')return'';const g=ui.ntr=ui.ntr||trNew(),ed
   ${fl('Tipo de contrato',sl('ntr.con',g.con,Object.entries(CONTN),{l:'Tipo de contrato'}))}${fl('Sueldo base mensual',inp('ntr.base',g.base,{l:'Sueldo base mensual',max:10,ph:'Ej.: 650000'}),`Ingreso mínimo: ${CLP(remT().imm)}.`)}
   ${fl('AFP',sl('ntr.afp',g.afp,Object.entries(AFPN),{l:'AFP'}))}${fl('Salud',sl('ntr.sal',g.sal,[['fonasa','Fonasa'],['isapre','Isapre']],{l:'Salud'}))}
   ${g.sal==='isapre'?fl('Isapre',inp('ntr.isa',g.isa,{l:'Nombre de la Isapre',max:40,ph:'Ej.: Colmena'}))+fl('Plan pactado (UF)',inp('ntr.plan',g.plan,{l:'Plan pactado en UF',max:8,ph:'Ej.: 3,2'}),'Si es menor que el 7 %, se descuenta el 7 %.'):''}
+  ${fl('Vacaciones pendientes al',inp('ntr.vf',g.vf||'',{type:'date',l:'Fecha del saldo inicial de vacaciones'}),'Opcional: la fecha desde la que Ruta empieza a contar.')}${fl('Días pendientes a esa fecha',inp('ntr.vi',g.vi===undefined?'':fmtD(g.vi),{l:'Días de vacaciones pendientes a esa fecha',max:6,ph:'Ej.: 12'}),'Si lo dejas vacío, se cuenta desde el ingreso.')}
   ${fl('Centro de costo',sl('ntr.cc',g.cc,[['','Sin centro de costo'],...S.cc],{l:'Centro de costo'}))}${fl('Colación (no imponible)',inp('ntr.col',g.col,{l:'Asignación de colación',max:8,ph:'0'}))}${fl('Movilización (no imponible)',inp('ntr.mov',g.mov,{l:'Asignación de movilización',max:8,ph:'0'}))}</div>
   <div class="row" style="margin-top:12px"><label class="cl">${chk('ntr.gra',g.gra,'Paga gratificación legal mensual')} Paga gratificación legal mensual (25 % con tope de 4,75 ingresos mínimos al año)</label>${ed?`<label class="cl">${chk('ntr.act',g.act,'Trabajador activo')} Activo</label>`:''}</div></div>
   <div class="cb row" style="padding-top:0"><button class="b p" data-a="trSave">${ed?'Guardar cambios':'Agregar trabajador'}</button>${ed?'<button class="b" data-a="trNo">Cancelar</button>':''}</div>`)}
+function formAus(){const T=S.trab,A=[];for(const w of T)(w.aus||[]).forEach((x,i)=>A.push({w,x,i,d:x.d}));A.sort((p,q)=>p.d<q.d?1:-1);if(!T.length)return'';const admin=ROLE()==='admin';
+ const g=ui.aus=ui.aus||{id:T[0].id,t:'vac',d:HOY,h:HOY,n:''},nh=g.t==='vac'&&g.d&&g.h&&g.h>=g.d?habiles(g.d,g.h):0;
+ return card('Vacaciones y licencias médicas',tbl('aus',[{k:'d',t:'Desde',f:r=>fdn(r.x.d)},{k:'h',t:'Hasta',ns:1,f:r=>fdn(r.x.h)},{k:'n',t:'Trabajador',ns:1,f:r=>`<strong>${esc(r.w.n)}</strong>`},{k:'t',t:'Tipo',ns:1,f:r=>r.x.t==='vac'?`Vacaciones · ${fmtD(r.x.n)} días hábiles`:`Licencia médica · ${fDias(r.x.d,r.x.h)} días${r.x.f?' · folio '+esc(r.x.f):''}`},
+  {k:'q',t:'',ns:1,f:r=>admin?`<button class="b s" data-a="ausDel" data-v="${r.w.id}|${r.i}">Quitar</button>`:''}],A,{none:'Sin vacaciones ni licencias registradas.'})+
+  (admin?`<div class="cb"><div class="form">${fl('Trabajador',sl('aus.id',g.id,T.map(w=>[w.id,w.n]),{l:'Trabajador'}))}${fl('Tipo',sl('aus.t',g.t,[['vac','Vacaciones'],['lic','Licencia médica']],{l:'Tipo'}))}${fl('Desde',inp('aus.d',g.d,{type:'date',l:'Desde',lr:1}))}${fl('Hasta',inp('aus.h',g.h,{type:'date',l:'Hasta',lr:1}))}
+  ${g.t==='vac'?fl('Días hábiles',inp('aus.n',g.n===''?nh:g.n,{l:'Días hábiles de vacaciones',max:4}),'Lunes a viernes; resta los feriados que caigan en el periodo.'):fl('Folio de la licencia',inp('aus.f',g.f||'',{l:'Folio de la licencia',max:20}),'Opcional. Los días de licencia se descuentan del sueldo del mes: los paga el subsidio de Fonasa o la Isapre.')}</div>
+  <div class="row" style="margin-top:12px"><button class="b" data-a="ausAdd">Registrar</button><span class="muted small">Si el mes ya está generado y sin pagar, presiona «Recalcular» en Liquidaciones.</span></div></div>`:''))}
 const trNew=()=>({id:0,n:'',rut:'',cargo:'',fi:HOY,ft:'',con:'ind',base:'',afp:'habitat',sal:'fonasa',isa:'',plan:'',cc:'',col:'',mov:'',gra:true,act:true});
 function vLiq(){if(CUENTA())return remPiloto();const [mes,i]=String(ui.sel.liq||'').split('|'),q=S.liq[mes],l=q&&q.L[+i];if(!l)return{t:'Liquidación',back:['remuneraciones','Remuneraciones'],b:empty('Liquidación no encontrada.')};
  const c=liqCalc(l,q.t,mes),t=q.t,pct=v=>fmtD(Math.round(v*100)/100)+' %',mn=remCap(mesN(mes));
@@ -676,7 +692,7 @@ const ACT_REM={
  remTab:el=>{ui.rem.tab=el.dataset.v;render()},
  remGen:()=>{if(ROLE()!=='admin'||CUENTA())return;const mes=ui.rem.mes;if(S.liq[mes])return;const q=remGenMes(mes);if(!q.L.length){delete S.liq[mes];return toast('e',`No hay trabajadores activos con ingreso antes del fin de ${mesN(mes)}.`)}
   done('s',`Liquidaciones de ${mesN(mes)} generadas: ${q.L.length} ${q.L.length===1?'trabajador':'trabajadores'}. El asiento quedó en la contabilidad.`)},
- remRecalc:()=>{if(ROLE()!=='admin'||CUENTA())return;const mes=ui.rem.mes,q=S.liq[mes];if(!q||q.pag)return;const V=Object.fromEntries(q.L.map(l=>[l.id,{dias:l.dias,he:l.he,bon:l.bon,ant:l.ant}]));remGenMes(mes);
+ remRecalc:()=>{if(ROLE()!=='admin'||CUENTA())return;const mes=ui.rem.mes,q=S.liq[mes];if(!q||q.pag)return;const V=Object.fromEntries(q.L.map(l=>[l.id,{he:l.he,bon:l.bon,ant:l.ant}]));remGenMes(mes);
   for(const l of S.liq[mes].L)Object.assign(l,V[l.id]||{});done('s',`Liquidaciones de ${mesN(mes)} recalculadas con las fichas y tasas actuales.`)},
  remDel:()=>{if(ROLE()!=='admin'||CUENTA())return;const mes=ui.rem.mes,q=S.liq[mes];if(!q||q.pag)return;delete S.liq[mes];done('w',`Liquidaciones de ${mesN(mes)} eliminadas. Su asiento también salió de la contabilidad.`)},
  remPagar:()=>{if(ROLE()!=='admin'||CUENTA())return;const mes=ui.rem.mes,q=S.liq[mes];if(!q||q.pag)return;q.pag={f:HOY,comp:'RS'+String(S.seq.rs++).padStart(6,'0')};
@@ -684,12 +700,19 @@ const ACT_REM={
  remImp:()=>{if(ROLE()!=='admin'||CUENTA())return;const mes=ui.rem.mes,q=S.liq[mes];if(!q||q.imp)return;q.imp={f:HOY};done('s',`Pago de imposiciones e impuesto único de ${mesN(mes)} registrado.`)},
  trEd:el=>{const w=S.trab.find(x=>x.id===+el.dataset.v);if(!w)return;ui.ntr={...w,base:String(w.base),plan:fmtD(w.plan||''),col:String(w.col||''),mov:String(w.mov||''),act:w.act!==false};render();const f=document.getElementById(fid('ntr.n'));if(f)f.scrollIntoView({block:'center'})},
  trNo:()=>{ui.ntr=null;render()},
+ ausAdd:()=>{if(ROLE()!=='admin'||CUENTA())return;const g=ui.aus||{},w=S.trab.find(x=>x.id===+g.id);if(!w)return toast('e','Elige el trabajador.');
+  if(!/^\d{4}-\d{2}-\d{2}$/.test(g.d||'')||!/^\d{4}-\d{2}-\d{2}$/.test(g.h||'')||g.h<g.d)return toast('e','Revisa las fechas: «hasta» no puede ser antes de «desde».');if(g.d<w.fi)return toast('e',`${w.n} ingresó el ${fdn(w.fi)}.`);
+  if((w.aus||[]).some(x=>x.d<=g.h&&g.d<=x.h))return toast('e','Ese periodo se cruza con otra ausencia ya registrada.');
+  const n=g.t==='vac'?numD(g.n===''?habiles(g.d,g.h):g.n):0;if(g.t==='vac'&&(n<=0||n>fDias(g.d,g.h)))return toast('e','Revisa los días hábiles de vacaciones.');
+  w.aus=w.aus||[];w.aus.push({t:g.t==='lic'?'lic':'vac',d:g.d,h:g.h,n,f:g.t==='lic'?String(g.f||'').trim().slice(0,20):''});const sv=vacSaldo(w);ui.aus={...g,n:'',f:''};
+  done(g.t==='vac'&&sv.saldo<0?'w':'s',g.t==='vac'?`Vacaciones de ${w.n} registradas: ${fmtD(n)} días hábiles. Le quedan ${fmtD(sv.saldo)} días${sv.saldo<0?' (saldo negativo: revisa)':''}.`:`Licencia médica de ${w.n} registrada: ${fDias(g.d,g.h)} días. Se descuentan del sueldo de ese mes.`)},
+ ausDel:el=>{if(ROLE()!=='admin'||CUENTA())return;const [id,i]=el.dataset.v.split('|'),w=S.trab.find(x=>x.id===+id);if(!w||!w.aus||!w.aus[+i])return;w.aus.splice(+i,1);done('s','Registro quitado.')},
  trSave:()=>{if(ROLE()!=='admin'||CUENTA())return;const g=ui.ntr||{},n=String(g.n||'').trim(),rut=rutFmt(g.rut),base=num(g.base),plan=numD(g.plan);
   if(n.length<5||!n.includes(' '))return toast('e','Escribe el nombre completo del trabajador.');if(!rut)return toast('e','El RUT no es válido. Revisa los números y el dígito verificador.');
   if(S.trab.some(w=>w.rut===rut&&w.id!==g.id))return toast('e',`Ya hay un trabajador con el RUT ${rut}.`);if(String(g.cargo||'').trim().length<3)return toast('e','Escribe el cargo.');
   if(!/^\d{4}-\d{2}-\d{2}$/.test(g.fi||''))return toast('e','Revisa la fecha de ingreso.');if(g.ft&&(!/^\d{4}-\d{2}-\d{2}$/.test(g.ft)||g.ft<g.fi))return toast('e','La fecha de término no puede ser antes de la de ingreso.');if(base<=0)return toast('e','Escribe el sueldo base mensual.');
   if(g.sal==='isapre'&&(plan<=0||String(g.isa||'').trim().length<3))return toast('e','Escribe la Isapre y el plan pactado en UF.');
-  const w={id:g.id||S.seq.tr++,n:n.slice(0,80),rut,cargo:String(g.cargo).trim().slice(0,60),fi:g.fi,ft:g.ft||'',con:CONTN[g.con]?g.con:'ind',base,afp:AFPN[g.afp]?g.afp:'habitat',sal:g.sal==='isapre'?'isapre':'fonasa',isa:g.sal==='isapre'?String(g.isa).trim().slice(0,40):'',plan:g.sal==='isapre'?plan:0,cc:g.cc||'',col:Math.max(0,num(g.col)),mov:Math.max(0,num(g.mov)),gra:!!g.gra,act:g.act!==false};
+  const w={id:g.id||S.seq.tr++,n:n.slice(0,80),rut,cargo:String(g.cargo).trim().slice(0,60),fi:g.fi,ft:g.ft||'',con:CONTN[g.con]?g.con:'ind',base,afp:AFPN[g.afp]?g.afp:'habitat',sal:g.sal==='isapre'?'isapre':'fonasa',isa:g.sal==='isapre'?String(g.isa).trim().slice(0,40):'',plan:g.sal==='isapre'?plan:0,cc:g.cc||'',col:Math.max(0,num(g.col)),mov:Math.max(0,num(g.mov)),gra:!!g.gra,act:g.act!==false,vf:/^\d{4}-\d{2}-\d{2}$/.test(g.vf||'')?g.vf:'',vi:/^\d{4}-\d{2}-\d{2}$/.test(g.vf||'')?Math.max(0,numD(g.vi)):0,aus:(S.trab.find(x=>x.id===g.id)||{}).aus||[]};
   const i=S.trab.findIndex(x=>x.id===w.id);if(i>=0)S.trab[i]=w;else S.trab.push(w);ui.ntr=null;
   done(base<remT().imm?'w':'s',`${w.n} ${i>=0?'actualizado':'agregado'}${base<remT().imm?`: el sueldo base es menor que el ingreso mínimo (${CLP(remT().imm)})`:''}.`)},
  rtSave:()=>{if(ROLE()!=='admin'||CUENTA())return;const g=ui.rt;if(!g)return;const m=v=>Array.isArray(v)?v.map(m):v&&typeof v==='object'?Object.fromEntries(Object.entries(v).map(([k,x])=>[k,m(x)])):numD(v);
@@ -2143,6 +2166,7 @@ const CONF={
  recDec:el=>{const [id,i,k]=el.dataset.v.split('|'),v=(S.recv||[]).find(x=>x.id===id),d=v&&v.docs[+i];return d&&k==='rech'?[`¿Reclamar la ${(DTEC[d.td]||'documento').toLowerCase()} ${d.f} de ${d.rs} por ${CLP(d.mnt)}?`,'Sí, reclamar']:null},
  pagoProv:()=>{const g=ui.cxp||{sel:{}},sel=(S.fp||[]).filter(x=>!x.comp&&g.sel[x.n]);return sel.length?[`¿Registrar el pago de ${sel.length} ${sel.length>1?'facturas':'factura'} de proveedores por ${CLP(sum(sel,'m'))}? Queda en la contabilidad como salida de caja.`,'Sí, registrar pago']:null},
  remPagar:()=>{const q=S.liq[(ui.rem||{}).mes];if(!q||q.pag)return null;const t=q.L.reduce((a,l)=>a+liqCalc(l,q.t,ui.rem.mes).liq,0);return[`¿Registrar el pago de sueldos de ${mesN(ui.rem.mes)} por ${CLP(t)}? Después ya no se pueden cambiar las horas extra, bonos ni anticipos de ese mes.`,'Sí, registrar pago']},
+ ausDel:()=>['¿Quitar este registro de vacaciones o licencia?','Sí, quitar'],
  remDel:()=>{const q=S.liq[(ui.rem||{}).mes];return q&&!q.pag?[`¿Eliminar las liquidaciones de ${mesN(ui.rem.mes)}? Se borran las horas extra, bonos y anticipos escritos y su asiento sale de la contabilidad. Puedes volver a generarlas.`,'Sí, eliminar']:null},
  remImp:()=>{const q=S.liq[(ui.rem||{}).mes];return q&&!q.imp?[`¿Registrar el pago de imposiciones e impuesto único de ${mesN(ui.rem.mes)}? Queda en la contabilidad como salida de caja.`,'Sí, registrar pago']:null},
  reset:()=>ROLE()==='admin'?['¿Reiniciar los datos de ejemplo? Se borra todo lo que registraste en la demo.','Sí, reiniciar']:null,
