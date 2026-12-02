@@ -346,10 +346,10 @@ const ROL={admin:null,bodega:['inicio','indicadores','entrar','stock','producto'
    Los asientos automáticos no se guardan: se calculan desde los documentos (ventas, compras,
    movimientos de bodega, cobros y pagos), así la contabilidad nunca se descuadra de la operación.
    Solo los asientos manuales se guardan (S.asi). */
-const PC0=[['1101','Caja y bancos','A'],['1102','Clientes','A'],['1103','IVA crédito fiscal','A'],['1104','Mercaderías','A'],['1110','Anticipos al personal','A'],['1201','Activo fijo','A'],
+const PC0=[['1101','Caja y bancos','A'],['1102','Clientes','A'],['1103','IVA crédito fiscal','A'],['1104','Mercaderías','A'],['1110','Anticipos al personal','A'],['1201','Activo fijo','A'],['1202','Depreciación acumulada (resta del activo fijo)','A'],
  ['2101','Proveedores','P'],['2102','IVA débito fiscal','P'],['2104','Facturas por recibir','P'],['2110','Remuneraciones por pagar','P'],['2111','Instituciones previsionales por pagar','P'],['2112','Impuesto único por pagar','P'],['2113','Retención de honorarios por pagar','P'],['2114','Honorarios por pagar','P'],['3101','Capital','T'],['3102','Resultados acumulados','T'],
  ['4101','Ventas','I'],['4201','Otros ingresos','I'],['5101','Costo de ventas','G'],['5201','Gastos de administración','G'],['5202','Gastos de venta y distribución','G'],
- ['5203','Arriendos y servicios','G'],['5210','Remuneraciones','G'],['5211','Leyes sociales de cargo del empleador','G'],['5301','Mermas y diferencias de inventario','G']];
+ ['5203','Arriendos y servicios','G'],['5210','Remuneraciones','G'],['5211','Leyes sociales de cargo del empleador','G'],['5212','Depreciación del activo fijo','G'],['5301','Mermas y diferencias de inventario','G']];
 const CTT={A:'Activo',P:'Pasivo',T:'Patrimonio',I:'Ingreso',G:'Gasto'};
 const CC0=[['ADM','Administración'],['VTA','Ventas'],['BOD','Bodega y despacho']];
 const MESES=['enero','febrero','marzo','abril','mayo','junio','julio','agosto','septiembre','octubre','noviembre','diciembre'];
@@ -367,9 +367,13 @@ const rutDv=n=>{let s=0,m=2;for(const d of String(n).split('').reverse()){s+=+d*
 function finPrep(){if(!S.cc)S.cc=CC0.map(x=>x.slice());if(!S.ctas)S.ctas=[];S.ctas=S.ctas.filter(c=>!PC0.some(p=>p[0]===c[0]));if(!S.asi)S.asi=[];if(!S.cierre)S.cierre={};if(!S.cierreH)S.cierreH=[];
  for(const k of ['fp','pp','as'])if(!S.seq[k])S.seq[k]=1;
  if(!S.fp){S.fp=[];if(!CUENTA())seedFin()}
+ if(!S.af){S.af=[];if(!S.seq.af)S.seq.af=1;if(!CUENTA()){const f='2026-06-15';S.af.push({n:S.seq.af++,nom:'Grúa horquilla eléctrica',f,v:8500000,res:500000,vida:84,cc:'BOD',baja:''});S.asi.push({n:'M'+String(S.seq.as++).padStart(5,'0'),f,gl:'Compra de grúa horquilla (dato de ejemplo)',L:[{c:'1201',d:8500000},{c:'3101',h:8500000}],u:'Ruta'})}}
  if(!S.bh){S.bh=[];if(!S.seq.bh)S.seq.bh=1;if(!CUENTA()){const f=addD(HOY.slice(0,8)+'01',-20);S.bh.push({n:S.seq.bh++,num:'184',rs:'Camila Rivas Toro',rut:rutFmt(rutDv(16543210)),f,b:400000,r:bhRet(400000,f),cta:'5201',cc:'ADM',gl:'Asesoría legal contratos de distribución',pag:addD(f,5)})}}
  remPrep()}
 /* boletas de honorarios: retención según el año de la boleta (Ley 21.133; SII: 15,25 % desde el 01-01-2026) */
+/* activo fijo: depreciación lineal mensual desde el mes siguiente a la compra; se registra al cerrar cada mes */
+function afCuotas(x,hasta){const out=[],cuota=Math.round((x.v-x.res)/x.vida),[y,m]=x.f.split('-').map(Number);let i=0;for(;;){i++;if(i>x.vida)break;const d=new Date(y,m-1+i,1),mes=d.getFullYear()+'-'+pad(d.getMonth()+1),fin=remFin(mes);
+ if(fin>hasta||(x.baja&&mes>x.baja.slice(0,7)))break;out.push({mes,fin,m:i===x.vida?(x.v-x.res)-cuota*(x.vida-1):cuota})}return out}
 const BHR={2025:14.5,2026:15.25,2027:16,2028:17};
 const bhTasa=f=>{const y=+String(f).slice(0,4);return BHR[y]??(y>2028?17:14.5)};
 const bhRet=(b,f)=>Math.round(b*bhTasa(f)/100);
@@ -410,12 +414,15 @@ function asientos(){const E=[];const add=(f,gl,ori,L)=>{L=L.filter(l=>(l.d||0)>0
   if(x.comp)add(x.cf||x.f,`Pago ${x.comp} · ${doc}`,['pagar'],[{c:'2101',d:x.m},{c:'1101',h:x.m}])}
  for(const x of S.bh||[]){const doc=`Boleta de honorarios ${x.num} · ${x.rs}`;add(x.f,doc+(x.gl?' · '+x.gl:''),['pagar'],[{c:x.cta,d:x.b,cc:x.cc},{c:'2113',h:x.r},{c:'2114',h:x.b-x.r}]);
   if(x.pag)add(x.pag,'Pago '+doc,['pagar'],[{c:'2114',d:x.b-x.r},{c:'1101',h:x.b-x.r}])}
+ for(const x of S.af||[])for(const c of afCuotas(x,HOY))add(c.fin,`Depreciación de ${mesN(c.mes)} · ${x.nom}`,['af'],[{c:'5212',d:c.m,cc:x.cc},{c:'1202',h:c.m}]);
  remAsi(add);
  for(const a of S.asi||[])add(a.f,a.gl,['manual',a.n],a.L.map(l=>({...l})));
  E.sort((a,b)=>a.f<b.f?-1:a.f>b.f?1:0);E.forEach((e,i)=>e.n=i+1);return E}
 const oriL=(e,t)=>{const o=e.ori||[];return o[0]==='fac'?docL('fac',o[1],t):o[0]==='mb'?lnk('movimiento','doc',o[1],t):o[0]==='pagar'?lnk('pagar','','',t):o[0]==='cobranza'?lnk('cobranza','','',t):o[0]==='rem'?lnk('remuneraciones','','',t):esc(t)+(o[0]==='manual'?' <span class="sub">asiento manual</span>':'')};
 function sumCtas(E){const r={};for(const e of E)for(const l of e.L){const x=r[l.c]=r[l.c]||{d:0,h:0};x.d+=l.d||0;x.h+=l.h||0}return r}
-const natural=(c,x)=>x?(['A','G'].includes(ctaT(c))?x.d-x.h:x.h-x.d):0;
+const CONTRA=['1202'];/* cuentas que restan del activo: saldo natural acreedor */
+const deud=c=>['A','G'].includes(ctaT(c))&&!CONTRA.includes(c);
+const natural=(c,x)=>x?(deud(c)?x.d-x.h:x.h-x.d):0;
 const perRango=p=>p==='año'?[HOY.slice(0,4)+'-01-01',HOY]:[p+'-01',p+'-31'];
 
 /* ---------- Cuentas por pagar ---------- */
@@ -455,10 +462,10 @@ function recACxp(d){const k=Object.keys(PRV).find(k=>rutX((PRV[k]||[])[2])===rut
 /* ---------- Contabilidad ---------- */
 function vConta(){const g=ui.cnt=ui.cnt||{tab:'resultados',per:'año',cta:'1101'},E=asientos(),[d0,d1]=perRango(g.per);
  const meses=[...new Set([...E.map(e=>e.f.slice(0,7)),HOY.slice(0,7)])].sort().reverse();if(g.per!=='año'&&!meses.includes(g.per))g.per=meses[0];
- const tabs=[['panel','Panel financiero'],['resultados','Estado de resultados'],['balance','Balance'],['diario','Libro diario'],['mayor','Libro mayor'],['plan','Cuentas y centros de costo'],['asiento','Asiento manual'],['cierre','Cierre de mes'],['f29','Propuesta F29'],['pres','Presupuesto']];
+ const tabs=[['panel','Panel financiero'],['resultados','Estado de resultados'],['balance','Balance'],['diario','Libro diario'],['mayor','Libro mayor'],['plan','Cuentas y centros de costo'],['asiento','Asiento manual'],['cierre','Cierre de mes'],['f29','Propuesta F29'],['pres','Presupuesto'],['af','Activo fijo']];
  const enP=E.filter(e=>e.f>=d0&&e.f<=d1),perT=g.per==='año'?'el año '+HOY.slice(0,4)+' hasta hoy':mesN(g.per);
  const head=`<div class="row" style="justify-content:space-between;align-items:flex-end"><div class="chips" role="group" aria-label="Libros y estados">${tabs.map(([k,t])=>`<button type="button" data-a="cntTab" data-v="${k}" aria-pressed="${g.tab===k}">${t}</button>`).join('')}</div>
-  ${['plan','asiento','cierre','f29','panel','pres'].includes(g.tab)?'':`<div style="width:min(240px,100%)">${fl('Período',sl('cnt.per',g.per,[...meses.map(m=>[m,mesN(m)[0].toUpperCase()+mesN(m).slice(1)]),['año','Año '+HOY.slice(0,4)+' hasta hoy']],{l:'Período'}))}</div>`}</div>`;
+  ${['plan','asiento','cierre','f29','panel','pres','af'].includes(g.tab)?'':`<div style="width:min(240px,100%)">${fl('Período',sl('cnt.per',g.per,[...meses.map(m=>[m,mesN(m)[0].toUpperCase()+mesN(m).slice(1)]),['año','Año '+HOY.slice(0,4)+' hasta hoy']],{l:'Período'}))}</div>`}</div>`;
  let b='';
  if(g.tab==='resultados'){const R=sumCtas(enP),v=c=>natural(c,R[c]);const ven=v('4101'),cos=v('5101'),mb=ven-cos;
   const gas=ctas().filter(c=>c[2]==='G'&&c[0]!=='5101').map(c=>[c,v(c[0])]).filter(x=>x[1]),oi=ctas().filter(c=>c[2]==='I'&&c[0]!=='4101').map(c=>[c,v(c[0])]).filter(x=>x[1]);
@@ -483,7 +490,7 @@ function vConta(){const g=ui.cnt=ui.cnt||{tab:'resultados',per:'año',cta:'1101'
   card('Libro diario',tbl('dia',[{k:'f',t:'Fecha',ns:1,f:r=>r.i?'':fdn(r.f)},{k:'n',t:'N°',ns:1,f:r=>r.i?'':`<span class="m">${r.e.n}</span>`},{k:'g',t:'Glosa',ns:1,f:r=>r.i?'':oriL(r.e,r.e.gl)},
    {k:'c',t:'Cuenta',ns:1,f:r=>`${r.h?'<span style="padding-left:14px;display:inline-block">':''}${r.c} ${esc(ctaN(r.c))}${r.cc?` · <span class="muted">${esc(ccN(r.cc))}</span>`:''}${r.h?'</span>':''}`},{k:'d',t:'Debe',n:1,ns:1,f:r=>r.d?N(r.d):'',tf:N},{k:'h',t:'Haber',n:1,ns:1,f:r=>r.h?N(r.h):'',tf:N}],rows,{tot:['d','h'],none:'No hay asientos en '+perT+'.'}),copyBtn('dia'))}
  else if(g.tab==='mayor'){const R=sumCtas(E);const ops=ctas().filter(c=>R[c[0]]).map(c=>[c[0],c[0]+' · '+c[1]]);if(!ops.some(o=>o[0]===g.cta)&&ops.length)g.cta=ops[0][0];
-  const dn=['A','G'].includes(ctaT(g.cta)),ini=natural(g.cta,sumCtas(E.filter(e=>e.f<d0))[g.cta]);let s=ini;const rows=[];
+  const dn=deud(g.cta),ini=natural(g.cta,sumCtas(E.filter(e=>e.f<d0))[g.cta]);let s=ini;const rows=[];
   for(const e of enP)for(const l of e.L)if(l.c===g.cta){s+=dn?(l.d||0)-(l.h||0):(l.h||0)-(l.d||0);rows.push({e,f:e.f,d:l.d||0,h:l.h||0,s})}
   b=`<div class="row"><div style="width:min(340px,100%)">${fl('Cuenta',sl('cnt.cta',g.cta,ops.length?ops:[['','Sin movimientos']],{l:'Cuenta'}))}</div></div>`+
   card(`Libro mayor · ${g.cta} ${esc(ctaN(g.cta))}`,`<div class="cb"><p class="note" style="margin:0">Saldo al comenzar el período: <strong>${CLP(ini)}</strong> · Saldo final: <strong>${CLP(s)}</strong> (${dn?'deudor':'acreedor'})</p></div>`+
@@ -491,6 +498,7 @@ function vConta(){const g=ui.cnt=ui.cnt||{tab:'resultados',per:'año',cta:'1101'
  else if(g.tab==='f29')b=vF29();
  else if(g.tab==='panel')b=vPanel(E);
  else if(g.tab==='pres')b=vPres(E);
+ else if(g.tab==='af')b=vAf();
  else if(g.tab==='cierre'){const admin=ROLE()==='admin',mH=HOY.slice(0,7),ms=[...new Set([...E.map(e=>e.f.slice(0,7)),...Object.keys(S.cierre)])].filter(m=>m<mH).sort().reverse(),rb=ui.reab;
   const rows=ms.map(m=>{const L=E.filter(e=>e.f.slice(0,7)===m),d=L.reduce((s,e)=>s+e.L.reduce((t,l)=>t+(l.d||0),0),0),h=L.reduce((s,e)=>s+e.L.reduce((t,l)=>t+(l.h||0),0),0);return{m,n:L.length,d,h,c:S.cierre[m]}});
   b=card('Cierre de mes',`<div class="cb"><p class="note" style="margin:0">Cierra un mes cuando ya lo revisaste con tu contador: nadie podrá registrar facturas de proveedores, asientos manuales ni remuneraciones con fecha en ese mes. Para corregir algo, un administrador lo reabre indicando el motivo y queda registrado.</p></div>`+
@@ -543,6 +551,14 @@ function vPres(E){if(!S.pres)S.pres={};const g=ui.pres=ui.pres||{m:HOY.slice(0,7
   {k:'r',t:'Real',n:1,f:r=>CLP(r.r),tf:CLP},{k:'d',t:'Diferencia',n:1,hs:1,f:r=>`<span class="${r.d<0?'neg':''}">${CLP(r.d)}</span>`,tf:CLP},
   {k:'u',t:'Usado',n:1,f:r=>r.u==null?(r.r?chip('warn','Sin presupuesto'):''):chip(r.u>100?'bad':r.u>=90?'warn':'ok',r.u+' %')}],rows,{tot:['p','r','d'],none:'Sin presupuesto ni gastos en este mes.'})+
   (admin?`<div class="cb"><div class="form">${fl('Cuenta de gasto',sl('pres.c',g.c,ops,{l:'Cuenta de gasto'}))}${fl('Centro de costo',sl('pres.k',g.k,[['','Sin centro de costo'],...S.cc],{l:'Centro de costo'}))}${fl('Monto del mes',inp('pres.v',g.v,{l:'Monto presupuestado',max:12,ph:'Ej.: 500000'}))}</div><div class="row" style="margin-top:12px"><button class="b" data-a="presAdd">Agregar al presupuesto</button><span class="muted small">El gasto real sale de las facturas de proveedores, honorarios, remuneraciones y asientos manuales con ese centro de costo.</span></div></div>`:''),copyBtn('pres'))}
+function vAf(){const admin=ROLE()==='admin',g=ui.naf=ui.naf||{nom:'',f:HOY,v:'',res:'',anos:'',cc:''},A=(S.af||[]).map(x=>{const C=afCuotas(x,HOY),dep=sum(C,'m');return{...x,dep,lib:x.v-dep,cuota:Math.round((x.v-x.res)/x.vida),meses:C.length}});
+ return`<div class="stats"><div class="stat"><span>Valor de compra</span><b>${CLP(sum(A,'v'))}</b></div><div class="stat"><span>Depreciación acumulada</span><b>${CLP(sum(A,'dep'))}</b></div><div class="stat"><span>Valor libro</span><b>${CLP(sum(A,'lib'))}</b></div></div>`+
+ card('Activo fijo',tbl('af',[{k:'nom',t:'Bien',f:r=>`<strong>${esc(r.nom)}</strong><span class="sub">Compra ${fdn(r.f)} · ${esc(ccN(r.cc)||'Sin centro de costo')}${r.baja?' · de baja el '+fdn(r.baja):''}</span>`},{k:'v',t:'Valor',n:1,hs:1,f:r=>CLP(r.v),tf:CLP},
+  {k:'vida',t:'Vida útil',n:1,hs:1,f:r=>`${fmtD(Math.round(r.vida/12*10)/10)} años<span class="sub">${r.meses} de ${r.vida} meses</span>`},{k:'cuota',t:'Depreciación mensual',n:1,hs:1,f:r=>CLP(r.cuota)},{k:'dep',t:'Acumulada',n:1,f:r=>CLP(r.dep),tf:CLP},{k:'lib',t:'Valor libro',n:1,f:r=>`<strong>${CLP(r.lib)}</strong>`,tf:CLP},
+  {k:'b',t:'',ns:1,f:r=>admin&&!r.baja?`<button class="b s" data-a="afBaja" data-v="${r.n}">Dar de baja</button>`:''}],A,{tot:['v','dep','lib'],none:'Sin bienes registrados.'})+
+  (admin?`<div class="cb"><div class="form">${fl('Bien',inp('naf.nom',g.nom,{l:'Nombre del bien',max:60,ph:'Ej.: Camión de reparto'}))}${fl('Fecha de compra',inp('naf.f',g.f,{type:'date',l:'Fecha de compra'}))}${fl('Valor de compra (neto)',inp('naf.v',g.v,{l:'Valor de compra',max:12,ph:'Ej.: 18000000'}))}${fl('Valor residual',inp('naf.res',g.res,{l:'Valor residual',max:12,ph:'0'}),'Lo que valdrá al final de su vida útil.')}
+  ${fl('Vida útil (años)',inp('naf.anos',g.anos,{l:'Vida útil en años',max:4,ph:'Ej.: 7'}),'Usa la tabla de vida útil del SII para ese tipo de bien.')}${fl('Centro de costo',sl('naf.cc',g.cc,[['','Sin centro de costo'],...S.cc],{l:'Centro de costo'}))}</div>
+  <div class="row" style="margin-top:12px"><button class="b" data-a="afAdd">Registrar bien</button><span class="muted small">Registra la compra con la factura del proveedor en la cuenta «Activo fijo». Aquí solo se calcula la depreciación lineal, desde el mes siguiente a la compra.</span></div></div>`:''),copyBtn('af'))}
 function vF29(){const g=ui.cnt,mH=HOY.slice(0,7),ms=[...new Set([...S.fac.map(f=>f.f.slice(0,7)),...(S.fp||[]).map(x=>x.f.slice(0,7)),mH])].sort();
  if(!g.f29||!ms.includes(g.f29))g.f29=ms.filter(m=>m<mH).pop()||mH;let rem=0,x;for(const m of ms){x=f29Mes(m);x.remAnt=rem;x.ivaDet=x.deb-x.cred-rem;x.ivaPag=Math.max(0,x.ivaDet);rem=Math.max(0,-x.ivaDet);x.remSig=rem;if(m===g.f29)break}
  const tot=x.ivaPag+x.iu+x.rh+x.ppm,fila=(a,m,o={})=>`<tr${o.tot?' class="tot"':''}><td>${o.tot?'<strong>'+a+'</strong>':a}</td><td class="n">${o.tot?'<strong>'+CLP(m)+'</strong>':CLP(m)}</td></tr>`,admin=ROLE()==='admin';
@@ -559,6 +575,11 @@ function vF29(){const g=ui.cnt,mH=HOY.slice(0,7),ms=[...new Set([...S.fac.map(f=
   ${fila('Total a pagar estimado',tot,{tot:1})}</tbody></table></div>
   <div class="cb"><p class="note" style="margin:0">Sale de las facturas y notas de crédito emitidas en Ruta, de las facturas de proveedores registradas en Cuentas por pagar y de las liquidaciones de sueldo. No incluye documentos que no estén en Ruta, el reajuste del remanente por UTM ni otros impuestos. La tasa de PPM la fija el SII para tu empresa: pídesela a tu contador.</p></div>`)}
 const ACT_FIN={
+ afAdd:()=>{if(ROLE()!=='admin')return;const g=ui.naf||{},nom=String(g.nom||'').trim(),v=num(g.v),res=num(g.res),vida=Math.round(numD(g.anos)*12);
+  if(nom.length<3)return toast('e','Escribe el nombre del bien.');if(!/^\d{4}-\d{2}-\d{2}$/.test(g.f||''))return toast('e','Revisa la fecha de compra.');if(v<=0)return toast('e','Escribe el valor de compra.');
+  if(res<0||res>=v)return toast('e','El valor residual debe ser menor que el valor de compra.');if(vida<12||vida>1200)return toast('e','Escribe la vida útil en años (al menos 1).');
+  S.af.push({n:S.seq.af++,nom:nom.slice(0,60),f:g.f,v,res,vida,cc:g.cc||'',baja:''});ui.naf=null;done('s',`${nom} registrado: depreciación de ${CLP(Math.round((v-res)/vida))} al mes por ${vida/12} años.`)},
+ afBaja:el=>{if(ROLE()!=='admin')return;const x=(S.af||[]).find(z=>z.n===+el.dataset.v);if(!x||x.baja)return;if(cerrado(HOY))return toast('e',cerrErr(HOY));x.baja=HOY;done('w',`${x.nom} dado de baja: deja de depreciarse desde el próximo mes. Registra su venta o pérdida con un asiento manual.`)},
  presAdd:()=>{if(ROLE()!=='admin')return;const g=ui.pres||{},v=num(g.v);if(cerrado(g.m))return toast('e',cerrErr(g.m+'-01'));if(v<=0)return toast('e','Escribe el monto del presupuesto.');if(!S.pres)S.pres={};const P=S.pres[g.m]=S.pres[g.m]||{},k=g.c+'|'+(g.k||'');
   P[k]=v;g.v='';done('s',`Presupuesto de ${ctaN(g.c)}${g.k?' · '+ccN(g.k):''} para ${mesN(g.m)}: ${CLP(v)}.`)},
  presCopiar:()=>{if(ROLE()!=='admin')return;const g=ui.pres||{},[y,m]=g.m.split('-').map(Number),d=new Date(y,m-2,1),ant=d.getFullYear()+'-'+pad(d.getMonth()+1);if(cerrado(g.m))return toast('e',cerrErr(g.m+'-01'));
@@ -2297,6 +2318,7 @@ const CONF={
  pagoProv:()=>{const g=ui.cxp||{sel:{}},sel=(S.fp||[]).filter(x=>!x.comp&&g.sel[x.n]);return sel.length?[`¿Registrar el pago de ${sel.length} ${sel.length>1?'facturas':'factura'} de proveedores por ${CLP(sum(sel,'m'))}? Queda en la contabilidad como salida de caja.`,'Sí, registrar pago']:null},
  remPagar:()=>{const q=S.liq[(ui.rem||{}).mes];if(!q||q.pag)return null;const t=q.L.reduce((a,l)=>a+liqCalc(l,q.t,ui.rem.mes).liq,0);return[`¿Registrar el pago de sueldos de ${mesN(ui.rem.mes)} por ${CLP(t)}? Después ya no se pueden cambiar las horas extra, bonos ni anticipos de ese mes.`,'Sí, registrar pago']},
  ausDel:()=>['¿Quitar este registro de vacaciones o licencia?','Sí, quitar'],
+ afBaja:el=>{const x=(S.af||[]).find(z=>z.n===+el.dataset.v);return x&&!x.baja?[`¿Dar de baja ${x.nom}? Deja de depreciarse desde el próximo mes.`,'Sí, dar de baja']:null},
  bhPagar:el=>{const x=(S.bh||[]).find(z=>z.n===+el.dataset.v);return x&&!x.pag?[`¿Marcar pagada la boleta ${x.num} de ${x.rs} por ${CLP(x.b-x.r)} líquido? Queda en la contabilidad como salida de caja.`,'Sí, marcar pagada']:null},
  cieCerrar:el=>[`¿Cerrar ${mesN(el.dataset.v)}? Nadie podrá registrar facturas de proveedores, asientos manuales ni remuneraciones con fecha en ese mes hasta que un administrador lo reabra.`,'Sí, cerrar'],
  remDel:()=>{const q=S.liq[(ui.rem||{}).mes];return q&&!q.pag?[`¿Eliminar las liquidaciones de ${mesN(ui.rem.mes)}? Se borran las horas extra, bonos y anticipos escritos y su asiento sale de la contabilidad. Puedes volver a generarlas.`,'Sí, eliminar']:null},
