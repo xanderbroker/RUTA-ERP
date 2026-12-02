@@ -1,0 +1,168 @@
+#!/usr/bin/env node
+/* Pruebas de navegador de Ruta ERP (Playwright, sin dependencias nuevas).
+   Uso:  node tests/run.js            → todas
+         node tests/run.js humo       → solo las de un grupo (humo | remuneraciones | archivos)
+   Sirve una copia de app.html con un gancho de prueba (window.__t) desde una carpeta temporal:
+   el app.html del repositorio no se modifica. Sale con código 1 si alguna prueba falla. */
+const fs = require('fs'), os = require('os'), path = require('path'), http = require('http');
+const { chromium } = require('playwright');
+
+const RAIZ = path.join(__dirname, '..');
+const GRUPO = process.argv[2] || '';
+const TMP = fs.mkdtempSync(path.join(os.tmpdir(), 'ruta-test-'));
+
+/* copia con gancho: todo el código vive en un bloque { ... } dentro de <script>, así que se expone lo necesario */
+function copiaConGancho() {
+  const s = fs.readFileSync(path.join(RAIZ, 'app.html'), 'utf8');
+  const i = s.lastIndexOf('}\n\n</script>');
+  if (i < 0) throw new Error('No encontré el cierre del script principal en app.html');
+  const gancho = 'window.__t={get S(){return S},liqCalc,go,render,ui,R,remArch,remT,remGenMes,TREM};\n';
+  fs.writeFileSync(path.join(TMP, 'app.html'), s.slice(0, i) + gancho + s.slice(i));
+}
+
+function servir() {
+  return new Promise(ok => {
+    const srv = http.createServer((req, res) => {
+      const f = path.join(TMP, decodeURIComponent(req.url.split('?')[0].split('#')[0]).replace(/^\/+/, '') || 'app.html');
+      fs.readFile(f, (e, d) => { if (e) { res.writeHead(404); res.end(); return } res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' }); res.end(d) });
+    });
+    srv.listen(0, '127.0.0.1', () => ok(srv));
+  });
+}
+
+const res = [];
+const prueba = (n, c, d = '') => res.push({ n, c: !!c, d });
+
+async function abrir(b, base, W, descargas) {
+  const ctx = await b.newContext({ viewport: { width: W, height: 900 }, acceptDownloads: !!descargas });
+  // la demo arma sus datos para «el mes pasado» y las tasas de prueba son de noviembre 2026: se fija la fecha
+  await ctx.clock.setFixedTime(new Date('2026-12-02T12:00:00'));
+  const p = await ctx.newPage(), errs = [];
+  p.on('pageerror', e => errs.push(e.message));
+  p.on('console', m => { if (m.type() === 'error') errs.push(m.text()) });
+  await p.goto(base + '/app.html#demo');
+  await p.waitForLoadState('networkidle');
+  await p.evaluate(() => { const t = document.getElementById('tourv'); if (t) t.remove() }); // recorrido de bienvenida
+  await p.evaluate(() => window.__t.go('planes'));
+  await p.locator('[data-a=setPlan]', { hasText: 'Corporativo' }).click(); // enciende todos los módulos de la demo
+  return { p, ctx, errs };
+}
+
+/* ---------- humo: todas las pantallas, anchos, balance ---------- */
+async function humo(b, base) {
+  for (const W of [1280, 390]) {
+    const { p, ctx, errs } = await abrir(b, base, W);
+    const R = await p.evaluate(() => Object.keys(window.__t.R)), vac = [], anch = [];
+    for (const r of R) {
+      await p.evaluate(r => window.__t.go(r), r);
+      await p.waitForTimeout(40);
+      const st = await p.evaluate(() => ({ h: (document.querySelector('main') || document.body).innerText.length, sw: document.documentElement.scrollWidth, cw: document.documentElement.clientWidth }));
+      if (st.h < 30) vac.push(r);
+      if (st.sw > st.cw + 1) anch.push(r);
+    }
+    prueba(`${W}px: las ${R.length} pantallas cargan`, !vac.length, vac.join(','));
+    prueba(`${W}px: sin desborde horizontal`, !anch.length, anch.join(','));
+    await p.evaluate(() => window.__t.go('contabilidad'));
+    await p.locator('[data-a=cntTab][data-v=balance]').click();
+    prueba(`${W}px: el Balance dice «Cuadra»`, await p.evaluate(() => /Cuadra/.test(document.body.innerText) && !/No cuadra/.test(document.body.innerText)));
+    prueba(`${W}px: sin errores de JavaScript`, !errs.length, errs.join(' | '));
+    await ctx.close();
+  }
+}
+
+/* ---------- remuneraciones: pestañas y casos borde del cálculo y la validación ---------- */
+async function remuneraciones(b, base) {
+  for (const W of [1280, 390]) {
+    const { p, ctx, errs } = await abrir(b, base, W);
+    await p.evaluate(() => window.__t.go('remuneraciones'));
+    const cort = [];
+    for (const t of ['liq', 'libro', 'cot', 'trab', 'fin', 'anual', 'tasas']) {
+      await p.locator(`[data-a=remTab][data-v=${t}]`).click();
+      if (['liq', 'libro', 'cot'].includes(t)) await p.selectOption('select[data-b="rem.mes"]', '2026-11');
+      await p.waitForTimeout(80);
+      const c = await p.evaluate(() => [...document.querySelectorAll('.tbw')].filter(x => x.scrollWidth > x.clientWidth + 1).map(x => x.querySelector('table').id)
+        .concat(document.documentElement.scrollWidth > document.documentElement.clientWidth + 1 ? ['página'] : []));
+      if (c.length) cort.push(t + ':' + c);
+    }
+    prueba(`${W}px: Remuneraciones, 7 pestañas sin tablas cortadas`, !cort.length, cort.join(' '));
+    prueba(`${W}px: Remuneraciones sin errores de JavaScript`, !errs.length, errs.join(' | '));
+    await ctx.close();
+  }
+  const { p, ctx, errs } = await abrir(b, base, 1280);
+  const r = await p.evaluate(() => {
+    const T = window.__t, S = T.S, o = {}, W = id => S.trab.find(w => w.id === id);
+    const t0 = JSON.parse(JSON.stringify(T.TREM)); delete t0.ss; delete t0.afProp; delete t0.ccaf; S.remT = t0;
+    o.remT = !!T.remT().ss && T.remT().afProp === true && T.remT().ccaf === 4.2; delete S.remT;
+    const q = S.liq['2026-11'], tt = JSON.parse(JSON.stringify(q.t)); delete q.t.ss;
+    const A2 = T.remArch('2026-11'); o.sinSs = A2.W.every(w => !w.e.length && w.p.some(x => /antes de separar/.test(x))) && A2.P.length === 3; q.t = tt;
+    W(1).aus = [...(W(1).aus || []), { t: 'lic', d: '2026-11-10', h: '2026-11-12', n: 0, f: '' }];
+    o.lic = T.remArch('2026-11').W[0].e.some(x => /no coinciden|no está descontada/.test(x)); W(1).aus.pop();
+    T.remGenMes('2026-12'); const nov = S.liq['2026-11']; delete S.liq['2026-11'];
+    o.rimaFalta = T.remArch('2026-12').W[1].e.some(x => /mes anterior/.test(x)); S.liq['2026-11'] = nov;
+    o.rima = T.remArch('2026-12').P[1].split(';')[91]; delete S.liq['2026-12'];
+    const ap = W(1).ap1; W(1).ap1 = "O'Ryan-Pérez"; const A5 = T.remArch('2026-11'); o.nombre = A5.W[0].e.length === 0 && A5.P[0].split(';')[2]; W(1).ap1 = ap;
+    W(1).com = '1301'; o.comuna = T.remArch('2026-11').W[0].e.some(x => /no corresponde a la región/.test(x)); W(1).com = '13124';
+    S.remE.ccaf = '01'; const f = T.remArch('2026-11').P[0].split(';'); o.ccaf = [f[69], f[89], +f[69] + +f[89]]; S.remE.ccaf = '00';
+    const l = { cargas: 2, aft: 'A', dias: 10, base: 500000, afp: 'uno', sal: 'fonasa', con: 'ind', gra: true }, t = JSON.parse(JSON.stringify(S.liq['2026-11'].t));
+    o.af = [T.liqCalc(l, t, '2026-11').af]; delete t.afProp; o.af.push(T.liqCalc(l, t, '2026-11').af);
+    return o;
+  });
+  prueba('Tasas guardadas antes del reparto se completan solas', r.remT);
+  prueba('Mes calculado sin reparto genera archivo con aviso', r.sinSs);
+  prueba('Licencia registrada después de generar el mes se bloquea', r.lic);
+  prueba('Licencia sin el mes anterior exacto: pide ese mes', r.rimaFalta);
+  prueba('Campo 92 (renta previa a la licencia) = 962.500/30×5', r.rima === '160417', r.rima);
+  prueba("Apellido «O'Ryan-Pérez» se acepta y va como letras", r.nombre === 'ORyan Pérez', r.nombre);
+  prueba('Comuna de otra región se bloquea', r.comuna);
+  prueba('Con caja: Fonasa 2,8 % + caja 4,2 % = 7 %', r.ccaf[1] === '70103' && r.ccaf[2] === 116838, r.ccaf.join(' / '));
+  prueba('Asignación proporcional solo en meses nuevos', r.af[0] === Math.round(45202 / 3) && r.af[1] === 45202, r.af.join(' vs '));
+  await p.evaluate(() => { const T = window.__t; T.ui.rem = T.ui.rem || { tab: 'liq', mes: '' }; T.ui.rem.tab = 'tasas'; T.go('remuneraciones') });
+  await p.waitForTimeout(150);
+  await p.evaluate(() => { const g = window.__t.ui.rt; g.ss.cta = '-1'; g.ss.sis = '2,69' });
+  await p.click('[data-a=rtSave]');
+  await p.waitForTimeout(150);
+  prueba('Tasas legales rechazan una parte negativa del aporte', await p.evaluate(() => !window.__t.S.remT && /negativa/.test(document.body.innerText)));
+  prueba('Casos borde sin errores de JavaScript', !errs.length, errs.join(' | '));
+  await ctx.close();
+}
+
+/* ---------- archivos: Previred y Libro de Remuneraciones Electrónico de noviembre 2026 (demo) ---------- */
+async function archivos(b, base) {
+  const { p, ctx, errs } = await abrir(b, base, 1280, true);
+  await p.evaluate(() => window.__t.go('remuneraciones'));
+  await p.locator('[data-a=remTab][data-v=cot]').click();
+  await p.selectOption('select[data-b="rem.mes"]', '2026-11');
+  const tot = (await p.locator('#t-cot tr.tot').innerText()).trim().split('\t').pop();
+  prueba('Cotizaciones de noviembre: total $946.224', tot === '$946.224', tot);
+  prueba('La tarjeta de archivos dice «Cuadra»', /Cuadra.*\$931\.175.*\$15\.049.*\$946\.224/s.test(await p.locator('section.card', { hasText: 'Archivo para Previred' }).innerText()));
+  const bajar = async a => { const [d] = await Promise.all([p.waitForEvent('download'), p.click(`[data-a=${a}]`)]); const f = path.join(TMP, a); await d.saveAs(f); return { f, n: d.suggestedFilename() } };
+  const pv = await bajar('remPrev'), lr = await bajar('remLre');
+  const P = fs.readFileSync(pv.f, 'latin1').split('\r\n').filter(Boolean).map(l => l.split(';')), v = (f, k) => +f[k - 1] || 0;
+  const suma = P.reduce((s, f) => s + [28, 29, 70, 71, 80, 81, 90, 94, 95, 98, 101, 102].reduce((a, k) => a + v(f, k), 0) - v(f, 73) - v(f, 91), 0);
+  prueba('Previred: 3 líneas de 105 campos', P.length === 3 && P.every(f => f.length === 105));
+  prueba('Previred: cotizaciones suman $931.175', suma === 931175, String(suma));
+  prueba('Previred: AFP 05/34/08 y salud 07/04/07', P.map(f => f[25] + '/' + f[74]).join() === '05/07,34/04,08/07');
+  prueba('Previred: cotización AFP = renta × tasa total (Habitat 11,37 %)', P[0][27] === String(Math.round(1669115 * 0.1137)), P[0][27]);
+  const L = fs.readFileSync(lr.f, 'latin1').split('\r\n').filter(Boolean);
+  prueba('Libro: encabezado + 3 filas de 147 columnas', L.length === 4 && L.every(l => l.split(';').length === 147));
+  prueba('Libro: nombre RUTempresa_aaaamm.csv', lr.n === '76000000-0_202611.csv', lr.n);
+  await p.evaluate(() => { window.__t.S.trab[1].fun = '12;34'; window.__t.render() });
+  prueba('Un FUN con «;» bloquea la descarga', await p.locator('[data-a=remPrev]').isDisabled());
+  prueba('Archivos sin errores de JavaScript', !errs.length, errs.join(' | '));
+  await ctx.close();
+}
+
+(async () => {
+  copiaConGancho();
+  const srv = await servir(), base = 'http://127.0.0.1:' + srv.address().port;
+  // el entorno puede tener un proxy de salida: el servidor local se pide directo
+  const b = await chromium.launch({ args: ['--proxy-bypass-list=127.0.0.1;localhost'] });
+  const G = { humo, remuneraciones, archivos };
+  try {
+    for (const [k, f] of Object.entries(G)) if (!GRUPO || GRUPO === k) await f(b, base);
+  } finally { await b.close(); srv.close(); fs.rmSync(TMP, { recursive: true, force: true }) }
+  for (const x of res) console.log(`${x.c ? 'PASA ' : 'FALLA'} · ${x.n}${x.d ? ' · ' + x.d : ''}`);
+  const f = res.filter(x => !x.c).length;
+  console.log(`\n${res.length - f}/${res.length} pruebas pasan`);
+  process.exit(f ? 1 : 0);
+})().catch(e => { console.error(e); process.exit(2) });
