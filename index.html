@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Ruta ERP · Bodega, ventas y cobranza para distribuidoras</title>
 <meta name="description" content="Ruta es el sistema para distribuidoras pyme en Chile: stock por bodega, lotes y vencimientos, pedidos que reservan stock, despachos, cobranza y equipo en línea. Prueba gratis 14 días.">
-<meta name="theme-color" content="#16202b">
+<meta name="theme-color" content="#17191C">
 <link rel="canonical" href="https://ruta-erp.vercel.app/">
 <link rel="manifest" href="/manifest.webmanifest">
 <meta property="og:type" content="website">
@@ -19,20 +19,19 @@
 <meta property="og:image:height" content="630">
 <meta property="og:image:alt" content="Ruta: cada caja de tu distribuidora, de la bodega al pago.">
 <meta name="twitter:card" content="summary_large_image">
-<meta name="theme-color" content="#16202b">
 <link rel="icon" href="/icon-192.png" type="image/png">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;500;600;700;800&family=IBM+Plex+Mono:wght@500;600&display=swap">
 <style>
-/* Ruta: una caja recorre su ruta. La línea naranja del logo es el único acento; el resto es tinta, papel y el azul de acción de la app. */
-:root{--ink:#16202b;--mut:#5b6776;--line:#dfe3e8;--paper:#f3f4f6;--card:#fff;--pri:#2251cc;--prih:#1b43ab;--route:#E8743B;--ok:#157a3a}
+/* Ruta: una caja recorre su ruta. Papel y tinta; la línea naranja de la ruta es el único acento. Archivo para el texto y IBM Plex Mono para los precios. */
+:root{--ink:#17191C;--mut:#5E5A52;--line:#DDD6C8;--paper:#F3EFE6;--card:#FFFDF8;--pri:#17191C;--prih:#34373C;--lnk:#A8481A;--route:#D9622B;--ok:#2D6A3E;--num:"IBM Plex Mono",ui-monospace,Menlo,monospace}
 *{box-sizing:border-box}
 html{scroll-behavior:smooth}
-@media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}*{animation:none!important;transition:none!important}}
-body{margin:0;font-family:'Atkinson Hyperlegible',system-ui,sans-serif;font-size:18px;line-height:1.55;color:var(--ink);background:var(--paper)}
-a{color:var(--pri)}
-:focus-visible{outline:3px solid var(--pri);outline-offset:3px;border-radius:4px}
+@media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}*{animation:none!important;transition:none!important}.ruta .dash{stroke-dashoffset:0!important}}
+body{margin:0;font-family:'Archivo',system-ui,-apple-system,'Segoe UI',sans-serif;-webkit-font-smoothing:antialiased;font-size:18px;line-height:1.55;color:var(--ink);background:var(--paper)}
+a{color:var(--lnk)}
+:focus-visible{outline:3px solid var(--route);outline-offset:3px;border-radius:4px}
 .w{max-width:1120px;margin:0 auto;padding:0 24px}
 /* barra */
 .top{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:18px 0}
@@ -41,7 +40,7 @@ a{color:var(--pri)}
 .top nav a{color:var(--ink);text-decoration:none}
 .top nav a:hover{text-decoration:underline}
 .btn{display:inline-flex;align-items:center;justify-content:center;min-height:48px;padding:0 22px;border-radius:12px;font:inherit;font-weight:700;font-size:17px;text-decoration:none;border:2px solid var(--ink);color:var(--ink);background:transparent;cursor:pointer}
-.btn.p{background:var(--pri);border-color:var(--pri);color:#fff}
+.btn.p{background:var(--pri);border-color:var(--pri);color:#FFFDF8}
 .btn.p:hover{background:var(--prih);border-color:var(--prih)}
 .btn.s{min-height:40px;padding:0 16px;font-size:15px}
 @media(max-width:720px){.top nav .hide{display:none}}
@@ -92,8 +91,8 @@ section.s p.sub{color:var(--mut);max-width:58ch;margin:0 0 36px}
 .plan{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:26px;display:flex;flex-direction:column}
 .plan.dest{border:2px solid var(--ink)}
 .plan h3{margin:0;font-size:24px}
-.plan .pr{font-size:36px;font-weight:700;letter-spacing:-.02em;margin:12px 0 0}
-.plan .pr small{display:block;margin-top:4px;font-size:15px;font-weight:400;color:var(--mut);letter-spacing:0}
+.plan .pr{font-family:var(--num);font-size:32px;font-weight:600;letter-spacing:-.03em;margin:12px 0 0}
+.plan .pr small{display:block;margin-top:4px;font-family:"Archivo",system-ui,sans-serif;font-size:15px;font-weight:400;color:var(--mut);letter-spacing:0}
 .plan .desc{color:var(--mut);font-size:16px;margin:6px 0 16px}
 .plan .lanz{font-size:16px;margin:0 0 16px}
 .plan ul{margin:0 0 22px;padding:0 0 0 20px;font-size:16px;flex:1}
@@ -120,7 +119,7 @@ footer{padding:40px 0 56px;color:var(--mut);font-size:15px;display:flex;flex-wra
 <body>
 <div class="w">
 <header class="top">
- <a class="brand" href="./"><svg width="34" height="34" viewBox="0 0 40 40" aria-hidden="true"><circle cx="20" cy="20" r="20" fill="#16202b"/><path d="M9 25 C15 25 15 15 21 15 S27 25 31 25" stroke="#E8743B" stroke-width="3.4" fill="none" stroke-linecap="round"/></svg>Ruta</a>
+ <a class="brand" href="./"><svg width="34" height="34" viewBox="0 0 40 40" aria-hidden="true"><circle cx="20" cy="20" r="20" fill="#17191C"/><path d="M9 25 C15 25 15 15 21 15 S27 25 31 25" stroke="#E8743B" stroke-width="3.4" fill="none" stroke-linecap="round"/></svg>Ruta</a>
  <nav aria-label="Principal"><a class="hide" href="#funciones">Funciones</a><a class="hide" href="#planes">Planes</a><a class="hide" href="#preguntas">Preguntas</a><a class="btn s" href="app">Entrar</a></nav>
 </header>
 
