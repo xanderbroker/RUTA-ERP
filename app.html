@@ -2252,16 +2252,33 @@ function flush(){clearTimeout(timer);if(!pend)return;const p=pend;pend=null;uplo
 async function upload(k,j){if(!user||!j)return false;
  if(busy){await new Promise(r=>{const t=setInterval(()=>{if(!busy){clearInterval(t);r()}},100)})}
  busy=true;setE('sync');let res;
- try{res=await sb.rpc('guardar_datos',{p_empresa:k,p_data:JSON.parse(j),p_version:+LS.get(L('ver',k))||0})}catch(e){res={error:e}}
+ const o=JSON.parse(j),rem=remSacar(o);
+ try{res=await sb.rpc('guardar_datos',{p_empresa:k,p_data:o,p_version:+LS.get(L('ver',k))||0})}catch(e){res={error:e}}
  busy=false;
  if(res.error&&res.error.code==='RU402'){lastErr='plan vencido';setE('venc');return false}
  if(res.error&&res.error.code==='RU409'){conflicto(k,j);return false}
  if(res.error&&res.error.code==='RU403'){LS.set(L('copia',k),j);LS.set(L('dirty',k),'0');await pull(true);
   toast('e',/historial/.test(res.error.message)?'El historial de auditoría no se puede cambiar ni borrar. Se cargó la versión guardada.':`Tu rol (${EQ.yo?ROLN[EQ.yo.rol]:''}) no permite ese cambio, así que no se guardó. Se cargó la versión guardada.`);return false}
  if(res.error){lastErr=res.error.message||String(res.error);setE('err');if(!pend)pend={k,j};clearTimeout(timer);timer=setTimeout(flush,15000);return false}
- const row=Array.isArray(res.data)?res.data[0]:res.data;LS.set(L('ver',k),row.version);LS.set(L('sync',k),row.updated_at);if(!pend||pend.k!==k)LS.set(L('dirty',k),'0');setE(pend?'sync':'ok');return true}
+ const row=Array.isArray(res.data)?res.data[0]:res.data;LS.set(L('ver',k),row.version);LS.set(L('sync',k),row.updated_at);if(!pend||pend.k!==k)LS.set(L('dirty',k),'0');
+ if(esAdm()&&rem&&!await subirRem(k,rem))return false;
+ setE(pend?'sync':'ok');return true}
+/* Remuneraciones (sueldos y RUT de trabajadores) nunca van en el JSON compartido: se guardan en la tabla «remuneraciones»,
+   que solo pueden leer y guardar los administradores de la empresa (RLS y función guardar_remuneraciones). */
+const REMK=['trab','liq','remT'];
+const esAdm=()=>!!(EQ.yo&&EQ.yo.rol==='admin');
+function remSacar(o){const r={};for(const x of REMK)if(o[x]!==undefined){r[x]=o[x];delete o[x]}return(r.trab&&r.trab.length)||(r.liq&&Object.keys(r.liq).length)||r.remT?r:null}
+async function subirRem(k,rem){const rj=JSON.stringify(rem);if(rj===LS.get(L('remj',k)))return true;let res;
+ try{res=await sb.rpc('guardar_remuneraciones',{p_empresa:k,p_data:rem,p_version:+LS.get(L('remver',k))||0})}catch(e){res={error:e}}
+ if(res.error&&res.error.code==='RU409'){await bajarRem(k,true);toast('w','Otro administrador guardó remuneraciones al mismo tiempo. Ves su versión: revisa y vuelve a hacer tu último cambio.');return false}
+ if(res.error){lastErr=res.error.message||String(res.error);setE('err');return false}
+ const row=Array.isArray(res.data)?res.data[0]:res.data;LS.set(L('remver',k),row.version);LS.set(L('remj',k),rj);return true}
+async function bajarRem(k,forzar){if(!esAdm()){try{localStorage.removeItem(L('remj',k));localStorage.removeItem(L('remver',k))}catch(e){}return}
+ let res;try{res=await sb.from('remuneraciones').select('data,version').eq('empresa_id',k).maybeSingle()}catch(e){res={error:e}}
+ if(res.error||!res.data||NEMP!==k)return;if(!forzar&&res.data.version===(+LS.get(L('remver',k))||0))return;
+ LS.set(L('remj',k),JSON.stringify(res.data.data));LS.set(L('remver',k),res.data.version);Object.assign(S,res.data.data);save0();if(READY)render()}
 
-function aplicar(data){LS.set(L('d'),JSON.stringify(data));load0();
+function aplicar(data){const rl=esAdm()&&LS.get(L('remj'));if(rl)try{Object.assign(data,JSON.parse(rl))}catch(e){}else for(const x of REMK)delete data[x];LS.set(L('d'),JSON.stringify(data));load0();
  ui.edit=null;ui.pick={};ui.rec={pc:'',guia:'',rows:[]};ui.oc=ocNew();ui.np=npNew();ui.prod=prodNew();ui.ncl=null;ui.npv=null;if(READY){prepRes();dlQ();render()}}
 
 /* otra persona guardó antes que nosotros: se carga su versión y la nuestra queda como copia */
@@ -2276,7 +2293,7 @@ async function pull(forzar,vivo){const k=NEMP;if(!k)return;pulled=k;setE('sync')
  if(r.version===ver&&!forzar){if(dirty)await upload(k,LS.get(L('d',k)));else setE('ok');return}
  if(dirty&&!forzar&&ver){LS.set(L('copia',k),LS.get(L('d',k)));toast('w','Había cambios en este navegador que no alcanzaron a guardarse y otra persona guardó después. Ves la versión en línea, y la tuya quedó como copia en «Guardado en línea».')}
  else if(vivo){const q=EQ.miembros.find(x=>x.user_id===r.updated_by);toast('i',`${q?(q.nombre||q.email):'Otra persona del equipo'} guardó cambios. Ya los ves aquí.`)}
- aplicar(r.data);LS.set(L('ver',k),r.version);LS.set(L('sync',k),r.updated_at);LS.set(L('dirty',k),'0');setE('ok')}
+ aplicar(r.data);LS.set(L('ver',k),r.version);LS.set(L('sync',k),r.updated_at);LS.set(L('dirty',k),'0');setE('ok');await bajarRem(k)}
 
 /* al entrar: acepta invitaciones, trae los datos de la versión anterior y elige la empresa */
 function entrar(){if(!entrando)entrando=entrar0().finally(()=>{entrando=null});return entrando}
