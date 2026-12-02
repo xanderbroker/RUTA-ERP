@@ -1,6 +1,6 @@
 -- Habilita el plan "corporativo" en la base de datos de Ruta (Supabase).
 -- Sin esto, la base rechaza el plan nuevo al pedirlo o al asignarlo.
--- NO aplicado todavía: revisar y aplicar en el proyecto ruta-erp.
+-- Aplicado el 2026-12-02 en el proyecto ruta-erp de Supabase (migración plan_corporativo).
 
 begin;
 
