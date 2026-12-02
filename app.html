@@ -524,6 +524,7 @@ const TREM={fecha:'2026-12-02',
  utm:{'2026-11':72440,'2026-12':72802},
  imm:553553,gratTope:4.75,oblig:10,salud:7,topeAfp:90,topeAfc:135.2,emp:3.5,jornada:42,
  afc:{ind:[0.6,2.4],fijo:[0,3]},      /* [trabajador, empleador] en % */
+ mut:{bas:0.9,sanna:0.03,adic:0},      /* Ley 16.744: básica + Ley SANNA + adicional de la empresa (según su mutual o ISL) */
  afp:{capital:1.44,cuprum:1.44,habitat:1.27,modelo:0.58,planvital:1.16,provida:1.45,uno:0.46},
  iu:[[13.5,0,0],[30,4,0.54],[50,8,1.74],[70,13.5,4.49],[90,23,11.14],[120,30.4,17.8],[310,35,23.32],[0,40,38.82]]}; /* [hasta UTM (0 = y más), factor %, rebaja UTM] */
 /* fuente y estado de cada tasa: ok = coinciden fuentes o es ley; sec = solo fuentes secundarias, confirmar; pend = sin confirmar, no se usa o se usa un valor de referencia */
@@ -542,7 +543,8 @@ const REMSRC=[
  ['Ingreso mínimo mensual','$553.553 (18 a 65 años) desde el 01-05-2026','Ley 21.830, Dirección del Trabajo.','ok'],
  ['Tope de la gratificación legal','4,75 ingresos mínimos al año: $219.115 al mes','Código del Trabajo, art. 50.','ok'],
  ['Horas extra','Jornada de 42 horas desde el 26-04-2026; hora extra = sueldo ÷ 30 × 28 ÷ (42 × 4) × 1,5','Ley 21.561 y Dirección del Trabajo (vía Buk y Nubox). Algunas fuentes usan otro divisor.','sec'],
- ['Seguro de accidentes del trabajo (mutual)','No se incluye en el costo del empleador','Ley 16.744: la tasa depende de la mutual y de la empresa. Pendiente.','pend']];
+ ['Seguro de accidentes del trabajo (Ley 16.744)','Básica 0,90 % + Ley SANNA 0,03 %, de cargo del empleador, con tope de 90 UF','Ley 16.744 art. 15 y Ley 21.063 (SUSESO, ISL).','ok'],
+ ['Tasa adicional de la mutual','0 % hasta que la cargues: va de 0 % a 3,4 % según la actividad (DS 110) o la siniestralidad de la empresa (DS 67, vigente 2026–2027)','Sale en la resolución de tu mutual o del ISL. Cárgala en Tasas legales.','pend']];
 const AFPN={capital:'Capital',cuprum:'Cuprum',habitat:'Habitat',modelo:'Modelo',planvital:'PlanVital',provida:'ProVida',uno:'Uno'};
 const CONTN={ind:'Indefinido',fijo:'Plazo fijo, obra o faena'};
 const remT=()=>S.remT||TREM;
@@ -558,10 +560,10 @@ function liqCalc(l,t,mes){const r=Math.round,[uf,ufM,ufOk]=remVal(t.uf,mes),[utm
  const gra=l.gra?Math.min(r((l.base+he+bon)*0.25),topeG):0,imp=l.base+he+bon+gra,noimp=(l.col||0)+(l.mov||0),hab=imp+noimp;
  const bA=Math.min(imp,r(t.topeAfp*uf)),bC=Math.min(imp,r(t.topeAfc*uf)),comi=t.afp[l.afp]||0,afp=r(bA*(t.oblig+comi)/100);
  const s7=r(bA*t.salud/100),plan=l.sal==='isapre'?r((l.plan||0)*uf):0,sal=Math.max(s7,plan);
- const [ct,ce]=t.afc[l.con]||[0,0],afc=r(bC*ct/100),afcE=r(bC*ce/100),emp=r(bA*t.emp/100);
+ const [ct,ce]=t.afc[l.con]||[0,0],afc=r(bC*ct/100),afcE=r(bC*ce/100),emp=r(bA*t.emp/100),mt=t.mut?t.mut.bas+t.mut.sanna+t.mut.adic:0,mut=r(bA*mt/100);
  const trib=Math.max(0,imp-afp-s7-afc);let tr=t.iu.length-1;for(let i=0;i<t.iu.length;i++)if(t.iu[i][0]&&trib<=t.iu[i][0]*utm){tr=i;break}
  const iu=Math.max(0,r(trib*t.iu[tr][1]/100-t.iu[tr][2]*utm)),leg=afp+sal+afc+iu,ant=Math.min(r(l.ant||0),Math.max(0,hab-leg));
- return{vh,he,bon,gra,topeG,imp,noimp,hab,bA,bC,comi,afp,s7,plan,sal,afc,ct,ce,afcE,emp,trib,tr,iu,leg,ant,desc:leg+ant,liq:hab-leg-ant,costo:hab+afcE+emp,uf,ufM,ufOk,utm,utmM,utmOk}}
+ return{vh,he,bon,gra,topeG,imp,noimp,hab,bA,bC,comi,afp,s7,plan,sal,afc,ct,ce,afcE,emp,trib,tr,iu,leg,ant,desc:leg+ant,liq:hab-leg-ant,mt,mut,costo:hab+afcE+emp+mut,uf,ufM,ufOk,utm,utmM,utmOk}}
 const remLinea=w=>({id:w.id,n:w.n,rut:w.rut,cargo:w.cargo,fi:w.fi,con:w.con,base:w.base,afp:w.afp,sal:w.sal,isa:w.isa||'',plan:w.plan||0,cc:w.cc||'',col:w.col||0,mov:w.mov||0,gra:w.gra!==false});
 function remGenMes(mes){const q={f:remFin(mes),t:JSON.parse(JSON.stringify(remT())),L:S.trab.filter(w=>w.act!==false&&w.fi<=remFin(mes)).map(w=>({...remLinea(w),he:0,bon:0,ant:0})),pag:null,imp:null};S.liq[mes]=q;return q}
 function remPrep(){if(!S.seq.rs)S.seq.rs=1;if(!S.trab){S.trab=[];S.liq={};if(!CUENTA())seedRem()}if(!S.liq)S.liq={};if(!S.seq.tr)S.seq.tr=S.trab.length+1}
@@ -574,7 +576,7 @@ function seedRem(){const W=[['María José Fuentes Rojas',rutFmt(rutDv(15234567)
  const L=id=>q.L.find(l=>l.id===id)||{};Object.assign(L(2),{bon:120000});Object.assign(L(3),{he:10,ant:100000});q.pag={f:q.f,comp:'RS'+String(S.seq.rs++).padStart(6,'0')}}
 /* asientos: gasto por centro de costo contra remuneraciones por pagar, instituciones previsionales, impuesto único y anticipos */
 function remAsi(add){for(const mes of Object.keys(S.liq||{}).sort()){const q=S.liq[mes],mn=mesN(mes),cc={};let liq=0,prev=0,iu=0,ant=0;
-  for(const l of q.L){const c=liqCalc(l,q.t,mes),k=l.cc||'',x=cc[k]=cc[k]||{h:0,e:0};x.h+=c.hab;x.e+=c.afcE+c.emp;liq+=c.liq;prev+=c.afp+c.sal+c.afc+c.afcE+c.emp;iu+=c.iu;ant+=c.ant}
+  for(const l of q.L){const c=liqCalc(l,q.t,mes),k=l.cc||'',x=cc[k]=cc[k]||{h:0,e:0};x.h+=c.hab;x.e+=c.afcE+c.emp+c.mut;liq+=c.liq;prev+=c.afp+c.sal+c.afc+c.afcE+c.emp+c.mut;iu+=c.iu;ant+=c.ant}
   if(ant)add(mes+'-15',`Anticipos de sueldo de ${mn}`,['rem',mes],[{c:'1110',d:ant},{c:'1101',h:ant}]);
   add(q.f,`Remuneraciones de ${mn} · ${q.L.length} ${q.L.length===1?'trabajador':'trabajadores'}`,['rem',mes],[...Object.entries(cc).flatMap(([k,x])=>[{c:'5210',d:x.h,cc:k},{c:'5211',d:x.e,cc:k}]),{c:'2110',h:liq},{c:'2111',h:prev},{c:'2112',h:iu},{c:'1110',h:ant}]);
   if(q.pag)add(q.pag.f,`Pago de sueldos de ${mn} · ${q.pag.comp}`,['rem',mes],[{c:'2110',d:liq},{c:'1101',h:liq}]);
@@ -592,7 +594,7 @@ function vRemun(){const g=ui.rem=ui.rem||{tab:'liq',mes:''},admin=ROLE()==='admi
    const avisos=(c0&&!c0.ufOk?`<div class="alert">La UF de ${mn} no está cargada: se usó la de ${mesN(c0.ufM)}. Agrégala en Tasas legales y presiona «Recalcular».</div>`:'')+(c0&&!c0.utmOk?`<div class="alert">La UTM de ${mn} no está cargada: se usó la de ${mesN(c0.utmM)}.</div>`:'');
    const est=q.pag?chip('ok',`Sueldos pagados el ${fdn(q.pag.f)} · ${q.pag.comp}`):chip('warn','Sueldos por pagar'),esti=q.imp?chip('ok',`Imposiciones pagadas el ${fdn(q.imp.f)}`):chip('warn','Imposiciones por pagar');
    if(g.tab==='liq'){act=admin?(!q.pag?prim('remPagar',`Registrar pago de sueldos · ${CLP(sum(R,'liq'))}`):!q.imp?prim('remImp','Registrar pago de imposiciones'):''):'';
-    b=avisos+`<div class="stats"><div class="stat"><span>Líquido a pagar</span><b>${CLP(sum(R,'liq'))}</b></div><div class="stat"><span>Imposiciones e impuesto</span><b>${CLP(R.reduce((a,c)=>a+c.afp+c.sal+c.afc+c.afcE+c.emp+c.iu,0))}</b></div><div class="stat"><span>Costo empresa</span><b>${CLP(sum(R,'costo'))}</b></div></div>
+    b=avisos+`<div class="stats"><div class="stat"><span>Líquido a pagar</span><b>${CLP(sum(R,'liq'))}</b></div><div class="stat"><span>Imposiciones e impuesto</span><b>${CLP(R.reduce((a,c)=>a+c.afp+c.sal+c.afc+c.afcE+c.emp+c.mut+c.iu,0))}</b></div><div class="stat"><span>Costo empresa</span><b>${CLP(sum(R,'costo'))}</b></div></div>
     <div class="row">${est}${esti}<span class="muted small">Tasas del mes: UF ${ufTxt(c0?c0.uf:0)} · UTM ${CLP(c0?c0.utm:0)}</span></div>`+
     card('Liquidaciones de '+mn,tbl('liq',[{k:'n',t:'Trabajador',f:r=>`<strong>${esc(r.l.n)}</strong><span class="sub">${esc(r.l.cargo)} · ${esc(ccN(r.l.cc)||'Sin centro de costo')}</span>`},
      {k:'he',t:'Horas extra',n:1,ns:1,f:r=>ed?ix(`liq.${g.mes}.L.${r.i}.he`,r.l.he||0,'Horas extra de '+r.l.n):N(r.l.he||0)},
@@ -603,12 +605,12 @@ function vRemun(){const g=ui.rem=ui.rem||{tab:'liq',mes:''},admin=ROLE()==='admi
      {k:'v',t:'',ns:1,f:r=>`<button class="b s" ${goA('liquidacion','liq',g.mes+'|'+r.i)}>Ver liquidación</button>`}],R,{tot:['hab','desc','liq']})+
      `<div class="cb row"><span class="muted small">${ed?'Escribe las horas extra, bonos y anticipos del mes; el cálculo se actualiza solo. ':''}Las tasas y fichas usadas quedan guardadas con el mes.</span>${ed?'<span style="flex:1"></span><button class="b s" data-a="remRecalc">Recalcular con fichas y tasas actuales</button>':''}</div>`)}
    else{const pct=v=>fmtD(Math.round(v*100)/100)+' %';
-    b=avisos+`<div class="row">${est}${esti}</div>`;const LR=R.map(r=>({...r,n:r.l.n,base:r.l.base,emp2:r.afcE+r.emp})),nom={k:'n',t:'Trabajador',f:r=>`<strong>${esc(r.l.n)}</strong><span class="sub">${esc(r.l.rut)} · ${esc(ccN(r.l.cc)||'Sin centro de costo')}</span>`};
+    b=avisos+`<div class="row">${est}${esti}</div>`;const LR=R.map(r=>({...r,n:r.l.n,base:r.l.base,emp2:r.afcE+r.emp+r.mut})),nom={k:'n',t:'Trabajador',f:r=>`<strong>${esc(r.l.n)}</strong><span class="sub">${esc(r.l.rut)} · ${esc(ccN(r.l.cc)||'Sin centro de costo')}</span>`};
     b+=card('Libro de remuneraciones · '+mn+' · haberes',tbl('lrem',[nom,{k:'base',t:'Sueldo base',n:1,hs:1,f:r=>CLP(r.base),tf:CLP},{k:'gra',t:'Gratificación',n:1,hs:1,f:r=>CLP(r.gra),tf:CLP},{k:'he',t:'Horas extra',n:1,hs:1,f:r=>CLP(r.he),tf:CLP},{k:'bon',t:'Bonos',n:1,hs:1,f:r=>CLP(r.bon),tf:CLP},
      {k:'imp',t:'Imponible',n:1,f:r=>CLP(r.imp),tf:CLP},{k:'noimp',t:'No imponible',n:1,f:r=>CLP(r.noimp),tf:CLP},{k:'hab',t:'Total haberes',n:1,f:r=>CLP(r.hab),tf:CLP}],LR,{tot:['base','gra','he','bon','imp','noimp','hab']}),copyBtn('lrem'))+
      card('Libro de remuneraciones · '+mn+' · descuentos y costo',tbl('lrem2',[nom,{k:'afp',t:'AFP',n:1,hs:1,f:r=>CLP(r.afp),tf:CLP},{k:'sal',t:'Salud',n:1,hs:1,f:r=>CLP(r.sal),tf:CLP},{k:'afc',t:'Cesantía',n:1,hs:1,f:r=>CLP(r.afc),tf:CLP},{k:'iu',t:'Impuesto',n:1,hs:1,f:r=>CLP(r.iu),tf:CLP},{k:'ant',t:'Anticipos',n:1,f:r=>CLP(r.ant),tf:CLP},
      {k:'liq',t:'Líquido',n:1,f:r=>`<strong>${CLP(r.liq)}</strong>`,tf:CLP},{k:'costo',t:'Costo empresa',n:1,f:r=>CLP(r.costo),tf:CLP}],LR,{tot:['afp','sal','afc','iu','ant','liq','costo']}),copyBtn('lrem2'))+
-     card('Asiento contable del mes',`<div class="cb"><p class="note" style="margin:0">Al generar el mes se registra solo en la contabilidad: <strong>Remuneraciones</strong> y <strong>Leyes sociales de cargo del empleador</strong> por centro de costo, contra <strong>Remuneraciones por pagar</strong>, <strong>Instituciones previsionales por pagar</strong>, <strong>Impuesto único por pagar</strong> y <strong>Anticipos al personal</strong>. El pago de sueldos y el de imposiciones generan su propio asiento. Aportes del empleador: seguro de cesantía ${pct(c0?c0.ce:0)} y aporte previsional ${pct(q.t.emp)} (incluye el SIS).</p></div>`)}}}
+     card('Asiento contable del mes',`<div class="cb"><p class="note" style="margin:0">Al generar el mes se registra solo en la contabilidad: <strong>Remuneraciones</strong> y <strong>Leyes sociales de cargo del empleador</strong> por centro de costo, contra <strong>Remuneraciones por pagar</strong>, <strong>Instituciones previsionales por pagar</strong>, <strong>Impuesto único por pagar</strong> y <strong>Anticipos al personal</strong>. El pago de sueldos y el de imposiciones generan su propio asiento. Aportes del empleador: seguro de cesantía ${pct(c0?c0.ce:0)}, aporte previsional ${pct(q.t.emp)} (incluye el SIS) y seguro de accidentes ${pct(c0?c0.mt:0)}.</p></div>`)}}}
  else if(g.tab==='trab'){const T=S.trab;
   b=card('Trabajadores',tbl('trab',[{k:'n',t:'Nombre',f:r=>`<strong>${esc(r.n)}</strong><span class="sub">${esc(r.rut)} · ${esc(r.cargo)}</span>`},{k:'con',t:'Contrato',hs:1,f:r=>`${CONTN[r.con]}<span class="sub">Desde el ${fdn(r.fi)}</span>`},
    {k:'afp',t:'Previsión',f:r=>`AFP ${AFPN[r.afp]||r.afp}<span class="sub">${r.sal==='isapre'?`Isapre ${esc(r.isa)} · ${fmtD(r.plan)} UF`:'Fonasa'}</span>`},{k:'cc',t:'Centro de costo',hs:1,f:r=>esc(ccN(r.cc)||'—')},
@@ -619,7 +621,7 @@ function vRemun(){const g=ui.rem=ui.rem||{tab:'liq',mes:''},admin=ROLE()==='admi
    `<div class="cb"><p class="note" style="margin:0">Revisadas el ${fdn(TREM.fecha)}.${S.remT?' <strong>Las tasas fueron modificadas por un administrador</strong>.':''} Las tasas por confirmar salen de fuentes secundarias: compáralas con Previred antes de pagar.</p></div>`)+
   (ed?card('Editar tasas',(()=>{const g2=ui.rt=ui.rt||remRt(t),F=(k,l,h)=>fl(l,inp('rt.'+k,k.split('.').reduce((o,x)=>o[x],g2),{l,max:12}),h);
    return`<div class="cb"><div class="form">${F('imm','Ingreso mínimo mensual ($)')}${F('gratTope','Tope gratificación (ingresos mínimos al año)')}${F('oblig','Cotización obligatoria AFP (%)')}${F('salud','Salud (%)')}${F('topeAfp','Tope imponible AFP y salud (UF)')}${F('topeAfc','Tope seguro de cesantía (UF)')}${F('emp','Aporte del empleador, incluye SIS (%)')}${F('jornada','Jornada semanal (horas)')}
-    ${F('afc.ind.0','Cesantía indefinido: trabajador (%)')}${F('afc.ind.1','Cesantía indefinido: empleador (%)')}${F('afc.fijo.0','Cesantía plazo fijo: trabajador (%)')}${F('afc.fijo.1','Cesantía plazo fijo: empleador (%)')}
+    ${F('afc.ind.0','Cesantía indefinido: trabajador (%)')}${F('afc.ind.1','Cesantía indefinido: empleador (%)')}${F('afc.fijo.0','Cesantía plazo fijo: trabajador (%)')}${F('afc.fijo.1','Cesantía plazo fijo: empleador (%)')}${F('mut.bas','Seguro de accidentes: tasa básica (%)')}${F('mut.sanna','Ley SANNA (%)')}${F('mut.adic','Tasa adicional de tu mutual (%)','Está en la resolución de tu mutual o del ISL.')}
     ${Object.keys(AFPN).map(k=>F('afp.'+k,`Comisión AFP ${AFPN[k]} (%)`)).join('')}</div>
     <h3 style="margin:18px 0 8px;font-size:15px">UF y UTM por mes</h3><p class="note" style="margin:0 0 8px">${Object.keys(g2.utm).sort().map(m=>`${remCap(mesN(m))}: UTM ${CLP(numD(g2.utm[m]))}${g2.uf[m]?' · UF '+ufTxt(numD(g2.uf[m])):' · UF sin cargar'}`).join('<br>')}</p>
     <div class="form">${fl('Mes',inp('rt._mes',g2._mes,{type:'month',l:'Mes de la UF y UTM'}))}${fl('UF del último día del mes',inp('rt._uf',g2._uf,{l:'UF del último día del mes',max:12,ph:'Ej.: 41439,89'}))}${fl('UTM del mes',inp('rt._utm',g2._utm,{l:'UTM del mes',max:12,ph:'Ej.: 72802'}))}</div>
@@ -628,7 +630,7 @@ function vRemun(){const g=ui.rem=ui.rem||{tab:'liq',mes:''},admin=ROLE()==='admi
     <div class="cb row"><button class="b p" data-a="rtSave">Guardar tasas</button>${S.remT?'<button class="b" data-a="rtReset">Volver a las tasas de Ruta</button>':''}<span class="muted small">Los meses ya generados mantienen sus tasas hasta que presiones «Recalcular» en ese mes (solo si los sueldos no están pagados).</span></div>`})()):'')}
  return{t:'Remuneraciones',d:'Fichas de tus trabajadores, liquidaciones de sueldo, libro de remuneraciones y su asiento contable.',sap:'PA30 · PC00_M99_CALC',act,b:head+b}}
 /* las tasas se editan como texto (con coma decimal) */
-function remRt(t){const m=v=>Array.isArray(v)?v.map(m):v&&typeof v==='object'?Object.fromEntries(Object.entries(v).map(([k,x])=>[k,m(x)])):fmtD(v);const o=m({imm:t.imm,gratTope:t.gratTope,oblig:t.oblig,salud:t.salud,topeAfp:t.topeAfp,topeAfc:t.topeAfc,emp:t.emp,jornada:t.jornada,afc:t.afc,afp:t.afp,iu:t.iu,uf:t.uf,utm:t.utm});o._mes=HOY.slice(0,7);o._uf='';o._utm='';return o}
+function remRt(t){const m=v=>Array.isArray(v)?v.map(m):v&&typeof v==='object'?Object.fromEntries(Object.entries(v).map(([k,x])=>[k,m(x)])):fmtD(v);const o=m({imm:t.imm,gratTope:t.gratTope,oblig:t.oblig,salud:t.salud,topeAfp:t.topeAfp,topeAfc:t.topeAfc,emp:t.emp,jornada:t.jornada,afc:t.afc,mut:t.mut||TREM.mut,afp:t.afp,iu:t.iu,uf:t.uf,utm:t.utm});o._mes=HOY.slice(0,7);o._uf='';o._utm='';return o}
 function formTr(){if(ROLE()!=='admin')return'';const g=ui.ntr=ui.ntr||trNew(),ed=!!g.id;
  return card(ed?'Editar trabajador':'Agregar trabajador',`<div class="cb"><div class="form">${fl('Nombre completo',inp('ntr.n',g.n,{l:'Nombre completo',max:80,ph:'Ej.: Ana María Soto Vera'}))}${fl('RUT',inp('ntr.rut',g.rut,{l:'RUT del trabajador',max:12,ph:'Ej.: 12.345.678-5'}))}
   ${fl('Cargo',inp('ntr.cargo',g.cargo,{l:'Cargo',max:60,ph:'Ej.: Bodeguero'}))}${fl('Fecha de ingreso',inp('ntr.fi',g.fi,{type:'date',l:'Fecha de ingreso'}))}
@@ -652,7 +654,7 @@ function vLiq(){const [mes,i]=String(ui.sel.liq||'').split('|'),q=S.liq[mes],l=q
  <div class="tbw"><table><thead><tr><th scope="col">Haberes</th><th scope="col" class="n">Monto</th></tr></thead><tbody>${hab}</tbody></table></div>
  <div class="tbw" style="margin-top:14px"><table><thead><tr><th scope="col">Descuentos</th><th scope="col" class="n">Monto</th></tr></thead><tbody>${des}</tbody></table></div>
  <div class="sums" style="padding-right:0"><span><strong>Líquido a pagar</strong></span><span class="n g">${CLP(c.liq)}</span></div>
- <p class="small" style="margin-top:14px"><strong>Aportes del empleador</strong> (no se descuentan al trabajador): seguro de cesantía ${CLP(c.afcE)} (${pct(c.ce)}) y aporte previsional ${CLP(c.emp)} (${pct(t.emp)}, incluye el SIS). Costo total para la empresa: ${CLP(c.costo)}.<br>
+ <p class="small" style="margin-top:14px"><strong>Aportes del empleador</strong> (no se descuentan al trabajador): seguro de cesantía ${CLP(c.afcE)} (${pct(c.ce)}), aporte previsional ${CLP(c.emp)} (${pct(t.emp)}, incluye el SIS) y seguro de accidentes del trabajo ${CLP(c.mut)} (${pct(c.mt)}). Costo total para la empresa: ${CLP(c.costo)}.<br>
  <span class="muted">Valores usados: UF ${ufTxt(c.uf)} (${fdn(remFin(c.ufM))}), UTM ${CLP(c.utm)} (${mesN(c.utmM)}), tope imponible ${fmtD(t.topeAfp)} UF, ingreso mínimo ${CLP(t.imm)}.</span></p>
  <div class="ph2" style="margin-top:36px"><div class="small" style="border-top:1px solid currentColor;padding-top:6px;min-width:200px">Firma del empleador</div><div class="small" style="border-top:1px solid currentColor;padding-top:6px;min-width:200px">Recibí conforme: ${esc(l.n)}</div></div>
  <p class="wm">En prueba: verifica los cálculos con tu contador antes de pagar sueldos. Generado con Ruta ERP.</p></article>`}}
