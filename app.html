@@ -690,7 +690,7 @@ const fDias=(a,b)=>ddif(b,a)+1;
 const habiles=(a,b)=>{let n=0;for(let d=a;d<=b;d=addD(d,1)){const k=new Date(d+'T12:00').getDay();if(k&&k<6)n++}return n};
 function licMes(w,mes){const m0=mes+'-01',m1=remFin(mes);let n=0;for(const x of w.aus||[])if(x.t==='lic'){const a=x.d>m0?x.d:m0,b=x.h<m1?x.h:m1;if(a<=b)n+=fDias(a,b)}return Math.min(30,n)}
 function vacSaldo(w,hasta){const f1=hasta||(w.ft&&w.ft<HOY?w.ft:HOY),f0=w.vf&&w.vf>w.fi?w.vf:w.fi,[y0,m0,d0]=f0.split('-').map(Number),[y1,m1,d1]=f1.split('-').map(Number);let meses=(y1-y0)*12+(m1-m0)-(d1<d0?1:0);meses=Math.max(0,meses);
- const dev=Math.round((meses*1.25+(w.vf?w.vi||0:0))*100)/100,tom=(w.aus||[]).filter(x=>x.t==='vac'&&x.d>=f0&&x.d<=f1).reduce((s,x)=>s+x.n,0);return{meses,dev,tom,saldo:Math.round((dev-tom)*100)/100}}
+ const dev=Math.round((meses*1.25+(w.vf?w.vi||0:0))*100)/100,tom=(w.aus||[]).filter(x=>x.t==='vac'&&x.d>=f0&&(!hasta||x.d<=f1)).reduce((s,x)=>s+x.n,0);return{meses,dev,tom,saldo:Math.round((dev-tom)*100)/100}}
 const remActivo=(w,mes)=>w.fi<=remFin(mes)&&(w.ft?w.ft>=mes+'-01':w.act!==false);
 const afTr=(t,w)=>{const L=t.af||TREM.af;if(w.aft&&w.aft!=='auto')return'ABCD'.indexOf(w.aft);const i=L.findIndex(x=>w.base<=x[0]);return i<0?3:i};
 const remLinea=w=>({cargas:w.cargas||0,aft:w.aft||'auto',id:w.id,n:w.n,rut:w.rut,cargo:w.cargo,fi:w.fi,ft:w.ft||'',con:w.con,base:w.base,afp:w.afp,sal:w.sal,isa:w.isa||'',plan:w.plan||0,cc:w.cc||'',col:w.col||0,mov:w.mov||0,gra:w.gra!==false});
@@ -2065,13 +2065,13 @@ const SCAN={
   const p=o.pos.find(q=>q.p===r.pp),pend=p.q-p.r,cur=r._s?(+r.q||0):0,nq=cur+k.mult,lt=k.lote&&MAT(m).lot&&has('lotes');
   if(lt&&r._l&&r._l!==k.lote)return toast('e',`Esta recepción ya tiene el lote ${r._l} de ${MAT(m).d}. Recibe un lote a la vez: confirma y vuelve a escanear el lote ${k.lote}.`);
   if(nq>pend)return toast('e',`De ${MAT(m).d} faltaban ${qty(m,pend)} y ya llevas ${N(cur)}. Este escaneo no se sumó. Si llegó de más, recibe lo pedido y registra el resto como entrada sin orden.`);
-  r.q=nq;r._s=true;let t='';if(lt){r.lote=k.lote;r._l=k.lote;if(k.venc)r.venc=k.venc;t=` · lote ${k.lote}${k.venc?', vence '+fdl(k.venc):''}`}
-  toast('s',`${MAT(m).d}: ${N(nq)} de ${N(pend)}${k.mult>1?` (empaque de ${N(k.mult)})`:''}${t}`)},
+  const pre=!r._s&&(+r.q||0)>0;r.q=nq;r._s=true;let t='';if(lt){r.lote=k.lote;r._l=k.lote;if(k.venc)r.venc=k.venc;t=` · lote ${k.lote}${k.venc?', vence '+fdl(k.venc):''}`}
+  toast(pre?'i':'s',`${MAT(m).d}: ${N(nq)} de ${N(pend)}${k.mult>1?` (empaque de ${N(k.mult)})`:''}${t}${pre?'. Empezaste a escanear: ahora cuenta desde cero, escanea cada unidad o escribe la cantidad':''}`)},
  pick:k=>{const m=k.m,e=S.en.find(x=>x.n===ui.sel.en);const p=e&&e.pos.find(q=>q.m===m);if(!p)return toast('e',`${MAT(m).d} no va en este despacho.`);
   if(k.lote&&has('scanpro')&&has('lotes')&&MAT(m).lot){const ok=fefo(m,e.a,p.q);if(!ok.some(l=>l.l===k.lote))return toast('e',`El lote ${k.lote} no es el que corresponde. Saca primero ${ok.map(l=>`${l.l} (vence ${fdl(l.v)})`).join(' y ')||'otro lote'}. Este escaneo no se sumó.`)}
-  const key=e.n+'|'+p.p,cur=ui.pickS[key]?(+ui.pick[e.n][p.p]||0):0,nq=cur+k.mult;
+  const key=e.n+'|'+p.p,pre=!ui.pickS[key],cur=pre?0:(+ui.pick[e.n][p.p]||0),nq=cur+k.mult;
   if(nq>p.q)return toast('e',`${MAT(m).d} ya está completo (${N(p.q)}). Este escaneo no se sumó.`);
-  ui.pick[e.n][p.p]=nq;ui.pickS[key]=true;toast('s',`${MAT(m).d}: ${N(nq)} de ${N(p.q)}${k.lote?' · lote '+k.lote+' correcto':''}`)},
+  ui.pick[e.n][p.p]=nq;ui.pickS[key]=true;toast(pre&&p.q>k.mult?'i':'s',`${MAT(m).d}: ${N(nq)} de ${N(p.q)}${k.lote?' · lote '+k.lote+' correcto':''}${pre&&p.q>k.mult?'. Empezaste a escanear: ahora cuenta desde cero, escanea cada unidad o escribe la cantidad':''}`)},
  inv:k=>{ui.inv.c[k.m]=(+ui.inv.c[k.m]||0)+k.mult;toast('s',`${MAT(k.m).d}: ${N(ui.inv.c[k.m])} contados`)},
  aj:k=>{const g=ui.aj;if(g.m===k.m&&g._s)g.q=(+g.q||0)+k.mult;else{g.m=k.m;g.q=k.mult;g._s=true}toast('s',`${MAT(k.m).d}: ${N(g.q)}`)},
  mv:k=>{const g=ui.mv;if(g.m===k.m&&g._s)g.q=(+g.q||0)+k.mult;else{g.m=k.m;g.q=k.mult;g._s=true}toast('s',`${MAT(k.m).d}: ${N(g.q)}`)},
@@ -2326,6 +2326,10 @@ const CONF={
  cieCerrar:el=>[`¿Cerrar ${mesN(el.dataset.v)}? Nadie podrá registrar facturas de proveedores, asientos manuales ni remuneraciones con fecha en ese mes hasta que un administrador lo reabra.`,'Sí, cerrar'],
  remDel:()=>{const q=S.liq[(ui.rem||{}).mes];return q&&!q.pag?[`¿Eliminar las liquidaciones de ${mesN(ui.rem.mes)}? Se borran las horas extra, bonos y anticipos escritos y su asiento sale de la contabilidad. Puedes volver a generarlas.`,'Sí, eliminar']:null},
  remImp:()=>{const q=S.liq[(ui.rem||{}).mes];return q&&!q.imp?[`¿Registrar el pago de imposiciones e impuesto único de ${mesN(ui.rem.mes)}? Queda en la contabilidad como salida de caja.`,'Sí, registrar pago']:null},
+ recPost:()=>{const g=ui.rec,o=S.pc.find(x=>x.n===g.pc);if(!o)return null;const L=g.rows.filter(r=>r._s).map(r=>{const p=o.pos.find(q=>q.p===r.pp);return{d:MAT(p.m).d,q:+r.q||0,f:p.q-p.r}}).filter(x=>x.q<x.f);
+  return L.length?[`Escaneaste menos de lo que falta recibir: ${L.map(x=>`${x.d} ${N(x.q)} de ${N(x.f)}`).join('; ')}. ¿Recibir solo lo escaneado? Lo demás queda pendiente en la orden.`,'Sí, recibir lo escaneado']:null},
+ pgi:()=>{const e=S.en.find(x=>x.n===ui.sel.en);if(!e||e.sm)return null;const pk=ui.pick[e.n]||{},L=e.pos.filter(p=>ui.pickS[e.n+'|'+p.p]&&+(pk[p.p]??p.q)<p.q).map(p=>`${MAT(p.m).d} ${N(+pk[p.p]||0)} de ${N(p.q)}`);
+  return L.length?[`Escaneaste menos de lo que pide el pedido: ${L.join('; ')}. ¿Despachar solo lo escaneado? Lo que falta queda pendiente en el pedido.`,'Sí, despachar lo escaneado']:null},
  reset:()=>ROLE()==='admin'?['¿Reiniciar los datos de ejemplo? Se borra todo lo que registraste en la demo.','Sí, reiniciar']:null,
  userDel:el=>{const u=S.users.find(x=>x.u===el.dataset.v);return u?[`¿Quitar a ${u.n}? Ya no podrá entrar a Ruta. Lo que hizo sigue en la auditoría.`,'Sí, quitar']:null},
  bkLoad:()=>['¿Restaurar el respaldo? Reemplaza todos los datos actuales de esta empresa.','Sí, restaurar']};
