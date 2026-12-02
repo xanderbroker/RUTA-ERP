@@ -844,7 +844,7 @@ const ACT_REM={
  remGen:()=>{if(ROLE()!=='admin'||CUENTA())return;if(cerrado(ui.rem.mes))return toast('e',cerrErr(ui.rem.mes));const mes=ui.rem.mes;if(S.liq[mes])return;const q=remGenMes(mes);if(!q.L.length){delete S.liq[mes];return toast('e',`No hay trabajadores activos con ingreso antes del fin de ${mesN(mes)}.`)}
   done('s',`Liquidaciones de ${mesN(mes)} generadas: ${q.L.length} ${q.L.length===1?'trabajador':'trabajadores'}. El asiento quedó en la contabilidad.`)},
  remRecalc:()=>{if(ROLE()!=='admin'||CUENTA())return;if(cerrado(ui.rem.mes))return toast('e',cerrErr(ui.rem.mes));const mes=ui.rem.mes,q=S.liq[mes];if(!q||q.pag)return;const V=Object.fromEntries(q.L.map(l=>[l.id,{he:l.he,bon:l.bon,ant:l.ant}]));remGenMes(mes);
-  for(const l of S.liq[mes].L)Object.assign(l,V[l.id]||{});done('s',`Liquidaciones de ${mesN(mes)} recalculadas con las fichas y tasas actuales.`)},
+  for(const l of S.liq[mes].L)Object.assign(l,V[l.id]||{});doneP('s',`Liquidaciones de ${mesN(mes)} recalculadas con las fichas y tasas actuales.`,`se recalcularon las liquidaciones de ${mesN(mes)}.`)},
  remDel:()=>{if(ROLE()!=='admin'||CUENTA())return;if(cerrado(ui.rem.mes))return toast('e',cerrErr(ui.rem.mes));const mes=ui.rem.mes,q=S.liq[mes];if(!q||q.pag)return;delete S.liq[mes];done('w',`Liquidaciones de ${mesN(mes)} eliminadas. Su asiento también salió de la contabilidad.`)},
  remPagar:()=>{if(ROLE()!=='admin'||CUENTA())return;if(cerrado(ui.rem.mes))return toast('e',cerrErr(ui.rem.mes));const mes=ui.rem.mes,q=S.liq[mes];if(!q||q.pag)return;q.pag={f:HOY,comp:'RS'+String(S.seq.rs++).padStart(6,'0')};
   done('s',`Pago de sueldos de ${mesN(mes)} registrado (${q.pag.comp}).`)},
@@ -856,8 +856,8 @@ const ACT_REM={
   if((w.aus||[]).some(x=>x.d<=g.h&&g.d<=x.h))return toast('e','Ese periodo se cruza con otra ausencia ya registrada.');
   const n=g.t==='vac'?numD(g.n===''?habiles(g.d,g.h):g.n):0;if(g.t==='vac'&&(n<=0||n>fDias(g.d,g.h)))return toast('e','Revisa los días hábiles de vacaciones.');
   w.aus=w.aus||[];w.aus.push({t:g.t==='lic'?'lic':'vac',d:g.d,h:g.h,n,f:g.t==='lic'?String(g.f||'').trim().slice(0,20):''});const sv=vacSaldo(w);ui.aus={...g,n:'',f:''};
-  done(g.t==='vac'&&sv.saldo<0?'w':'s',g.t==='vac'?`Vacaciones de ${w.n} registradas: ${fmtD(n)} días hábiles. Le quedan ${fmtD(sv.saldo)} días${sv.saldo<0?' (saldo negativo: revisa)':''}.`:`Licencia médica de ${w.n} registrada: ${fDias(g.d,g.h)} días. Se descuentan del sueldo de ese mes.`)},
- ausDel:el=>{if(ROLE()!=='admin'||CUENTA())return;const [id,i]=el.dataset.v.split('|'),w=S.trab.find(x=>x.id===+id);if(!w||!w.aus||!w.aus[+i])return;w.aus.splice(+i,1);done('s','Registro quitado.')},
+  doneP(g.t==='vac'&&sv.saldo<0?'w':'s',g.t==='vac'?`Vacaciones de ${w.n} registradas: ${fmtD(n)} días hábiles. Le quedan ${fmtD(sv.saldo)} días${sv.saldo<0?' (saldo negativo: revisa)':''}.`:`Licencia médica de ${w.n} registrada: ${fDias(g.d,g.h)} días. Se descuentan del sueldo de ese mes.`,'se registró una ausencia.')},
+ ausDel:el=>{if(ROLE()!=='admin'||CUENTA())return;const [id,i]=el.dataset.v.split('|'),w=S.trab.find(x=>x.id===+id);if(!w||!w.aus||!w.aus[+i])return;w.aus.splice(+i,1);doneP('s','Registro quitado.','se quitó una ausencia.')},
  trSave:()=>{if(ROLE()!=='admin'||CUENTA())return;const g=ui.ntr||{},n=String(g.n||'').trim(),rut=rutFmt(g.rut),base=num(g.base),plan=numD(g.plan);
   if(n.length<5||!n.includes(' '))return toast('e','Escribe el nombre completo del trabajador.');if(!rut)return toast('e','El RUT no es válido. Revisa los números y el dígito verificador.');
   if(S.trab.some(w=>w.rut===rut&&w.id!==g.id))return toast('e',`Ya hay un trabajador con el RUT ${rut}.`);if(String(g.cargo||'').trim().length<3)return toast('e','Escribe el cargo.');
@@ -865,7 +865,7 @@ const ACT_REM={
   if(g.sal==='isapre'&&(plan<=0||String(g.isa||'').trim().length<3))return toast('e','Escribe la Isapre y el plan pactado en UF.');
   const w={id:g.id||S.seq.tr++,n:n.slice(0,80),rut,cargo:String(g.cargo).trim().slice(0,60),fi:g.fi,ft:g.ft||'',con:CONTN[g.con]?g.con:'ind',base,afp:AFPN[g.afp]?g.afp:'habitat',sal:g.sal==='isapre'?'isapre':'fonasa',isa:g.sal==='isapre'?String(g.isa).trim().slice(0,40):'',plan:g.sal==='isapre'?plan:0,cc:g.cc||'',col:Math.max(0,num(g.col)),mov:Math.max(0,num(g.mov)),gra:!!g.gra,act:g.act!==false,cargas:Math.min(20,Math.max(0,num(g.cargas))),aft:['A','B','C','D'].includes(g.aft)?g.aft:'auto',vf:/^\d{4}-\d{2}-\d{2}$/.test(g.vf||'')?g.vf:'',vi:/^\d{4}-\d{2}-\d{2}$/.test(g.vf||'')?Math.max(0,numD(g.vi)):0,aus:(S.trab.find(x=>x.id===g.id)||{}).aus||[]};
   const i=S.trab.findIndex(x=>x.id===w.id);if(i>=0)S.trab[i]=w;else S.trab.push(w);ui.ntr=null;
-  done(base<remT().imm?'w':'s',`${w.n} ${i>=0?'actualizado':'agregado'}${base<remT().imm?`: el sueldo base es menor que el ingreso mínimo (${CLP(remT().imm)})`:''}.`)},
+  doneP(base<remT().imm?'w':'s',`${w.n} ${i>=0?'actualizado':'agregado'}${base<remT().imm?`: el sueldo base es menor que el ingreso mínimo (${CLP(remT().imm)})`:''}.`,i>=0?'se actualizó la ficha de un trabajador.':'se agregó un trabajador.')},
  rtSave:()=>{if(ROLE()!=='admin'||CUENTA())return;const g=ui.rt;if(!g)return;const m=v=>Array.isArray(v)?v.map(m):v&&typeof v==='object'?Object.fromEntries(Object.entries(v).map(([k,x])=>[k,m(x)])):numD(v);
   const {_mes,_uf,_utm,...r}=g,t={...m(r),fecha:HOY};
   if(t.imm<=0||t.oblig<=0||t.salud<=0||t.topeAfp<=0||t.topeAfc<=0||t.jornada<=0)return toast('e','Revisa las tasas: ninguna puede quedar en cero.');
@@ -2053,6 +2053,8 @@ function buscar(raw){const v=raw.trim();if(!v)return;const U=v.toUpperCase().rep
 function log(t){t=String(t).replace(/\.\.(?!\.)/g,'.');const l={f:HOY,h:hm(),u:SESU().u,t};if(USR()!==l.u)l.como=USR();const pv=S.log[S.log.length-1];l.k=logH(pv&&pv.k,l);S.log.push(l)}
 function auditErr(){let prev='';for(let i=0;i<S.log.length;i++){const l=S.log[i];if(l.k!==logH(prev,l))return i;prev=l.k}return -1}
 function done(t,x,link){log(x);save();render();toast(t,x,link)}
+/* remuneraciones: el registro de auditoría viaja a todos los usuarios, así que solo anota un texto genérico (sin nombres, montos ni datos de salud) */
+function doneP(t,x,gen){log('Remuneraciones: '+gen);save();render();toast(t,x)}
 const HOOK={ocm:el=>{const i=+el.id.split('-')[3],r=ui.oc.rows[i];if(r&&MAT(r.m))r.pr=MAT(r.m).cost},
  ncm:el=>{const i=+el.dataset.b.split('.')[2],r=ui.nc.rows[i];if(r&&MAT(r.m))r.pr=precio(ui.nc.cli,r.m)},ncc:()=>{for(const r of ui.nc.rows)if(MAT(r.m))r.pr=precio(ui.nc.cli,r.m)}};
 const PREP={ocm:m=>{const x=MAT(m);ui.oc={prov:x.prov,a:'0001',fe:ad(3),rows:[{m,q:Math.max(x.min*2,falta(m)+x.min),pr:Math.round(x.cost)}]}},recpc:n=>recLoad(n),ajm:m=>{ui.aj.m=m},mvm:m=>{ui.mv.m=m},
@@ -2368,7 +2370,7 @@ document.addEventListener('change',()=>{LK={k:'',t:0}},true);
 document.addEventListener('input',e=>{const el=e.target;if(!el.dataset||el.dataset.b==null||el.tagName==='SELECT'||el.type==='checkbox')return;let v=el.value;if(el.dataset.n!=null)v=el.value===''?0:Math.max(0,Number(el.value)||0);setB(el.dataset.b,v);if(el.dataset.lr!=null){render();return}if(LIVE)try{LIVE()}catch(err){}});
 document.addEventListener('change',e=>{const el=e.target;if(!el.dataset)return;
  if(el.dataset.g){G[el.dataset.g](el.value);return}
- if(el.dataset.x){let v=el.value;if(el.type==='number'){v=Math.max(0,Math.round(+v||0))}setX(el.dataset.x,v);log(`Dato maestro actualizado (${el.getAttribute('aria-label')}): ${el.type==='number'?N(v):v}.`);save();render();toast('s','Cambio guardado.');return}
+ if(el.dataset.x){let v=el.value;if(el.type==='number'){v=Math.max(0,Math.round(+v||0))}setX(el.dataset.x,v);log(/^liq\./.test(el.dataset.x)?'Remuneraciones: cambio en las liquidaciones del mes.':`Dato maestro actualizado (${el.getAttribute('aria-label')}): ${el.type==='number'?N(v):v}.`);save();render();toast('s','Cambio guardado.');return}
  if(el.dataset.b==null||(el.tagName!=='SELECT'&&el.type!=='checkbox'))return;setB(el.dataset.b,el.type==='checkbox'?el.checked:el.value);const h=el.dataset.r;if(h&&HOOK[h])HOOK[h](el);render()});
 document.addEventListener('keydown',e=>{
  if(e.key==='Enter'&&e.target.tagName==='TR'&&e.target.dataset.go){e.target.click();return}
