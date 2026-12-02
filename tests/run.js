@@ -112,7 +112,12 @@ async function sitio(b) {
   });
   prueba('Sitio: el service worker se instala y guarda las páginas para usar sin conexión', sw.estado === 'activated' && sw.guardados >= 4, sw.estado + ', ' + sw.guardados + ' archivos');
   prueba('Sitio sin errores de JavaScript', !errs.length, errs.join(' | '));
-  await ctx.close(); srv.close();
+  // con «reducir movimiento» activado la línea naranja de la ruta igual debe verse (sin animación)
+  const ctx2 = await b.newContext({ viewport: { width: 1280, height: 900 }, reducedMotion: 'reduce' }), p2 = await ctx2.newPage();
+  await p2.goto(base + '/');
+  const off = await p2.evaluate(() => getComputedStyle(document.querySelector('.ruta .dash')).strokeDashoffset);
+  prueba('Sitio: la línea de la ruta se dibuja con movimiento reducido', off === '0px', off);
+  await ctx2.close(); await ctx.close(); srv.close();
 }
 
 /* ---------- táctil: en celular los controles miden al menos 24 px y los botones desactivados dicen qué falta ---------- */
