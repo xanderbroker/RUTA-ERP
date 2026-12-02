@@ -145,6 +145,14 @@ tr[data-go]{cursor:pointer}tr[data-go]:hover td{background:var(--hov)}
 .toast .lk{color:inherit;text-decoration:underline;white-space:nowrap}
 .toast .x{border:0;background:none;color:inherit;opacity:.7;font-size:20px;line-height:1;padding:0 2px}
 .scrim{display:none}
+.abajo{display:none}
+@media(max-width:900px){.abajo{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;position:fixed;left:0;right:0;bottom:0;z-index:20;background:var(--card);border-top:1px solid var(--line);padding:4px 4px calc(4px + env(safe-area-inset-bottom))}
+ .abajo a,.abajo button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;min-height:52px;border:0;background:none;color:var(--mut);font:inherit;font-size:11.5px;font-weight:600;text-decoration:none;border-radius:10px;position:relative}
+ .abajo a[aria-current]{color:var(--ink)}.abajo a[aria-current]::before{content:"";position:absolute;top:-5px;left:30%;right:30%;height:3px;border-radius:0 0 3px 3px;background:var(--org)}
+ .abajo .nv{color:var(--card)}.abajo .nv span.pl{display:grid;place-items:center;width:40px;height:40px;margin-top:-14px;border-radius:50%;background:var(--ink);color:var(--card);box-shadow:0 2px 8px rgba(0,0,0,.25)}
+ .abajo .nv small{color:var(--mut);font-size:11.5px;font-weight:600}
+ .abajo .cnt{position:absolute;top:2px;left:calc(50% + 6px);min-width:16px;padding:0 4px;border-radius:8px;background:var(--bad);color:#fff;font-size:10.5px;line-height:16px;text-align:center}
+ main{padding-bottom:calc(84px + env(safe-area-inset-bottom))}.toast{bottom:calc(68px + env(safe-area-inset-bottom))!important}}
 @media(max-width:900px){.app{grid-template-columns:minmax(0,1fr)}.ib{display:grid}.brand{width:auto}.me .nm{display:none}
  .nav{position:fixed;top:60px;left:0;bottom:0;height:auto;width:min(290px,86vw);z-index:30;transform:translateX(-105%);transition:transform .2s;box-shadow:4px 0 20px rgba(0,0,0,.18)}
  .nav.open{transform:none}.nav.open+.scrim{display:block;position:fixed;inset:60px 0 0;background:rgba(0,0,0,.3);z-index:25}}
@@ -276,6 +284,7 @@ td::before{font-family:var(--f-txt)}@media(max-width:600px){table.rt th .th{text
   <nav class="nav" id="nav" aria-label="Menú principal"></nav><div class="scrim" id="scrim"></div>
   <main id="main"></main>
 </div>
+<nav class="abajo" id="abajo" aria-label="Accesos rápidos"></nav>
 <div id="tw" aria-live="polite"></div>
 <script>
 {
@@ -2149,7 +2158,7 @@ function vUpsell(r){const u=UPS[r]||[R[r][0],[]],p=FEAT[r];
  b:card('',`<div class="ups"><strong>Qué hace</strong><ul>${u[1].map(x=>`<li>${x}</li>`).join('')}</ul><div class="row"><button class="b p" data-a="setPlan" data-v="${p}">Probar el plan ${PLN[p]} en la demo</button>${btn('planes','','','Comparar planes')}</div></div>`)}}
 
 /* ---------- rutas, menú y búsqueda ---------- */
-const IC={remuneraciones:'M8 10a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM2 19c0-3.3 2.7-6 6-6 1.6 0 3 .6 4 1.6M14 12h7v7h-7zM14 15.5h7',pagar:'M3 6.5h16v10H3zM3 9.5h16M6.5 13.5h4',contabilidad:'M5 4h11a2 2 0 0 1 2 2v13H7a2 2 0 0 1-2-2zM5 17a2 2 0 0 1 2-2h11M9 8h6M9 11h4',sii:'M6 3h8l4 4v13a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1zM14 3v4h4M8 12h7M8 15h7M8 18h4',inicio:'M3 10.5L11 4l8 6.5V19a1 1 0 0 1-1 1h-4v-6H8v6H4a1 1 0 0 1-1-1z',stock:'M3 8l8-4 8 4v9l-8 4-8-4zM3 8l8 4 8-4M11 12v9',recibir:'M11 3v10m0 0l-4-4m4 4l4-4M4 15v3a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-3',
+const IC={nuevo:'M11 4v14M4 11h14',menu:'M3 6h16M3 11h16M3 16h16',remuneraciones:'M8 10a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM2 19c0-3.3 2.7-6 6-6 1.6 0 3 .6 4 1.6M14 12h7v7h-7zM14 15.5h7',pagar:'M3 6.5h16v10H3zM3 9.5h16M6.5 13.5h4',contabilidad:'M5 4h11a2 2 0 0 1 2 2v13H7a2 2 0 0 1-2-2zM5 17a2 2 0 0 1 2-2h11M9 8h6M9 11h4',sii:'M6 3h8l4 4v13a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1zM14 3v4h4M8 12h7M8 15h7M8 18h4',inicio:'M3 10.5L11 4l8 6.5V19a1 1 0 0 1-1 1h-4v-6H8v6H4a1 1 0 0 1-1-1z',stock:'M3 8l8-4 8 4v9l-8 4-8-4zM3 8l8 4 8-4M11 12v9',recibir:'M11 3v10m0 0l-4-4m4 4l4-4M4 15v3a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-3',
  ajustar:'M4 6h9m4 0h1M4 16h3m4 0h7M13 4v4M7 14v4',mover:'M4 8h13m0 0l-3-3m3 3l-3 3M18 15H5m0 0l3-3m-3 3l3 3',movimientos:'M5 5h12M5 11h12M5 17h8',compras:'M3 4h2l2 11h10l2-8H6.5M9 19.5a1 1 0 1 0 0-.01M16 19.5a1 1 0 1 0 0-.01',
  pedidos:'M6 3h8l4 4v13H6zM14 3v4h4M9 12h6M9 16h6',despachos:'M2 6h11v10H2zM13 9h4l3 3v4h-7M6 19a2 2 0 1 0 0-.01M17 19a2 2 0 1 0 0-.01',facturar:'M6 3h10v18l-2.5-1.5L11 21l-2.5-1.5L6 21zM9 8h4M9 12h4',
  cobranza:'M3 7h16v10H3zM11 12a2 2 0 1 0 0-.01M6 10v4M16 10v4',productos:'M4 4h7l9 9-7 7-9-9zM8 8a.5.5 0 1 0 0-.01',clientes:'M8 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM2 20c0-3.3 2.7-6 6-6s6 2.7 6 6M15 5a3 3 0 0 1 0 6M17 14c2.5.6 4 3 4 6',proveedores:'M3 20V9l6-4v4l6-4v4l4-2v13zM7 14h2M13 14h2',
@@ -2167,6 +2176,10 @@ const NAV=[['',['inicio']],['Bodega',['stock','recibir','ajustar','mover','inven
 const SAPC={MIGO:'recibir',MB1C:'ajustar',MI01:'inventario',MI07:'inventario',MB52:'stock',MMBE:'producto',MD04:'producto',MB51:'movimientos',MBST:'movimientos',MSC3N:'vencimientos',ME21N:'nueva-compra',ME23N:'orden-compra',ME2N:'compras',MD01:'sugerencia',ME28:'aprobaciones',VA01:'nuevo-pedido',VA21:'nueva-cotizacion',VA23:'cotizacion',VA25:'cotizaciones',VA03:'pedido',VA05:'pedidos',VL01N:'despachos',VL02N:'despachos',VT01N:'reparto',VF01:'facturar',VF03:'cobranza',FBL5N:'cobranza','F-28':'cobranza',FF_5:'banco',MM01:'nuevo-producto',MM03:'productos',XD03:'clientes',FD32:'clientes',MK03:'proveedores',SU01:'usuarios',SM20:'auditoria',FBL1N:'pagar',MIRO:'pagar','F-53':'pagar',FB50:'contabilidad',FS10N:'contabilidad','F.01':'contabilidad'};
 function badges(){return{stock:S.mats.filter(x=>estM(x.m)[0]==='bad').length,recibir:S.pc.filter(o=>recibible(o)&&o.fe<=HOY).length,despachos:S.en.filter(e=>!e.sm).length+S.va.filter(v=>activo(v)&&sum(v.pos,'conf')>0).length,facturar:S.en.filter(e=>e.sm&&!e.fac).length,cobranza:S.fac.filter(f=>!f.comp&&f.m>0&&f.v<HOY).length,
  vencimientos:has('lotes')?lotsAll().filter(l=>ddif(l.v,HOY)<=15).length:0,aprobaciones:has('aprobaciones')?S.pc.filter(o=>o.ap==='pend').length+S.va.filter(v=>v.hold&&!v.cancel).length:0,banco:has('banco')?S.bank.filter(b=>!b.match&&!b.desc).length:0,reparto:has('reparto')?S.en.filter(e=>e.sm&&!e.dlv).length:0,pagar:has('pagar')?(S.fp||[]).filter(x=>!x.comp&&x.v<HOY).length:0}}
+function abajoHTML(cur){const act=PARENT[cur]||cur,b=badges();
+ const ven=allowed('pedidos')?'pedidos':allowed('despachos')?'despachos':null,nue=allowed('nuevo-pedido')?'nuevo-pedido':allowed('recibir')?'recibir':null,bod=allowed('stock')?'stock':null;
+ const it=(k,t,ic)=>`<a href="#${k}" data-go="${k}"${k===act?' aria-current="page"':''}>${svg(ic||k)}<span>${t}</span>${b[k]?`<span class="cnt">${b[k]}</span>`:''}</a>`;
+ return it('inicio','Hoy')+(ven?it(ven,'Ventas'):'')+(nue?`<a class="nv" href="#${nue}" data-go="${nue}" aria-label="${nue==='recibir'?'Recibir mercadería':'Nuevo pedido'}"><span class="pl">${svg('nuevo')}</span><small>Nuevo</small></a>`:'')+(bod?it(bod,'Bodega'):'')+`<button type="button" data-a="menuAbrir" aria-label="Abrir el menú completo">${svg('menu')}<span>Más</span></button>`}
 function navHTML(cur){const b=badges(),act=PARENT[cur]||cur,red=['stock','cobranza','vencimientos'];
  return NAV.map(([s,ks])=>{const items=ks.filter(allowed).map(k=>{const lock=FEAT[k]&&!has(k);return `<a href="#${k}" data-go="${k}"${k===act?' aria-current="page"':''}${lock?' class="off"':''}>${svg(k)}<span>${R[k][0]}</span>${!lock&&b[k]?`<span class="cnt${red.includes(k)?'':' w'}">${b[k]}</span>`:''}${FEAT[k]&&PLAN!=='empresa'?tag(k):''}</a>`}).join('');return items?(s?`<div class="ns">${s}</div>`:'')+items:''}).join('')+
  `<div class="nf">${CUENTA()?'':fl('Plan de la demo',gsel('plan',PLAN,PL.map(p=>[p,PLN[p]+' · '+PLP[p]+'/mes']),'Plan'))}${EQ.dueno?`<a href="#admin-ruta" data-go="admin-ruta">${svg('usuarios')}<span>Administración de Ruta</span></a>`:''}${CUENTA()&&EQ.empresas.length?(EQ.empresas.length>1||has('multi')?fl('Empresa',gsel('nemp',NEMP,[...EQ.empresas.map(e=>[e.id,e.nombre]),...(has('multi')?[['__nueva','+ Crear otra empresa']]:[])],'Empresa')):''):has('multi')?fl('Empresa',gsel('emp',EMP,EMPS,'Empresa')):''}${puedeVerComo()?fl('Ver como (solo administradores)',gsel('who',USR(),S.users.map(u=>[u.u,u.n+' · '+ROLN[u.r]]),'Usuario')):''}${CUENTA()?'':`<a href="#entrar" data-go="entrar">${svg('usuarios')}<span>Cambiar de usuario</span></a>`}<a href="#planes" data-go="planes">${svg('planes')}<span>Comparar planes</span></a><a href="#inicio" data-a="verTour">${svg('inicio')}<span>Ver recorrido</span></a></div>`}
@@ -2371,7 +2384,7 @@ const ACT={
   S.users.push({u:c,n,r:has('roles')?g.r:'admin',pin:String(g.pin)});ui.nu={n:'',r:'bodega',pin:''};done('s',`Usuario ${n} creado${has('roles')?' con rol '+ROLN[g.r]:''}. Entra con su PIN desde «Cambiar de usuario».`)},
  userDel:el=>{if(ROLE()!=='admin')return;const u=S.users.find(x=>x.u===el.dataset.v);if(!u||u.u===SESU().u)return toast('e','No puedes quitarte a ti mismo.');if(u.r==='admin'&&S.users.filter(x=>x.r==='admin').length<2)return toast('e','Debe quedar al menos un administrador.');
   S.users=S.users.filter(x=>x!==u);if(WHO===u.u)WHO=SESU().u;done('w',`Usuario ${u.n} quitado.`)},
- verTour:()=>{navOpen(false);tour(0)},
+ verTour:()=>{navOpen(false);tour(0)},menuAbrir:()=>navOpen(!document.getElementById('nav').classList.contains('open')),
  kpiDias:el=>{ui.kpi={dias:+el.dataset.v};render()},
  impTipo:el=>{ui.imp={tipo:el.dataset.v,file:'',res:null};render()},
  impRubro:el=>{const R0=RUBROS[el.dataset.v],T=IMPT.productos,q=v=>/[;"\n]/.test(String(v))?'"'+String(v).replace(/"/g,'""')+'"':String(v);
@@ -2487,7 +2500,7 @@ function render(){fixUi();const c=route(),ae=document.activeElement,fa=ae&&ae.id
  LIVE=r.live||null;
  const su=SUS(),aviso=(su&&!su.activa&&!EQ.dueno?`<div class="alert"><strong>${su.e.pagado_hasta?'Tu plan venció':'Tu prueba gratis terminó'}.</strong> Puedes ver tus datos, pero los cambios no se guardan en línea hasta que actives un plan. ${lnk('planes','','','Elegir plan')}</div>`:su&&su.prueba&&c!=='planes'?`<div class="alert inf">Prueba gratis con todo el plan Empresa: te ${su.dias===1?'queda 1 día':'quedan '+su.dias+' días'}. ${lnk('planes','','','Elegir plan')}</div>`:'')+(LOADERR?`<div class="alert">Los datos guardados en este navegador estaban dañados y no se pudieron leer: se cargaron los datos de ejemplo. Si tienes un respaldo, ${lnk('respaldo','','','restáuralo aquí')}.</div>`:'')+(SAVEERR&&c!=='respaldo'?`<div class="alert">El último cambio no se pudo guardar en este navegador. ${lnk('respaldo','','','Copia un respaldo')} para no perder tu trabajo.</div>`:'')+(USR()!==SESU().u?`<div class="alert inf">Estás viendo Ruta como ${esc(ME().n)} (${ROLN[ROLE()]}). Lo que hagas queda registrado a tu nombre. <button class="b s" data-a="verComoFin">Volver a ${esc(SESU().n)}</button></div>`:'');
  document.getElementById('main').innerHTML=aviso+`<header class="ph"><div>${r.back?`<button class="bk" ${goA(r.back[0])}>← ${r.back[1]}</button>`:''}<h1>${r.t||R[c][0]}</h1>${r.d?`<p class="pd">${r.d}</p>`:''}</div><div class="pa">${r.act||''}${r.sap?`<span class="sap" title="Pantalla equivalente en SAP">En SAP: ${r.sap}</span>`:''}</div></header>${r.b}`;
- document.getElementById('nav').innerHTML=navHTML(c);document.getElementById('meN').textContent=`${ME().n} · ${S.emp}`;document.getElementById('meA').textContent=ME().n.split(' ').map(w=>w[0]).join('').slice(0,2);
+ document.getElementById('nav').innerHTML=navHTML(c);document.getElementById('abajo').innerHTML=abajoHTML(c);document.getElementById('meN').textContent=`${ME().n} · ${S.emp}`;document.getElementById('meA').textContent=ME().n.split(' ').map(w=>w[0]).join('').slice(0,2);
  document.getElementById('pp').textContent='Plan '+PLN[PLAN];document.title=(c==='inicio'?'':(r.t||R[c][0]).replace(/<[^>]+>/g,'')+' · ')+'Ruta ERP';
  if(LIVE)try{LIVE()}catch(err){}
  if(fa){const el=document.getElementById(fa.id);if(el){el.focus({preventScroll:true});try{if(fa.s!=null)el.setSelectionRange(fa.s,fa.s)}catch(e){}}}}

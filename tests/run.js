@@ -138,6 +138,15 @@ async function tactil(b, base) {
   }
   prueba('Celular: controles de al menos 24 px en todas las pantallas', !chicos.length, chicos.slice(0, 4).join(' | '));
   prueba('Botones principales desactivados dicen qué falta', !mudos.length, mudos.join(' | '));
+  // barra inferior del celular
+  await p.evaluate(() => window.__t.go('inicio')); await p.waitForTimeout(50);
+  const ab = await p.evaluate(() => { const e = document.getElementById('abajo'), x = e.getBoundingClientRect(); return { vis: getComputedStyle(e).display !== 'none' && x.height > 40, fondo: Math.round(x.bottom) === innerHeight, t: [...e.children].map(c => c.innerText.trim().replace(/\s+/g, ' ')), ancho: document.documentElement.scrollWidth <= innerWidth } });
+  prueba('Celular: barra inferior con Hoy, Ventas, Nuevo, Bodega y Más', ab.vis && ab.fondo && ['Hoy', 'Ventas', 'Nuevo', 'Bodega', 'Más'].every((t, i) => (ab.t[i] || '').startsWith(t)) && ab.ancho, JSON.stringify(ab));
+  await p.locator('#abajo a', { hasText: 'Ventas' }).click(); await p.waitForTimeout(50);
+  prueba('Barra inferior: Ventas abre Pedidos y se marca', await p.evaluate(() => location.hash === '#pedidos' && !!document.querySelector('#abajo a[aria-current]')));
+  await p.locator('#abajo button').click(); await p.waitForTimeout(250);
+  prueba('Barra inferior: «Más» abre el menú completo', await p.evaluate(() => document.getElementById('nav').classList.contains('open')));
+  await p.evaluate(() => window.__t.go('inicio'));
   prueba('Táctil sin errores de JavaScript', !errs.length, errs.join(' | '));
   await ctx.close();
 }
