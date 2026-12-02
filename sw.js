@@ -1,8 +1,9 @@
 /* Ruta: abre aunque no haya internet. Las páginas se piden primero a la red (para tener siempre la última versión)
    y, si no hay conexión, se usa la copia guardada. Los datos de Supabase nunca se guardan aquí. */
-const CACHE = 'ruta-v1';
+const CACHE = 'ruta-v2';
+/* cada archivo se guarda por separado: si uno falla, el resto igual queda para usar sin conexión */
 const BASE = ['/', '/app', '/manifest.webmanifest', '/icon-192.png', '/icon-512.png'];
-self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(BASE)).then(() => self.skipWaiting())); });
+self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => Promise.all(BASE.map(u => c.add(u).catch(() => {})))).then(() => self.skipWaiting())); });
 self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim())); });
 self.addEventListener('fetch', e => {
   const r = e.request, u = new URL(r.url);

@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /* Pruebas de navegador de Ruta ERP (Playwright, sin dependencias nuevas).
    Uso:  node tests/run.js            → todas
-         node tests/run.js humo       → solo las de un grupo (humo | tactil | remuneraciones | archivos)
+         node tests/run.js humo       → solo las de un grupo (humo | tactil | sitio | remuneraciones | archivos)
    Sirve una copia de app.html con un gancho de prueba (window.__t) desde una carpeta temporal:
    el app.html del repositorio no se modifica. Sale con código 1 si alguna prueba falla. */
 const fs = require('fs'), os = require('os'), path = require('path'), http = require('http');
@@ -25,6 +25,21 @@ function servir() {
     const srv = http.createServer((req, res) => {
       const f = path.join(TMP, decodeURIComponent(req.url.split('?')[0].split('#')[0]).replace(/^\/+/, '') || 'app.html');
       fs.readFile(f, (e, d) => { if (e) { res.writeHead(404); res.end(); return } res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' }); res.end(d) });
+    });
+    srv.listen(0, '127.0.0.1', () => ok(srv));
+  });
+}
+
+/* servidor del repositorio tal cual, como Vercel con cleanUrls (/app → app.html), para probar el sitio público */
+const TIPOS = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.png': 'image/png', '.webmanifest': 'application/manifest+json', '.json': 'application/json' };
+function servirRepo() {
+  return new Promise(ok => {
+    const srv = http.createServer((req, res) => {
+      let u = decodeURIComponent(req.url.split('?')[0].split('#')[0]).replace(/^\/+/, '') || 'index.html';
+      if (!path.extname(u)) u += '.html';
+      const f = path.join(RAIZ, u);
+      if (!f.startsWith(RAIZ)) { res.writeHead(403); res.end(); return }
+      fs.readFile(f, (e, d) => { if (e) { res.writeHead(404); res.end(); return } res.writeHead(200, { 'Content-Type': TIPOS[path.extname(f)] || 'application/octet-stream' }); res.end(d) });
     });
     srv.listen(0, '127.0.0.1', () => ok(srv));
   });
@@ -68,6 +83,36 @@ async function humo(b, base) {
     prueba(`${W}px: sin errores de JavaScript`, !errs.length, errs.join(' | '));
     await ctx.close();
   }
+}
+
+/* ---------- sitio: página pública, íconos, vista previa al compartir y modo sin conexión ---------- */
+async function sitio(b) {
+  const srv = await servirRepo(), base = 'http://127.0.0.1:' + srv.address().port;
+  const ctx = await b.newContext({ viewport: { width: 390, height: 900 } }), p = await ctx.newPage(), faltan = [], errs = [];
+  p.on('response', r => { if (r.status() === 404) faltan.push(new URL(r.url()).pathname) });
+  p.on('pageerror', e => errs.push(e.message));
+  await p.goto(base + '/');
+  await p.waitForLoadState('load');
+  const m = await p.evaluate(async () => {
+    const meta = k => (document.querySelector(`meta[property="${k}"],meta[name="${k}"]`) || {}).content || '';
+    const man = await (await fetch('/manifest.webmanifest')).json();
+    const iconos = [...man.icons.map(i => i.src), ...[...document.querySelectorAll('link[rel*=icon]')].map(l => l.getAttribute('href')), ...(meta('og:image') ? [new URL(meta('og:image'), location.href).pathname] : [])];
+    const est = await Promise.all(iconos.map(async u => [u, (await fetch(u)).status]));
+    return { titulo: meta('og:title'), img: meta('og:image'), card: meta('twitter:card'), est };
+  });
+  prueba('Sitio: etiquetas para compartir (título, imagen, tarjeta grande)', m.titulo && m.img.startsWith('https://') && m.card === 'summary_large_image', m.img);
+  const malos = m.est.filter(([, st]) => st !== 200).map(([u, st]) => u + ' ' + st);
+  prueba('Sitio: íconos del manifiesto, de la pestaña y la imagen para compartir existen', !malos.length, malos.join(', '));
+  prueba('Sitio: la portada no pide archivos inexistentes', !faltan.length, faltan.join(', '));
+  const sw = await p.evaluate(async () => {
+    const r = await navigator.serviceWorker.register('/sw.js'), w = r.installing || r.waiting || r.active;
+    const estado = w.state === 'activated' ? 'activated' : await new Promise(ok => { w.addEventListener('statechange', () => { if (w.state === 'activated' || w.state === 'redundant') ok(w.state) }); setTimeout(() => ok(w.state), 8000) });
+    const k = await caches.keys(), c = k.length ? await caches.open(k[0]) : null;
+    return { estado, guardados: c ? (await c.keys()).length : 0 };
+  });
+  prueba('Sitio: el service worker se instala y guarda las páginas para usar sin conexión', sw.estado === 'activated' && sw.guardados >= 4, sw.estado + ', ' + sw.guardados + ' archivos');
+  prueba('Sitio sin errores de JavaScript', !errs.length, errs.join(' | '));
+  await ctx.close(); srv.close();
 }
 
 /* ---------- táctil: en celular los controles miden al menos 24 px y los botones desactivados dicen qué falta ---------- */
@@ -179,7 +224,7 @@ async function archivos(b, base) {
   const srv = await servir(), base = 'http://127.0.0.1:' + srv.address().port;
   // el entorno puede tener un proxy de salida: el servidor local se pide directo
   const b = await chromium.launch({ args: ['--proxy-bypass-list=127.0.0.1;localhost'] });
-  const G = { humo, tactil, remuneraciones, archivos };
+  const G = { humo, tactil, sitio, remuneraciones, archivos };
   try {
     for (const [k, f] of Object.entries(G)) if (!GRUPO || GRUPO === k) await f(b, base);
   } finally { await b.close(); srv.close(); fs.rmSync(TMP, { recursive: true, force: true }) }
