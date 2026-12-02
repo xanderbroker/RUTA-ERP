@@ -1,0 +1,180 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Ruta · Portada del sitio</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+</head>
+<body>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..800&amp;family=IBM+Plex+Mono:wght@400;500;600&amp;display=swap">
+<style>
+body{margin:0;background:#F2EEE5}
+a{color:#16181B}a:hover{color:#A8481A}
+.m{font-family:'IBM Plex Mono',ui-monospace,monospace;font-variant-numeric:tabular-nums}
+.lbl{font-stretch:75%;font-weight:700;font-size:13px;letter-spacing:.07em;text-transform:uppercase}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:50px;padding:0 22px;border-radius:12px;font-weight:700;font-size:16.5px;text-decoration:none}
+.w{max-width:1200px;margin:0 auto;padding:0 clamp(16px,4vw,48px);box-sizing:border-box}
+.hero{display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,.95fr);gap:56px;align-items:center}
+.stops{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:20px}
+.led{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+.plans{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:18px;align-items:stretch}
+@media (max-width:980px){.sl{display:none}.hero,.led{grid-template-columns:minmax(0,1fr)}.plans{grid-template-columns:minmax(0,1fr)}.stops{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.navl{display:none}}
+@media (max-width:520px){.fst{font-size:10.5px!important;line-height:1.2}}
+</style>
+<div style="background:#F2EEE5;color:#16181B;font-family:'Archivo',system-ui,sans-serif;font-size:17px;line-height:1.5">
+
+<!-- Portada oscura -->
+<div style="background:#16181B;color:#F2EEE5">
+  <header class="w" style="display:flex;align-items:center;justify-content:space-between;gap:16px;padding-top:20px;padding-bottom:20px">
+    <a href="#" style="display:flex;align-items:center;gap:10px;color:#fff;text-decoration:none">
+      <svg width="32" height="32" viewBox="0 0 40 40" aria-hidden="true"><circle cx="20" cy="20" r="19" fill="none" stroke="#3A3E44" stroke-width="2"></circle><path d="M9 25 C15 25 15 15 21 15 S27 25 31 25" stroke="#E2672E" stroke-width="3.4" fill="none" stroke-linecap="round"></path></svg>
+      <span style="font-weight:800;font-size:22px;font-stretch:112%">Ruta</span>
+    </a>
+    <nav aria-label="Principal" style="display:flex;align-items:center;gap:26px;font-size:15.5px">
+      <a class="navl" href="#paradas" style="color:#D9D5CB;text-decoration:none">Cómo funciona</a>
+      <a class="navl" href="#planes" style="color:#D9D5CB;text-decoration:none">Planes</a>
+      <a href="#" style="color:#fff;font-weight:700;text-decoration:none">Entrar</a>
+    </nav>
+  </header>
+
+  <section class="w hero" style="padding-top:48px;padding-bottom:88px">
+    <div style="display:flex;flex-direction:column;gap:22px">
+      <span class="lbl" style="color:#E2672E">Para distribuidoras pyme en Chile</span>
+      <h1 style="margin:0;font-size:clamp(42px,5.6vw,76px);line-height:.98;font-weight:800;font-stretch:112%;letter-spacing:-.03em">De la bodega al pago, sin perder una caja.</h1>
+      <p style="margin:0;font-size:clamp(18px,1.7vw,21px);color:#C9C5BB;max-width:44ch">Stock por bodega, pedidos que reservan solos, despachos y cobranza. Todo en una pantalla que tu equipo entiende el primer día.</p>
+      <div style="display:flex;flex-wrap:wrap;gap:12px;align-items:center">
+        <a class="btn" href="#" style="background:#E2672E;color:#16181B">Probar gratis 14 días</a>
+        <a class="btn" href="#" style="border:1.5px solid #5A5E66;color:#F2EEE5">Ver la demo con datos de ejemplo</a>
+      </div>
+      <span style="font-size:14.5px;color:#A3A097">Sin tarjeta. Funciona en el computador y en el celular.</span>
+    </div>
+
+    <!-- Objeto del producto: una nota de venta real recorriendo su ruta -->
+    <figure aria-label="Una nota de venta en Ruta" style="margin:0;background:#FBFAF6;color:#16181B;border-radius:14px;padding:24px;box-shadow:0 30px 60px rgba(0,0,0,.35);display:flex;flex-direction:column;gap:16px">
+      <div style="display:flex;justify-content:space-between;gap:16px;align-items:flex-start">
+        <div>
+          <b style="display:block;font-size:19px">Comercial Andes Ltda.</b>
+          <span style="font-size:14px;color:#4B5058">Quilicura · entrega mañana</span>
+        </div>
+        <div style="border:2px solid #B3261E;color:#B3261E;border-radius:4px;padding:6px 12px;text-align:center;line-height:1.35;font-weight:700">
+          <span style="display:block;font-size:11.5px;letter-spacing:.08em;font-stretch:85%">NOTA DE VENTA</span>
+          <span class="m" style="display:block;font-size:15px">N° 12324</span>
+        </div>
+      </div>
+      <div style="display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:9px 18px;font-size:14.5px;border-top:1.5px solid #16181B;padding-top:12px">
+        <span>Aceite maravilla 1 L</span><span class="m">20 cj</span><span class="m" style="color:#2D6A3E;font-weight:600">reservado</span>
+        <span>Fideos spaghetti 400 g</span><span class="m">14 cj</span><span class="m" style="color:#2D6A3E;font-weight:600">reservado</span>
+        <span>Harina sin polvos 1 kg</span><span class="m">10 fd</span><span class="m" style="color:#2D6A3E;font-weight:600">reservado</span>
+        <span>Azúcar granulada 1 kg</span><span class="m">10 fd</span><span class="m" style="color:#A8231B;font-weight:600">llega el 4</span>
+      </div>
+      <div style="position:relative;padding-top:6px">
+        <div aria-hidden="true" style="position:absolute;left:10%;right:10%;top:15px;height:3px;background:#DED7C8"></div>
+        <div aria-hidden="true" style="position:absolute;left:10%;width:30%;top:15px;height:3px;background:#E2672E"></div>
+        <ol class="fst" style="list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:4px;position:relative;font-size:12.5px;text-align:center">
+          <li style="display:flex;flex-direction:column;align-items:center;gap:6px"><span style="width:18px;height:18px;border-radius:50%;background:#16181B"></span>Recibido</li>
+          <li style="display:flex;flex-direction:column;align-items:center;gap:6px"><span style="width:18px;height:18px;border-radius:50%;background:#16181B"></span>En bodega</li>
+          <li style="display:flex;flex-direction:column;align-items:center;gap:6px;font-weight:700"><span style="width:18px;height:18px;border-radius:50%;background:#E2672E;box-shadow:0 0 0 5px rgba(226,103,46,.22)"></span>Reservado</li>
+          <li style="display:flex;flex-direction:column;align-items:center;gap:6px;color:#5A5E66"><span style="width:18px;height:18px;border-radius:50%;border:3px solid #CFC7B6;box-sizing:border-box;background:#FBFAF6"></span>Despacho</li>
+          <li style="display:flex;flex-direction:column;align-items:center;gap:6px;color:#5A5E66"><span style="width:18px;height:18px;border-radius:50%;border:3px solid #CFC7B6;box-sizing:border-box;background:#FBFAF6"></span>Cobro</li>
+        </ol>
+      </div>
+      <div style="display:flex;justify-content:space-between;align-items:baseline;border-top:1px solid #E6E0D3;padding-top:12px">
+        <span style="font-size:14px;color:#4B5058">Total con IVA</span><span class="m" style="font-size:22px;font-weight:600">$1.045.260</span>
+      </div>
+    </figure>
+  </section>
+</div>
+
+<!-- Las cinco paradas -->
+<section id="paradas" class="w" style="padding-top:88px;padding-bottom:40px">
+  <span class="lbl" style="color:#A8481A">Cómo funciona</span>
+  <h2 style="margin:10px 0 14px;font-size:clamp(32px,3.6vw,48px);line-height:1.05;font-weight:800;font-stretch:108%;letter-spacing:-.02em;max-width:20ch">Cada caja hace cinco paradas. Ruta las sigue todas.</h2>
+  <p style="margin:0 0 48px;color:#4B5058;max-width:58ch">Lo que hoy está repartido entre planillas, cuadernos y WhatsApp queda en un solo recorrido, con responsable y fecha en cada paso.</p>
+  <div style="position:relative">
+    <div class="sl" aria-hidden="true" style="position:absolute;left:0;right:0;top:20px;height:3px;background:#E2672E"></div>
+    <ol class="stops" style="list-style:none;margin:0;padding:0;position:relative">
+      <li style="display:flex;flex-direction:column;gap:10px"><span class="m" style="width:44px;height:44px;border-radius:50%;background:#F2EEE5;border:3px solid #E2672E;box-sizing:border-box;display:grid;place-items:center;font-weight:600;font-size:15px">01</span><b style="font-size:19px">Por recibir</b><span style="font-size:15.5px;color:#4B5058">La orden de compra avisa qué llega, cuánto y cuándo.</span></li>
+      <li style="display:flex;flex-direction:column;gap:10px"><span class="m" style="width:44px;height:44px;border-radius:50%;background:#F2EEE5;border:3px solid #E2672E;box-sizing:border-box;display:grid;place-items:center;font-weight:600;font-size:15px">02</span><b style="font-size:19px">En bodega</b><span style="font-size:15.5px;color:#4B5058">Stock por bodega, con lote y vencimiento. Sale primero lo que vence antes.</span></li>
+      <li style="display:flex;flex-direction:column;gap:10px"><span class="m" style="width:44px;height:44px;border-radius:50%;background:#F2EEE5;border:3px solid #E2672E;box-sizing:border-box;display:grid;place-items:center;font-weight:600;font-size:15px">03</span><b style="font-size:19px">Reservado</b><span style="font-size:15.5px;color:#4B5058">Cada pedido aparta lo suyo al guardarse. Lo que falta se reserva solo cuando llega.</span></li>
+      <li style="display:flex;flex-direction:column;gap:10px"><span class="m" style="width:44px;height:44px;border-radius:50%;background:#F2EEE5;border:3px solid #E2672E;box-sizing:border-box;display:grid;place-items:center;font-weight:600;font-size:15px">04</span><b style="font-size:19px">Por despachar</b><span style="font-size:15.5px;color:#4B5058">Se prepara escaneando con el celular y sale con su guía.</span></li>
+      <li style="display:flex;flex-direction:column;gap:10px"><span class="m" style="width:44px;height:44px;border-radius:50%;background:#16181B;color:#F2EEE5;display:grid;place-items:center;font-weight:600;font-size:15px">05</span><b style="font-size:19px">Por cobrar</b><span style="font-size:15.5px;color:#4B5058">La factura vence y Ruta te dice quién debe. Al que debe, se le retienen los pedidos.</span></li>
+    </ol>
+  </div>
+</section>
+
+<!-- Antes y después, como un libro contable -->
+<section class="w" style="padding-top:72px;padding-bottom:40px">
+  <h2 style="margin:0 0 28px;font-size:clamp(28px,3vw,40px);line-height:1.08;font-weight:800;font-stretch:108%;letter-spacing:-.015em">Lo que cambia la primera semana</h2>
+  <div class="led" style="border-top:2px solid #16181B">
+    <div class="lbl" style="padding:12px 24px 12px 0;color:#5A5E66;border-bottom:1px solid #DED7C8">Hoy</div>
+    <div class="lbl" style="padding:12px 0 12px 24px;border-bottom:1px solid #DED7C8;border-left:1px solid #DED7C8">Con Ruta</div>
+    <div style="padding:18px 24px 18px 0;border-bottom:1px solid #DED7C8;color:#4B5058">El Excel dice que hay stock, pero en la bodega no está.</div>
+    <div style="padding:18px 0 18px 24px;border-bottom:1px solid #DED7C8;border-left:1px solid #DED7C8;font-weight:600">Cada entrada, salida y ajuste queda con responsable y fecha. El stock cuadra con lo que hay.</div>
+    <div style="padding:18px 24px 18px 0;border-bottom:1px solid #DED7C8;color:#4B5058">Dos vendedores prometen la misma mercadería.</div>
+    <div style="padding:18px 0 18px 24px;border-bottom:1px solid #DED7C8;border-left:1px solid #DED7C8;font-weight:600">El pedido reserva al guardarse. Nadie vende lo que ya está apartado.</div>
+    <div style="padding:18px 24px 18px 0;border-bottom:1px solid #DED7C8;color:#4B5058">Te enteras de que algo venció cuando ya no se puede vender.</div>
+    <div style="padding:18px 0 18px 24px;border-bottom:1px solid #DED7C8;border-left:1px solid #DED7C8;font-weight:600">Ruta avisa 15 días antes y despacha primero lo que vence antes.</div>
+    <div style="padding:18px 24px 18px 0;border-bottom:1px solid #DED7C8;color:#4B5058">No sabes quién te debe ni desde cuándo.</div>
+    <div style="padding:18px 0 18px 24px;border-bottom:1px solid #DED7C8;border-left:1px solid #DED7C8;font-weight:600">Facturas vencidas y límite de crédito por cliente, a la vista en Inicio.</div>
+    <div style="padding:18px 24px 18px 0;border-bottom:1px solid #DED7C8;color:#4B5058">Pasar a un sistema nuevo es semanas de digitar.</div>
+    <div style="padding:18px 0 18px 24px;border-bottom:1px solid #DED7C8;border-left:1px solid #DED7C8;font-weight:600">Subes productos, clientes y proveedores desde Excel y empiezas el mismo día.</div>
+  </div>
+</section>
+
+<!-- Planes -->
+<section id="planes" class="w" style="padding-top:72px;padding-bottom:72px">
+  <h2 style="margin:0 0 8px;font-size:clamp(28px,3vw,40px);line-height:1.08;font-weight:800;font-stretch:108%;letter-spacing:-.015em">Planes mensuales, en pesos</h2>
+  <p style="margin:0 0 32px;color:#4B5058;max-width:62ch">Cada plan incluye 1 persona. Cada persona adicional: <span class="m">$19.990</span> + IVA al mes los primeros 6 meses y <span class="m">$24.990</span> desde el séptimo.</p>
+  <div class="plans">
+    <article style="background:#FBFAF6;border:1px solid #DED7C8;border-radius:16px;padding:26px;display:flex;flex-direction:column;gap:14px">
+      <h3 style="margin:0;font-size:22px;font-weight:800">Básico</h3>
+      <div><span class="m" style="font-size:36px;font-weight:600">$39.990</span> <span style="color:#4B5058;font-size:15px">+ IVA / mes</span></div>
+      <span style="font-size:15px;color:#A8481A;font-weight:700"><span class="m">$29.990</span> los primeros 4 meses</span>
+      <ul style="margin:0;padding-left:20px;font-size:15.5px;display:flex;flex-direction:column;gap:6px;flex:1">
+        <li>Stock, recibir, ajustar, mover y contar</li><li>Compras, pedidos, despachos y cobranza</li><li>Cotizaciones y documentos en PDF</li><li>Hasta 2 bodegas</li>
+      </ul>
+      <a class="btn" href="#" style="border:1.5px solid #16181B">Probar gratis</a>
+    </article>
+    <article style="background:#16181B;color:#F2EEE5;border-radius:16px;padding:26px;display:flex;flex-direction:column;gap:14px">
+      <div style="display:flex;justify-content:space-between;align-items:center"><h3 style="margin:0;font-size:22px;font-weight:800">Pro</h3><span class="lbl" style="font-size:11.5px;color:#E2672E">Recomendado</span></div>
+      <div><span class="m" style="font-size:36px;font-weight:600">$69.990</span> <span style="color:#A3A097;font-size:15px">+ IVA / mes</span></div>
+      <span style="font-size:15px;color:#E2672E;font-weight:700"><span class="m">$49.990</span> los primeros 4 meses</span>
+      <ul style="margin:0;padding-left:20px;font-size:15.5px;display:flex;flex-direction:column;gap:6px;flex:1;color:#D9D5CB">
+        <li>Todo lo del Básico</li><li>Lotes y vencimientos</li><li>Sugerencia de compra</li><li>Crédito y descuentos por cliente</li><li>Indicadores logísticos y reportes</li><li>Roles por persona · hasta 5 bodegas</li>
+      </ul>
+      <a class="btn" href="#" style="background:#E2672E;color:#16181B">Probar gratis</a>
+    </article>
+    <article style="background:#FBFAF6;border:1px solid #DED7C8;border-radius:16px;padding:26px;display:flex;flex-direction:column;gap:14px">
+      <h3 style="margin:0;font-size:22px;font-weight:800">Empresa</h3>
+      <div><span class="m" style="font-size:36px;font-weight:600">$99.990</span> <span style="color:#4B5058;font-size:15px">+ IVA / mes</span></div>
+      <span style="font-size:15px;color:#A8481A;font-weight:700"><span class="m">$69.990</span> los primeros 4 meses</span>
+      <ul style="margin:0;padding-left:20px;font-size:15.5px;display:flex;flex-direction:column;gap:6px;flex:1">
+        <li>Todo lo del Pro</li><li>Portal de clientes y reparto</li><li>Cuadrar pagos con el banco</li><li>Aprobaciones y auditoría</li><li>Bodegas ilimitadas</li>
+      </ul>
+      <a class="btn" href="#" style="border:1.5px solid #16181B">Probar gratis</a>
+    </article>
+  </div>
+  <p style="margin:22px 0 0;font-size:15px;color:#4B5058;max-width:72ch">Durante los 14 días de prueba tienes todo el plan Empresa. Si no eliges un plan al terminar, tus datos se mantienen y puedes verlos.</p>
+</section>
+
+<!-- Cierre -->
+<section class="w" style="padding-bottom:56px">
+  <div style="background:#16181B;color:#F2EEE5;border-radius:20px;padding:clamp(28px,5vw,56px);display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:24px">
+    <div>
+      <h2 style="margin:0;font-size:clamp(28px,3vw,40px);line-height:1.08;font-weight:800;font-stretch:108%;max-width:18ch">Prueba Ruta con tus propios productos.</h2>
+      <p style="margin:10px 0 0;color:#C9C5BB">14 días con todo incluido. Sin tarjeta.</p>
+    </div>
+    <div style="display:flex;flex-wrap:wrap;gap:12px">
+      <a class="btn" href="#" style="background:#E2672E;color:#16181B">Crear mi cuenta</a>
+      <a class="btn" href="#" style="border:1.5px solid #5A5E66;color:#F2EEE5">Ver la demo</a>
+    </div>
+  </div>
+  <footer style="display:flex;flex-wrap:wrap;justify-content:space-between;gap:12px;padding-top:28px;font-size:14.5px;color:#4B5058">
+    <span>© 2026 Ruta ERP · Hecho en Chile</span>
+    <a href="#">Escríbenos</a>
+  </footer>
+</section>
+</div>
+</body>
+</html>

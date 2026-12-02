@@ -1,0 +1,236 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Ruta · Inicio</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+</head>
+<body>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..800&amp;family=IBM+Plex+Mono:wght@400;500;600&amp;display=swap">
+<style>
+body{margin:0;background:#F2EEE5}
+a{color:#16181B}a:hover{color:#A8481A}
+.m{font-family:'IBM Plex Mono',ui-monospace,monospace;font-variant-numeric:tabular-nums}
+.lbl{font-stretch:75%;font-weight:700;font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:#5A5E66}
+.nv{display:flex;align-items:center;gap:10px;min-height:36px;padding:0 12px;border-radius:8px;color:#D9D5CB;text-decoration:none;font-size:14.5px}
+.nv:hover{background:#24272B;color:#fff}
+.btn{display:inline-flex;align-items:center;gap:8px;min-height:44px;padding:0 18px;border-radius:10px;font:inherit;font-weight:700;font-size:15px;text-decoration:none;cursor:pointer}
+.row{display:grid;grid-template-columns:14px 150px minmax(0,1fr) auto;gap:14px;align-items:center;padding:14px 20px;border-top:1px solid #E6E0D3}
+.two{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr)}
+@media (max-width:1100px){.two{grid-template-columns:minmax(0,1fr)}}
+@media (max-width:760px){.navlist{display:none!important}.row{grid-template-columns:14px minmax(0,1fr)}.row>*:not(:first-child){grid-column:2}.row>:first-child{grid-row:span 3;align-self:start;margin-top:6px}.row .act{justify-self:start}}
+</style>
+<div style="min-height:100vh;display:flex;flex-wrap:wrap;background:#F2EEE5;color:#16181B;font-family:'Archivo',system-ui,sans-serif;font-size:15px;line-height:1.45">
+
+<!-- Riel de navegación -->
+<nav aria-label="Menú principal" style="flex:1 1 232px;background:#16181B;color:#E9E5DC;padding:18px 12px 28px;display:flex;flex-direction:column;gap:18px">
+  <a href="#" style="display:flex;align-items:center;gap:10px;padding:0 8px;color:#fff;text-decoration:none">
+    <svg width="30" height="30" viewBox="0 0 40 40" aria-hidden="true"><circle cx="20" cy="20" r="19" fill="none" stroke="#3A3E44" stroke-width="2"></circle><path d="M9 25 C15 25 15 15 21 15 S27 25 31 25" stroke="#E2672E" stroke-width="3.4" fill="none" stroke-linecap="round"></path></svg>
+    <span style="font-weight:800;font-size:20px;font-stretch:112%;letter-spacing:-.01em">Ruta</span>
+  </a>
+  <button type="button" style="all:unset;box-sizing:border-box;cursor:pointer;display:flex;flex-direction:column;gap:2px;padding:10px 12px;border:1px solid #2F3338;border-radius:10px">
+    <span style="font-size:12px;color:#A3A097">Empresa</span>
+    <span style="font-weight:700;font-size:14.5px;color:#fff">Distribuidora Ejemplo SpA</span>
+    <span class="m" style="font-size:12px;color:#A3A097">76.000.000-0 · Plan Empresa</span>
+  </button>
+  <div class="navlist" style="display:flex;flex-direction:column;gap:2px">
+    <a class="nv" href="#" aria-current="page" style="background:#2A2D31;color:#fff;font-weight:700"><span style="width:8px;height:8px;border-radius:50%;background:#E2672E"></span>Inicio</a>
+    <span class="lbl" style="color:#8D8A82;padding:14px 12px 4px">Bodega</span>
+    <a class="nv" href="#">Stock<span class="m" style="margin-left:auto;font-size:12.5px;color:#F0A58A">2</span></a>
+    <a class="nv" href="#">Recibir mercadería<span class="m" style="margin-left:auto;font-size:12.5px;color:#E9C27A">1</span></a>
+    <a class="nv" href="#">Ajustar y mover</a>
+    <a class="nv" href="#">Contar inventario</a>
+    <a class="nv" href="#">Vencimientos<span class="m" style="margin-left:auto;font-size:12.5px;color:#E9C27A">1</span></a>
+    <span class="lbl" style="color:#8D8A82;padding:14px 12px 4px">Ventas</span>
+    <a class="nv" href="#">Cotizaciones</a>
+    <a class="nv" href="pedido.html">Pedidos</a>
+    <a class="nv" href="#">Despachos<span class="m" style="margin-left:auto;font-size:12.5px;color:#E9C27A">3</span></a>
+    <a class="nv" href="#">Reparto<span class="m" style="margin-left:auto;font-size:12.5px;color:#E9C27A">1</span></a>
+    <span class="lbl" style="color:#8D8A82;padding:14px 12px 4px">Compras y finanzas</span>
+    <a class="nv" href="#">Órdenes de compra</a>
+    <a class="nv" href="#">Cobranza<span class="m" style="margin-left:auto;font-size:12.5px;color:#F0A58A">3</span></a>
+    <a class="nv" href="#">Facturación electrónica</a>
+    <a class="nv" href="#">Indicadores y reportes</a>
+  </div>
+</nav>
+
+<!-- Contenido -->
+<div style="flex:999 1 560px;min-width:0;display:flex;flex-direction:column">
+  <header style="display:flex;flex-wrap:wrap;align-items:center;gap:12px 20px;padding:14px clamp(16px,3vw,40px);border-bottom:1px solid #DED7C8;background:#F7F4ED">
+    <label style="flex:1 1 320px;max-width:560px;display:flex;align-items:center;gap:10px;height:42px;padding:0 10px 0 14px;border:1px solid #CFC7B6;border-radius:10px;background:#FBFAF6">
+      <svg width="17" height="17" viewBox="0 0 18 18" aria-hidden="true"><circle cx="8" cy="8" r="5.5" stroke="#6B6F76" stroke-width="2" fill="none"></circle><path d="M12.5 12.5L16 16" stroke="#6B6F76" stroke-width="2" stroke-linecap="round"></path></svg>
+      <input aria-label="Buscar" placeholder="Producto, cliente o N° de documento" style="flex:1;border:0;outline:0;background:transparent;font:inherit;font-size:15px;color:#16181B;min-width:0">
+      <kbd class="m" style="font-size:12px;color:#5A5E66;border:1px solid #DED7C8;border-radius:6px;padding:1px 7px">/</kbd>
+    </label>
+    <span style="margin-left:auto;display:flex;align-items:center;gap:8px;font-size:13.5px;color:#4B5058"><span style="width:8px;height:8px;border-radius:50%;background:#2D6A3E"></span>Guardado en línea · 09:42</span>
+    <span style="width:36px;height:36px;border-radius:50%;background:#16181B;color:#F2EEE5;display:grid;place-items:center;font-weight:700;font-size:13px" aria-label="Dylan Méndez">DM</span>
+  </header>
+
+  <main style="padding:28px clamp(16px,3vw,40px) 56px;display:flex;flex-direction:column;gap:22px;max-width:1240px;width:100%;box-sizing:border-box">
+    <section style="display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:16px 24px">
+      <div style="display:flex;flex-direction:column;gap:6px">
+        <span class="lbl">Miércoles 2 de diciembre</span>
+        <h1 style="margin:0;font-size:clamp(30px,3.4vw,42px);line-height:1.04;font-weight:800;font-stretch:108%;letter-spacing:-.02em">Buenos días, Dylan.</h1>
+        <p style="margin:0;color:#4B5058;font-size:16.5px">Hay <b style="color:#16181B">11 cosas por resolver</b>. Tres no pueden esperar.</p>
+      </div>
+      <div style="display:flex;flex-wrap:wrap;gap:10px">
+        <a class="btn" href="#" style="border:1.5px solid #16181B;color:#16181B;background:transparent">Recibir mercadería</a>
+        <a class="btn" href="#" style="border:1.5px solid #16181B;background:#16181B;color:#F7F4ED">
+          <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 3v10M3 8h10" stroke="currentColor" stroke-width="2" stroke-linecap="round"></path></svg>Nuevo pedido</a>
+      </div>
+    </section>
+
+    <!-- La ruta del día: el elemento firma -->
+    <section aria-labelledby="ruta-h" style="background:#FBFAF6;border:1px solid #DED7C8;border-radius:16px;padding:20px 22px 22px;overflow:hidden">
+      <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;gap:8px;margin-bottom:6px">
+        <h2 id="ruta-h" style="margin:0;font-size:17px;font-weight:800;font-stretch:108%">La ruta de hoy</h2>
+        <span style="font-size:13.5px;color:#5A5E66">Cada caja, desde que la pides hasta que te la pagan</span>
+      </div>
+      <div style="overflow-x:auto">
+      <div style="position:relative;min-width:860px;padding-top:30px">
+        <div aria-hidden="true" style="position:absolute;left:10%;right:10%;top:41px;height:3px;border-radius:2px;background:#E2672E"></div>
+        <ol style="list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:12px;position:relative">
+          <li style="display:flex;flex-direction:column;align-items:center;text-align:center;gap:6px">
+            <span style="width:20px;height:20px;border-radius:50%;background:#FBFAF6;border:3px solid #E2672E;box-sizing:border-box"></span>
+            <a href="#" style="display:flex;flex-direction:column;gap:2px;text-decoration:none;color:inherit;padding:8px 10px;border-radius:10px">
+              <span class="lbl">Por recibir</span>
+              <span class="m" style="font-size:34px;font-weight:600;line-height:1.1">2</span>
+              <span style="font-size:13.5px;color:#4B5058">órdenes de compra</span>
+              <span style="font-size:13.5px;font-weight:700;color:#8A5300">1 llega hoy</span>
+            </a>
+          </li>
+          <li style="display:flex;flex-direction:column;align-items:center;text-align:center;gap:6px">
+            <span style="width:20px;height:20px;border-radius:50%;background:#FBFAF6;border:3px solid #E2672E;box-sizing:border-box"></span>
+            <a href="#" style="display:flex;flex-direction:column;gap:2px;text-decoration:none;color:inherit;padding:8px 10px;border-radius:10px">
+              <span class="lbl">En bodega</span>
+              <span class="m" style="font-size:34px;font-weight:600;line-height:1.1">$3,7 M</span>
+              <span style="font-size:13.5px;color:#4B5058">9 productos, a costo promedio</span>
+              <span style="font-size:13.5px;font-weight:700;color:#A8231B">3 con alerta</span>
+            </a>
+          </li>
+          <li style="display:flex;flex-direction:column;align-items:center;text-align:center;gap:6px">
+            <span style="width:20px;height:20px;border-radius:50%;background:#FBFAF6;border:3px solid #E2672E;box-sizing:border-box"></span>
+            <a href="#" style="display:flex;flex-direction:column;gap:2px;text-decoration:none;color:inherit;padding:8px 10px;border-radius:10px">
+              <span class="lbl">Reservado</span>
+              <span class="m" style="font-size:34px;font-weight:600;line-height:1.1">3</span>
+              <span style="font-size:13.5px;color:#4B5058">pedidos apartando stock</span>
+              <span style="font-size:13.5px;font-weight:700;color:#A8231B">faltan 14 fardos</span>
+            </a>
+          </li>
+          <li style="display:flex;flex-direction:column;align-items:center;text-align:center;gap:6px">
+            <span style="width:20px;height:20px;border-radius:50%;background:#E2672E;box-sizing:border-box;box-shadow:0 0 0 6px rgba(226,103,46,.18)"></span>
+            <a href="pedido.html" style="display:flex;flex-direction:column;gap:2px;text-decoration:none;color:inherit;padding:8px 10px;border-radius:10px;background:#F2EEE5">
+              <span class="lbl" style="color:#16181B">Por despachar</span>
+              <span class="m" style="font-size:34px;font-weight:600;line-height:1.1">3</span>
+              <span style="font-size:13.5px;color:#4B5058">pedidos para hoy y mañana</span>
+              <span style="font-size:13.5px;font-weight:700;color:#A8231B">1 atrasado</span>
+            </a>
+          </li>
+          <li style="display:flex;flex-direction:column;align-items:center;text-align:center;gap:6px">
+            <span style="width:20px;height:20px;border-radius:50%;background:#16181B;box-sizing:border-box"></span>
+            <a href="#" style="display:flex;flex-direction:column;gap:2px;text-decoration:none;color:inherit;padding:8px 10px;border-radius:10px">
+              <span class="lbl">Por cobrar</span>
+              <span class="m" style="font-size:34px;font-weight:600;line-height:1.1">$13,6 M</span>
+              <span style="font-size:13.5px;color:#4B5058">en facturas abiertas</span>
+              <span style="font-size:13.5px;font-weight:700;color:#A8231B">$3,2 M vencido</span>
+            </a>
+          </li>
+        </ol>
+      </div>
+      </div>
+    </section>
+
+    <div class="two" style="gap:22px;align-items:start">
+      <!-- Cola de trabajo -->
+      <section id="cola" aria-labelledby="cola-h" style="min-width:0;background:#FBFAF6;border:1px solid #DED7C8;border-radius:16px;overflow:hidden">
+        <div style="display:flex;justify-content:space-between;align-items:baseline;gap:12px;padding:18px 20px 12px">
+          <h2 id="cola-h" style="margin:0;font-size:17px;font-weight:800;font-stretch:108%">Qué hacer ahora</h2>
+          <span style="font-size:13.5px;color:#5A5E66">Ordenado por urgencia</span>
+        </div>
+        <div class="lbl" style="padding:8px 20px;background:#F5E3DD;color:#8E1F17;border-top:1px solid #E6E0D3">No puede esperar · 3</div>
+        <div class="row">
+          <span style="width:10px;height:10px;background:#A8231B;border-radius:2px" aria-hidden="true"></span>
+          <span class="m fol" style="font-size:13px;color:#4B5058">OC 4500000145</span>
+          <div style="min-width:0"><b style="display:block">Faltan 14 fardos de Azúcar granulada 1 kg</b><span style="font-size:14px;color:#4B5058">Para los pedidos 12318 y 12324. La orden trae 40 fardos el 4 dic: al recibirla, se reservan solos.</span></div>
+          <a class="btn act" href="#" style="min-height:38px;font-size:14px;padding:0 14px;background:#16181B;color:#F7F4ED;border:0">Ver orden</a>
+        </div>
+        <div class="row">
+          <span style="width:10px;height:10px;background:#A8231B;border-radius:2px" aria-hidden="true"></span>
+          <span class="m fol" style="font-size:13px;color:#4B5058">Pedido 12318</span>
+          <div style="min-width:0"><b style="display:block">Minimarket Los Aromos: pedido atrasado</b><span style="font-size:14px;color:#4B5058">Debía despacharse ayer. Está reservado en parte.</span></div>
+          <a class="btn act" href="pedido.html" style="min-height:38px;font-size:14px;padding:0 14px;background:#16181B;color:#F7F4ED;border:0">Ver pedido</a>
+        </div>
+        <div class="row">
+          <span style="width:10px;height:10px;background:#A8231B;border-radius:2px" aria-hidden="true"></span>
+          <span class="m fol" style="font-size:13px;color:#4B5058">3 facturas</span>
+          <div style="min-width:0"><b style="display:block">$3.180.000 en facturas vencidas</b><span style="font-size:14px;color:#4B5058">Los pedidos nuevos de esos clientes quedan retenidos hasta que paguen.</span></div>
+          <a class="btn act" href="#" style="min-height:38px;font-size:14px;padding:0 14px;background:#16181B;color:#F7F4ED;border:0">Cobrar</a>
+        </div>
+        <div class="lbl" style="padding:8px 20px;background:#F2EEE5;border-top:1px solid #E6E0D3">Para hoy · 8</div>
+        <div class="row">
+          <span style="width:10px;height:10px;border:2px solid #8A5300;border-radius:2px;box-sizing:border-box" aria-hidden="true"></span>
+          <span class="m fol" style="font-size:13px;color:#4B5058">OC 4500000142</span>
+          <div style="min-width:0"><b style="display:block">Llega mercadería de Distribuidora Sur Ltda.</b><span style="font-size:14px;color:#4B5058">118 unidades para bodega Central.</span></div>
+          <a class="btn act" href="#" style="min-height:38px;font-size:14px;padding:0 14px;border:1.5px solid #16181B">Recibir</a>
+        </div>
+        <div class="row">
+          <span style="width:10px;height:10px;border:2px solid #8A5300;border-radius:2px;box-sizing:border-box" aria-hidden="true"></span>
+          <span class="m fol" style="font-size:13px;color:#4B5058">Pedido 12321</span>
+          <div style="min-width:0"><b style="display:block">Preparar el despacho de Almacén Doña Rosa</b><span style="font-size:14px;color:#4B5058">2 productos · sale hoy.</span></div>
+          <a class="btn act" href="#" style="min-height:38px;font-size:14px;padding:0 14px;border:1.5px solid #16181B">Preparar</a>
+        </div>
+        <div class="row">
+          <span style="width:10px;height:10px;border:2px solid #8A5300;border-radius:2px;box-sizing:border-box" aria-hidden="true"></span>
+          <span class="m fol" style="font-size:13px;color:#4B5058">Pedido 12325</span>
+          <div style="min-width:0"><b style="display:block">Facturar el despacho de Restaurant El Fogón</b><span style="font-size:14px;color:#4B5058">Ya salió de bodega.</span></div>
+          <a class="btn act" href="#" style="min-height:38px;font-size:14px;padding:0 14px;border:1.5px solid #16181B">Facturar</a>
+        </div>
+        <div class="row">
+          <span style="width:10px;height:10px;border:2px solid #8A5300;border-radius:2px;box-sizing:border-box" aria-hidden="true"></span>
+          <span class="m fol" style="font-size:13px;color:#4B5058">Lote · 10 dic</span>
+          <div style="min-width:0"><b style="display:block">Vence un lote de Leche entera 1 L</b><span style="font-size:14px;color:#4B5058">12 cajas en bodega Central. Sale primero en los próximos pedidos.</span></div>
+          <a class="btn act" href="#" style="min-height:38px;font-size:14px;padding:0 14px;border:1.5px solid #16181B">Ver lote</a>
+        </div>
+        <div style="padding:12px 20px 16px;border-top:1px solid #E6E0D3">
+          <button type="button" style="all:unset;cursor:pointer;font-weight:700;font-size:14px;color:#16181B;text-decoration:underline;text-underline-offset:3px">Ver las 4 restantes</button>
+        </div>
+      </section>
+
+      <!-- Columna lateral -->
+      <div style="display:flex;flex-direction:column;gap:22px;min-width:0">
+        <section aria-labelledby="cob-h" style="background:#FBFAF6;border:1px solid #DED7C8;border-radius:16px;padding:18px 20px 20px">
+          <h2 id="cob-h" style="margin:0 0 12px;font-size:17px;font-weight:800;font-stretch:108%">Cobranza</h2>
+          <span class="m" style="display:block;font-size:30px;font-weight:600;line-height:1.1">$13.629.219</span>
+          <span style="font-size:13.5px;color:#4B5058">por cobrar en facturas abiertas</span>
+          <div aria-hidden="true" style="display:flex;height:10px;border-radius:5px;overflow:hidden;margin:14px 0 10px;background:#E6E0D3">
+            <span style="width:23%;background:#A8231B"></span><span style="width:77%;background:#16181B"></span>
+          </div>
+          <div style="display:grid;grid-template-columns:auto 1fr auto;gap:6px 10px;align-items:center;font-size:14px">
+            <span style="width:10px;height:10px;background:#A8231B;border-radius:2px"></span><span>Vencido · 3 facturas</span><span class="m" style="font-weight:600;color:#A8231B">$3.180.000</span>
+            <span style="width:10px;height:10px;background:#16181B;border-radius:2px"></span><span>Al día</span><span class="m" style="font-weight:600">$10.449.219</span>
+          </div>
+        </section>
+
+        <section aria-labelledby="stk-h" style="background:#FBFAF6;border:1px solid #DED7C8;border-radius:16px;overflow:hidden">
+          <h2 id="stk-h" style="margin:0;padding:18px 20px 10px;font-size:17px;font-weight:800;font-stretch:108%">Stock que pide atención</h2>
+          <div style="display:flex;justify-content:space-between;gap:12px;padding:12px 20px;border-top:1px solid #E6E0D3">
+            <div><b style="display:block;font-size:14.5px">Azúcar granulada 1 kg</b><span class="m" style="font-size:12.5px;color:#5A5E66">100002 · fardos</span></div>
+            <div style="text-align:right"><span class="m" style="display:block;font-weight:600;color:#A8231B">−14</span><span style="font-size:12.5px;color:#4B5058">+40 el 4 dic</span></div>
+          </div>
+          <div style="display:flex;justify-content:space-between;gap:12px;padding:12px 20px;border-top:1px solid #E6E0D3">
+            <div><b style="display:block;font-size:14.5px">Yogur batido 125 g</b><span class="m" style="font-size:12.5px;color:#5A5E66">100008 · packs</span></div>
+            <div style="text-align:right"><span class="m" style="display:block;font-weight:600;color:#A8231B">0</span><span style="font-size:12.5px;color:#4B5058">+30 por llegar</span></div>
+          </div>
+          <div style="display:flex;justify-content:space-between;gap:12px;padding:12px 20px;border-top:1px solid #E6E0D3">
+            <div><b style="display:block;font-size:14.5px">Harina sin polvos 1 kg</b><span class="m" style="font-size:12.5px;color:#5A5E66">100003 · fardos</span></div>
+            <div style="text-align:right"><span class="m" style="display:block;font-weight:600;color:#8A5300">4</span><span style="font-size:12.5px;color:#4B5058">bajo el mínimo</span></div>
+          </div>
+        </section>
+      </div>
+    </div>
+  </main>
+</div>
+</div>
+</body>
+</html>

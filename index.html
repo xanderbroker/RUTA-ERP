@@ -74,18 +74,19 @@ section.s p.sub{color:var(--mut);max-width:58ch;margin:0 0 36px}
 .areas li{margin:0 0 6px}
 .areas .pronto{color:var(--mut)}
 /* planes */
-.planes{display:grid;grid-template-columns:repeat(3,1fr);gap:18px;align-items:stretch}
+.planes{display:grid;grid-template-columns:repeat(4,1fr);gap:16px;align-items:stretch}
 .plan{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:26px;display:flex;flex-direction:column}
 .plan.dest{border:2px solid var(--ink)}
 .plan h3{margin:0;font-size:24px}
-.plan .pr{font-size:40px;font-weight:700;letter-spacing:-.02em;margin:12px 0 0}
-.plan .pr small{font-size:16px;font-weight:400;color:var(--mut);letter-spacing:0}
+.plan .pr{font-size:36px;font-weight:700;letter-spacing:-.02em;margin:12px 0 0}
+.plan .pr small{display:block;margin-top:4px;font-size:15px;font-weight:400;color:var(--mut);letter-spacing:0}
 .plan .desc{color:var(--mut);font-size:16px;margin:6px 0 16px}
 .plan .lanz{font-size:16px;margin:0 0 16px}
 .plan ul{margin:0 0 22px;padding:0 0 0 20px;font-size:16px;flex:1}
 .plan li{margin:0 0 6px}
 .nota{color:var(--mut);font-size:16px;margin:22px 0 0;max-width:70ch}
-@media(max-width:900px){.planes{grid-template-columns:1fr}}
+@media(max-width:1100px){.planes{grid-template-columns:repeat(2,1fr)}}@media(max-width:640px){.planes{grid-template-columns:1fr}}
+.plan.corp{background:var(--ink);color:#fff;border-color:var(--ink)}.plan.corp .pr small,.plan.corp .desc{color:#c6ced8}.plan.corp .lanz{color:#ffb27a}.plan.corp .btn{border-color:#fff;color:#fff}
 /* preguntas */
 .faq{max-width:780px}
 .faq details{border-bottom:1px solid var(--line);padding:4px 0}
@@ -146,14 +147,14 @@ footer{padding:40px 0 56px;color:var(--mut);font-size:15px;display:flex;flex-wra
  <div class="areas">
   <div><h3><i></i>Bodega</h3><ul><li>Stock por bodega en tiempo real</li><li>Recibir contra orden de compra</li><li>Lotes, vencimientos y salida por vencimiento</li><li>Conteo de inventario</li><li>Códigos de barras con lector o con la cámara del celular</li></ul></div>
   <div><h3><i></i>Compras</h3><ul><li>Órdenes de compra a proveedores</li><li>Sugerencia de compra según lo que vendes</li><li>Aprobación de compras grandes</li><li>Costo promedio que se actualiza solo</li></ul></div>
-  <div><h3><i></i>Ventas</h3><ul><li>Cotizaciones que pasan a pedido en un clic</li><li>Pedidos que reservan stock</li><li>Despachos y reparto con prueba de entrega</li><li>Portal para que tus clientes pidan solos</li><li>Documentos en PDF con tu logo</li><li>Cotizaciones, pedidos y cobranza por WhatsApp con un clic</li><li class="pronto">Factura, guía y notas de crédito electrónicas, directo al SII: en certificación</li></ul></div>
+  <div><h3><i></i>Ventas</h3><ul><li>Cotizaciones que pasan a pedido en un clic</li><li>Pedidos que reservan stock</li><li>Despachos y reparto con prueba de entrega</li><li>Portal para que tus clientes pidan solos</li><li>Documentos en PDF con tu logo</li><li>Cotizaciones, pedidos y cobranza por WhatsApp con un clic</li><li class="pronto">Factura, guía y notas de crédito electrónicas: próximamente</li></ul></div>
   <div><h3><i></i>Cobranza y equipo</h3><ul><li>Cuentas por cobrar y crédito por cliente</li><li>Cuadrar pagos con el banco</li><li>Indicadores logísticos: OTIF, fill rate, exactitud de inventario y días de stock</li><li>Reportes de margen y productos sin movimiento</li><li>Roles: Administrador, Bodega y Ventas</li><li>Historial de auditoría que nadie puede borrar</li></ul></div>
  </div>
 </section>
 
 <section class="s" id="planes" aria-labelledby="t4">
  <h2 id="t4">Planes mensuales, en pesos</h2>
- <p class="sub">Todos los planes incluyen 1 persona. Cada persona adicional cuesta $19.990 + IVA al mes los primeros 6 meses y $24.990 desde el séptimo. Los primeros 4 meses tienen precio de lanzamiento.</p>
+ <p class="sub">Básico, Pro y Empresa incluyen 1 persona; Corporativo incluye 3. Cada persona adicional cuesta $19.990 + IVA al mes los primeros 6 meses y $24.990 desde el séptimo. Los primeros 4 meses tienen precio de lanzamiento.</p>
  <div class="planes">
   <article class="plan"><h3>Básico</h3><p class="pr">$39.990 <small>+ IVA / mes</small></p><p class="lanz">$29.990 los primeros 4 meses</p><p class="desc">Para ordenar la operación diaria.</p>
    <ul><li>Stock, recibir, ajustar, mover y contar</li><li>Códigos de barras</li><li>Compras, pedidos, despachos y cobranza</li><li>Cotizaciones y documentos en PDF</li><li>Hasta 2 bodegas</li></ul><a class="btn" href="app#crear">Probar gratis</a></article>
@@ -161,8 +162,10 @@ footer{padding:40px 0 56px;color:var(--mut);font-size:15px;display:flex;flex-wra
    <ul><li>Todo lo del Básico</li><li>Lotes y vencimientos</li><li>Sugerencia de compra</li><li>Crédito y descuentos por cliente</li><li>Indicadores logísticos y reportes</li><li>Roles por persona · hasta 5 bodegas</li></ul><a class="btn p" href="app#crear">Probar gratis</a></article>
   <article class="plan"><h3>Empresa</h3><p class="pr">$99.990 <small>+ IVA / mes</small></p><p class="lanz">$69.990 los primeros 4 meses</p><p class="desc">Para varias sucursales y canales.</p>
    <ul><li>Todo lo del Pro</li><li>Portal de clientes y reparto</li><li>Cuadrar pagos con el banco</li><li>Aprobaciones y auditoría</li><li>Varias empresas en una cuenta</li><li>Bodegas ilimitadas</li></ul><a class="btn" href="app#crear">Probar gratis</a></article>
+  <article class="plan corp"><h3>Corporativo</h3><p class="pr">$179.990 <small>+ IVA / mes</small></p><p class="lanz">$139.990 los primeros 4 meses</p><p class="desc">Para la empresa que necesita finanzas completas.</p>
+   <ul><li>Todo lo de Empresa</li><li>3 personas incluidas</li><li>Cuentas por pagar a proveedores</li><li>Contabilidad automática: cada venta, compra y pago genera su asiento</li><li>Libro diario, mayor, balance de 8 columnas y estado de resultados</li><li>Centros de costo y plan de cuentas propio</li></ul><a class="btn" href="app#demo">Ver en la demo</a></article>
  </div>
- <p class="nota">Durante la prueba de 14 días tienes todo el plan Empresa. Al terminar eliges tu plan; si no lo haces, tus datos se mantienen y puedes verlos, pero no guardar cambios.</p>
+ <p class="nota">Durante la prueba de 14 días tienes todo el plan Empresa; las funciones de Corporativo las puedes ver en la demo. Al terminar eliges tu plan; si no lo haces, tus datos se mantienen y puedes verlos, pero no guardar cambios.</p>
 </section>
 
 <section class="s" id="preguntas" aria-labelledby="t5">
@@ -172,7 +175,7 @@ footer{padding:40px 0 56px;color:var(--mut);font-size:15px;display:flex;flex-wra
   <details><summary>¿Puedo traer mis datos desde Excel?</summary><p>Sí. Descargas una plantilla, la completas con tus productos, clientes y proveedores, y la subes. Ruta te muestra qué filas tienen problemas antes de guardar nada. Los productos pueden traer su stock inicial.</p></details>
   <details><summary>¿Quién puede ver mis datos?</summary><p>Solo las personas que tú invitas a tu empresa, cada una con su rol. Los permisos se revisan en el servidor, no solo en la pantalla, y la conexión va cifrada.</p></details>
   <details><summary>¿Qué pasa si dos personas guardan al mismo tiempo?</summary><p>Ruta no deja que un cambio pise al otro. Si pasa, quien guardó después ve la versión nueva y su cambio queda como copia para recuperarlo.</p></details>
-  <details><summary>¿Emite factura electrónica?</summary><p>Todavía no. Hoy Ruta genera tus documentos en PDF y lleva la cobranza; la emisión ante el SII viene en una próxima versión.</p></details>
+  <details><summary>¿Emite factura electrónica?</summary><p>Todavía no emite documentos ante el SII. Ruta ya genera, timbra y firma factura, guía y notas de crédito electrónicas; los activaremos cuando terminemos la certificación del SII. Mientras tanto, tus documentos salen en PDF y la cobranza funciona igual.</p></details>
   <details><summary>¿Cómo pago?</summary><p>Por transferencia, mes a mes. Eliges tu plan desde la app, te llegan los datos para transferir y el plan queda activo apenas se confirma el pago.</p></details>
  </div>
 </section>
