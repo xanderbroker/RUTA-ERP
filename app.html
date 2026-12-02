@@ -455,10 +455,10 @@ function recACxp(d){const k=Object.keys(PRV).find(k=>rutX((PRV[k]||[])[2])===rut
 /* ---------- Contabilidad ---------- */
 function vConta(){const g=ui.cnt=ui.cnt||{tab:'resultados',per:'año',cta:'1101'},E=asientos(),[d0,d1]=perRango(g.per);
  const meses=[...new Set([...E.map(e=>e.f.slice(0,7)),HOY.slice(0,7)])].sort().reverse();if(g.per!=='año'&&!meses.includes(g.per))g.per=meses[0];
- const tabs=[['resultados','Estado de resultados'],['balance','Balance'],['diario','Libro diario'],['mayor','Libro mayor'],['plan','Cuentas y centros de costo'],['asiento','Asiento manual'],['cierre','Cierre de mes'],['f29','Propuesta F29']];
+ const tabs=[['panel','Panel financiero'],['resultados','Estado de resultados'],['balance','Balance'],['diario','Libro diario'],['mayor','Libro mayor'],['plan','Cuentas y centros de costo'],['asiento','Asiento manual'],['cierre','Cierre de mes'],['f29','Propuesta F29']];
  const enP=E.filter(e=>e.f>=d0&&e.f<=d1),perT=g.per==='año'?'el año '+HOY.slice(0,4)+' hasta hoy':mesN(g.per);
  const head=`<div class="row" style="justify-content:space-between;align-items:flex-end"><div class="chips" role="group" aria-label="Libros y estados">${tabs.map(([k,t])=>`<button type="button" data-a="cntTab" data-v="${k}" aria-pressed="${g.tab===k}">${t}</button>`).join('')}</div>
-  ${['plan','asiento','cierre','f29'].includes(g.tab)?'':`<div style="width:min(240px,100%)">${fl('Período',sl('cnt.per',g.per,[...meses.map(m=>[m,mesN(m)[0].toUpperCase()+mesN(m).slice(1)]),['año','Año '+HOY.slice(0,4)+' hasta hoy']],{l:'Período'}))}</div>`}</div>`;
+  ${['plan','asiento','cierre','f29','panel'].includes(g.tab)?'':`<div style="width:min(240px,100%)">${fl('Período',sl('cnt.per',g.per,[...meses.map(m=>[m,mesN(m)[0].toUpperCase()+mesN(m).slice(1)]),['año','Año '+HOY.slice(0,4)+' hasta hoy']],{l:'Período'}))}</div>`}</div>`;
  let b='';
  if(g.tab==='resultados'){const R=sumCtas(enP),v=c=>natural(c,R[c]);const ven=v('4101'),cos=v('5101'),mb=ven-cos;
   const gas=ctas().filter(c=>c[2]==='G'&&c[0]!=='5101').map(c=>[c,v(c[0])]).filter(x=>x[1]),oi=ctas().filter(c=>c[2]==='I'&&c[0]!=='4101').map(c=>[c,v(c[0])]).filter(x=>x[1]);
@@ -489,6 +489,7 @@ function vConta(){const g=ui.cnt=ui.cnt||{tab:'resultados',per:'año',cta:'1101'
   card(`Libro mayor · ${g.cta} ${esc(ctaN(g.cta))}`,`<div class="cb"><p class="note" style="margin:0">Saldo al comenzar el período: <strong>${CLP(ini)}</strong> · Saldo final: <strong>${CLP(s)}</strong> (${dn?'deudor':'acreedor'})</p></div>`+
    tbl('may',[{k:'f',t:'Fecha',f:r=>fdn(r.f)},{k:'n',t:'N°',f:r=>`<span class="m">${r.e.n}</span>`},{k:'g',t:'Glosa',ns:1,f:r=>oriL(r.e,r.e.gl)},{k:'d',t:'Debe',n:1,f:r=>r.d?N(r.d):''},{k:'h',t:'Haber',n:1,f:r=>r.h?N(r.h):''},{k:'s',t:'Saldo',n:1,f:r=>N(r.s)}],rows,{none:'Sin movimientos en '+perT+'.'}),copyBtn('may'))}
  else if(g.tab==='f29')b=vF29();
+ else if(g.tab==='panel')b=vPanel(E);
  else if(g.tab==='cierre'){const admin=ROLE()==='admin',mH=HOY.slice(0,7),ms=[...new Set([...E.map(e=>e.f.slice(0,7)),...Object.keys(S.cierre)])].filter(m=>m<mH).sort().reverse(),rb=ui.reab;
   const rows=ms.map(m=>{const L=E.filter(e=>e.f.slice(0,7)===m),d=L.reduce((s,e)=>s+e.L.reduce((t,l)=>t+(l.d||0),0),0),h=L.reduce((s,e)=>s+e.L.reduce((t,l)=>t+(l.h||0),0),0);return{m,n:L.length,d,h,c:S.cierre[m]}});
   b=card('Cierre de mes',`<div class="cb"><p class="note" style="margin:0">Cierra un mes cuando ya lo revisaste con tu contador: nadie podrá registrar facturas de proveedores, asientos manuales ni remuneraciones con fecha en ese mes. Para corregir algo, un administrador lo reabre indicando el motivo y queda registrado.</p></div>`+
@@ -513,6 +514,21 @@ function f29Mes(m){const r=Math.round,v=S.fac.filter(f=>f.m&&f.f.slice(0,7)===m)
  const deb=v.reduce((s,f)=>s+(f.m-neto(f)),0),vn=v.reduce((s,f)=>s+neto(f),0),c=(S.fp||[]).filter(x=>x.f.slice(0,7)===m),cred=sum(c,'iva');
  const rh=(S.bh||[]).filter(x=>x.f.slice(0,7)===m).reduce((s,x)=>s+x.r,0),q=(S.liq||{})[m],iu=q&&q.L?q.L.reduce((s,l)=>s+liqCalc(l,q.t,m).iu,0):0,tasa=(S.f29||{}).ppm||0,ppm=r(Math.max(0,vn)*tasa/100);
  return{rh,m,nv:v.filter(f=>f.m>0).length,nnc:v.filter(f=>f.m<0).length,vn,deb,nc:c.length,cn:c.reduce((s,x)=>s+x.neto+x.exe,0),cred,iu,tasa,ppm}}
+/* panel financiero y flujo de caja proyectado (4 semanas) desde los saldos contables y los vencimientos */
+function vPanel(E){const R=sumCtas(E.filter(e=>e.f<=HOY)),s=c=>natural(c,R[c]),m=HOY.slice(0,7),d=new Date(D0.getFullYear(),D0.getMonth()-1,1),mA=d.getFullYear()+'-'+pad(d.getMonth()+1);
+ const mes=k=>{const r=sumCtas(E.filter(e=>e.f.slice(0,7)===k));return{v:natural('4101',r['4101']),c:natural('5101',r['5101'])}},M=mes(m),A=mes(mA);
+ const caja=s('1101'),cob=s('1102'),inv=s('1104'),pp=['2101','2104','2110','2111','2112','2113','2114'],pag=pp.reduce((t,c)=>t+s(c),0),liqz=pag?(caja+cob+inv)/pag:0,pct=(a,b)=>b?Math.round(a/b*1000)/10:0;
+ const W=[0,1,2,3].map(i=>({i,d0:ad(i*7),d1:ad(i*7+6),e:0,s:0,L:[]})),put=(f,m,t,ent)=>{const w=W.find(x=>f<=x.d1)||null;if(!w||!m)return;if(ent)w.e+=m;else w.s+=m;w.L.push(t)};
+ for(const f of S.fac)if(!f.comp&&f.m>0)put(f.v<HOY?HOY:f.v,f.m,'cobro',1);
+ for(const x of S.fp||[])if(!x.comp)put(x.v<HOY?HOY:x.v,x.m,'proveedor',0);
+ for(const x of S.bh||[])if(!x.pag)put(HOY,x.b-x.r,'honorarios',0);
+ for(const [k,q] of Object.entries(S.liq||{})){const C=q.L.map(l=>liqCalc(l,q.t,k)),[y,mm]=k.split('-').map(Number),f10=iso(new Date(y,mm,10));
+  if(!q.pag)put(q.f<HOY?HOY:q.f,sum(C,'liq'),'sueldos',0);if(!q.imp)put(f10<HOY?HOY:f10,C.reduce((t,c)=>t+c.afp+c.sal+c.afc+c.afcE+c.emp+c.mut+c.iu-c.af,0),'imposiciones',0)}
+ let sal=caja;for(const w of W){w.ini=sal;sal+=w.e-w.s;w.fin=sal}
+ return`<div class="stats"><div class="stat"><span>Caja y bancos</span><b class="${caja<0?'neg':''}">${CLP(caja)}</b></div><div class="stat"><span>Por cobrar</span><b>${CLP(cob)}</b></div><div class="stat"><span>Por pagar</span><b>${CLP(pag)}</b></div><div class="stat"><span>Liquidez</span><b class="${liqz&&liqz<1?'neg':''}">${pag?fmtD(Math.round(liqz*100)/100):'—'}</b></div></div>
+ <div class="stats" style="margin-top:10px"><div class="stat"><span>Ventas de ${mesN(m)}</span><b>${CLP(M.v)}</b></div><div class="stat"><span>Margen bruto del mes</span><b>${fmtD(pct(M.v-M.c,M.v))} %</b></div><div class="stat"><span>Ventas de ${mesN(mA)}</span><b>${CLP(A.v)}</b></div><div class="stat"><span>Margen bruto ${mesN(mA)}</span><b>${fmtD(pct(A.v-A.c,A.v))} %</b></div></div>`+
+ card('Flujo de caja de las próximas 4 semanas',tbl('flujo',[{k:'i',t:'Semana',f:r=>`<strong>${fdl(r.d0)} al ${fdl(r.d1)}</strong>`},{k:'ini',t:'Caja al empezar',n:1,hs:1,f:r=>CLP(r.ini)},{k:'e',t:'Entra',n:1,f:r=>CLP(r.e)},{k:'s',t:'Sale',n:1,f:r=>CLP(r.s)},{k:'fin',t:'Caja al terminar',n:1,f:r=>`<strong class="${r.fin<0?'neg':''}">${CLP(r.fin)}</strong>`}],W)+
+  `<div class="cb"><p class="note" style="margin:0">${W.some(w=>w.fin<0)?chip('bad','Ojo: la caja queda negativa en alguna semana')+' ':''}Supuestos: los clientes pagan en la fecha de vencimiento de cada factura (lo atrasado, esta semana); a los proveedores se les paga al vencer; sueldos al fin de mes y cotizaciones el día 10 del mes siguiente. No incluye ventas ni compras futuras, IVA ni otros gastos que no estén registrados. Liquidez = (caja + por cobrar + inventario) ÷ por pagar.</p></div>`)}
 function vF29(){const g=ui.cnt,mH=HOY.slice(0,7),ms=[...new Set([...S.fac.map(f=>f.f.slice(0,7)),...(S.fp||[]).map(x=>x.f.slice(0,7)),mH])].sort();
  if(!g.f29||!ms.includes(g.f29))g.f29=ms.filter(m=>m<mH).pop()||mH;let rem=0,x;for(const m of ms){x=f29Mes(m);x.remAnt=rem;x.ivaDet=x.deb-x.cred-rem;x.ivaPag=Math.max(0,x.ivaDet);rem=Math.max(0,-x.ivaDet);x.remSig=rem;if(m===g.f29)break}
  const tot=x.ivaPag+x.iu+x.rh+x.ppm,fila=(a,m,o={})=>`<tr${o.tot?' class="tot"':''}><td>${o.tot?'<strong>'+a+'</strong>':a}</td><td class="n">${o.tot?'<strong>'+CLP(m)+'</strong>':CLP(m)}</td></tr>`,admin=ROLE()==='admin';
