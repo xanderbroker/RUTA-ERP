@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Ruta · Contar inventario en el celular</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..800&amp;family=IBM+Plex+Mono:wght@400;500;600&amp;display=swap">
+<style>
+body{margin:0}
+a{color:#16181B}a:hover{color:#A8481A}
+.m{font-family:'IBM Plex Mono',ui-monospace,monospace;font-variant-numeric:tabular-nums}
+.lbl{font-stretch:75%;font-weight:700;font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:#5A5E66}
+</style>
+</helmet>
+<div style="width:390px;height:844px;box-sizing:border-box;display:flex;flex-direction:column;background:#F2EEE5;color:#16181B;font-family:'Archivo',system-ui,sans-serif;font-size:15px;line-height:1.4;overflow:hidden">
+  <header style="display:flex;align-items:center;gap:8px;padding:10px 12px;background:#16181B;color:#F7F4ED">
+    <button type="button" aria-label="Volver" style="all:unset;cursor:pointer;width:44px;height:44px;display:grid;place-items:center;border-radius:10px"><svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true"><path d="M12.5 4L6.5 10l6 6" stroke="#F7F4ED" stroke-width="2.2" fill="none" stroke-linecap="round" stroke-linejoin="round"></path></svg></button>
+    <h1 style="margin:0;flex:1;font-size:18px;font-weight:800;font-stretch:108%">Contar inventario</h1>
+    <span style="display:inline-flex;align-items:center;gap:6px;padding:6px 12px;border:1px solid #3A3E44;border-radius:999px;font-size:13.5px;font-weight:700">Bodega Central</span>
+  </header>
+
+  <div style="padding:14px 16px 0;display:flex;flex-direction:column;gap:8px">
+    <div style="display:flex;justify-content:space-between;align-items:baseline">
+      <span style="font-size:14px"><b class="m">4</b> de <b class="m">9</b> contados</span>
+      <span style="font-size:13.5px;font-weight:700;color:#A8231B">1 con diferencia</span>
+    </div>
+    <div aria-hidden="true" style="display:grid;grid-template-columns:repeat(9,minmax(0,1fr));gap:3px">
+      <span style="height:6px;border-radius:2px;background:#16181B"></span><span style="height:6px;border-radius:2px;background:#16181B"></span><span style="height:6px;border-radius:2px;background:#16181B"></span><span style="height:6px;border-radius:2px;background:#E2672E"></span><span style="height:6px;border-radius:2px;background:#DED7C8"></span><span style="height:6px;border-radius:2px;background:#DED7C8"></span><span style="height:6px;border-radius:2px;background:#DED7C8"></span><span style="height:6px;border-radius:2px;background:#DED7C8"></span><span style="height:6px;border-radius:2px;background:#DED7C8"></span>
+    </div>
+  </div>
+
+  <form style="margin:14px 16px 0;display:flex;gap:8px">
+    <label style="flex:1;display:flex;align-items:center;gap:10px;height:52px;padding:0 14px;border:2px solid #16181B;border-radius:12px;background:#FBFAF6">
+      <svg width="24" height="18" viewBox="0 0 26 20" aria-hidden="true"><path d="M2 2v16M5 2v16M9 2v16M11 2v16M15 2v16M19 2v16M21 2v16M24 2v16" stroke="#16181B" stroke-width="1.7"></path></svg>
+      <input aria-label="Código de barras" inputmode="numeric" placeholder="Escanea o escribe el código" style="flex:1;min-width:0;border:0;outline:0;background:transparent;font:inherit;font-size:15px;color:#16181B">
+    </label>
+    <button type="button" aria-label="Escanear con la cámara" style="all:unset;cursor:pointer;width:52px;height:52px;border-radius:12px;background:#16181B;display:grid;place-items:center"><svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8.5A1.5 1.5 0 0 1 5.5 7h2l1.4-2h6.2l1.4 2h2A1.5 1.5 0 0 1 20 8.5v9a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 17.5z" stroke="#F7F4ED" stroke-width="1.8" fill="none"></path><circle cx="12" cy="13" r="3.4" stroke="#F7F4ED" stroke-width="1.8" fill="none"></circle></svg></button>
+  </form>
+
+  <section aria-label="Producto escaneado" style="margin:14px 16px 0;padding:16px;border-radius:16px;background:#FBFAF6;border:1px solid #DED7C8;display:flex;flex-direction:column;gap:12px">
+    <div>
+      <span class="lbl" style="color:#A8481A">Recién escaneado</span>
+      <h2 style="margin:2px 0 0;font-size:21px;font-weight:800;font-stretch:105%">Aceite maravilla 1 L</h2>
+      <span class="m" style="font-size:12.5px;color:#5A5E66">100001 · 7801010000119 · cajas</span>
+    </div>
+    <div style="display:grid;grid-template-columns:1fr auto;align-items:center;gap:10px">
+      <span style="color:#4B5058">Según sistema</span><span class="m" style="font-size:20px;font-weight:600;text-align:right">35</span>
+      <label for="cnt" style="font-weight:700">Contado</label>
+      <div style="display:flex;align-items:center;gap:6px">
+        <button type="button" aria-label="Restar uno" style="all:unset;cursor:pointer;width:48px;height:48px;border-radius:12px;border:1.5px solid #16181B;display:grid;place-items:center;font-size:24px;font-weight:700">−</button>
+        <input id="cnt" class="m" value="33" inputmode="numeric" style="width:76px;height:48px;box-sizing:border-box;border:2px solid #16181B;border-radius:12px;text-align:center;font-size:24px;font-weight:600;background:#fff;color:#16181B">
+        <button type="button" aria-label="Sumar uno" style="all:unset;cursor:pointer;width:48px;height:48px;border-radius:12px;border:1.5px solid #16181B;display:grid;place-items:center;font-size:24px;font-weight:700">+</button>
+      </div>
+    </div>
+    <div style="display:flex;justify-content:space-between;align-items:center;padding:10px 12px;border-radius:10px;background:#F5E3DD;color:#5E140E">
+      <span>Diferencia</span><b class="m" style="font-size:17px">−2 cajas</b>
+    </div>
+  </section>
+
+  <section aria-labelledby="ya-h" style="margin:16px 16px 0;flex:1;min-height:0">
+    <h2 id="ya-h" class="lbl" style="margin:0 0 6px">Ya contados</h2>
+    <ul style="list-style:none;margin:0;padding:0;background:#FBFAF6;border:1px solid #DED7C8;border-radius:14px">
+      <li style="display:flex;justify-content:space-between;align-items:center;gap:10px;padding:11px 14px">
+        <span>Fideos spaghetti 400 g</span><span style="display:flex;align-items:center;gap:8px"><span class="m" style="font-weight:600">112</span><span style="font-size:12.5px;font-weight:700;color:#2D6A3E">coincide</span></span>
+      </li>
+      <li style="display:flex;justify-content:space-between;align-items:center;gap:10px;padding:11px 14px;border-top:1px solid #E6E0D3">
+        <span>Harina sin polvos 1 kg</span><span style="display:flex;align-items:center;gap:8px"><span class="m" style="font-weight:600">22</span><span style="font-size:12.5px;font-weight:700;color:#2D6A3E">coincide</span></span>
+      </li>
+      <li style="display:flex;justify-content:space-between;align-items:center;gap:10px;padding:11px 14px;border-top:1px solid #E6E0D3">
+        <span>Leche entera 1 L</span><span style="display:flex;align-items:center;gap:8px"><span class="m" style="font-weight:600">36</span><span style="font-size:12.5px;font-weight:700;color:#2D6A3E">coincide</span></span>
+      </li>
+    </ul>
+  </section>
+
+  <div style="padding:12px 16px 18px;background:#F2EEE5;border-top:1px solid #DED7C8;display:flex;flex-direction:column;gap:6px">
+    <button type="button" style="all:unset;box-sizing:border-box;cursor:pointer;height:54px;border-radius:12px;background:#16181B;color:#F7F4ED;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:16px">Registrar conteo · 4 productos</button>
+    <span style="text-align:center;font-size:12.5px;color:#4B5058">Lo que no cuentes queda igual.</span>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  renderVals() {
+    return {};
+  }
+}
+</script>
+</body>
+</html>
