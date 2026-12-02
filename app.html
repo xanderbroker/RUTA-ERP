@@ -441,10 +441,10 @@ function recACxp(d){const k=Object.keys(PRV).find(k=>rutX((PRV[k]||[])[2])===rut
 /* ---------- Contabilidad ---------- */
 function vConta(){const g=ui.cnt=ui.cnt||{tab:'resultados',per:'año',cta:'1101'},E=asientos(),[d0,d1]=perRango(g.per);
  const meses=[...new Set([...E.map(e=>e.f.slice(0,7)),HOY.slice(0,7)])].sort().reverse();if(g.per!=='año'&&!meses.includes(g.per))g.per=meses[0];
- const tabs=[['resultados','Estado de resultados'],['balance','Balance'],['diario','Libro diario'],['mayor','Libro mayor'],['plan','Cuentas y centros de costo'],['asiento','Asiento manual'],['cierre','Cierre de mes']];
+ const tabs=[['resultados','Estado de resultados'],['balance','Balance'],['diario','Libro diario'],['mayor','Libro mayor'],['plan','Cuentas y centros de costo'],['asiento','Asiento manual'],['cierre','Cierre de mes'],['f29','Propuesta F29']];
  const enP=E.filter(e=>e.f>=d0&&e.f<=d1),perT=g.per==='año'?'el año '+HOY.slice(0,4)+' hasta hoy':mesN(g.per);
  const head=`<div class="row" style="justify-content:space-between;align-items:flex-end"><div class="chips" role="group" aria-label="Libros y estados">${tabs.map(([k,t])=>`<button type="button" data-a="cntTab" data-v="${k}" aria-pressed="${g.tab===k}">${t}</button>`).join('')}</div>
-  ${['plan','asiento','cierre'].includes(g.tab)?'':`<div style="width:min(240px,100%)">${fl('Período',sl('cnt.per',g.per,[...meses.map(m=>[m,mesN(m)[0].toUpperCase()+mesN(m).slice(1)]),['año','Año '+HOY.slice(0,4)+' hasta hoy']],{l:'Período'}))}</div>`}</div>`;
+  ${['plan','asiento','cierre','f29'].includes(g.tab)?'':`<div style="width:min(240px,100%)">${fl('Período',sl('cnt.per',g.per,[...meses.map(m=>[m,mesN(m)[0].toUpperCase()+mesN(m).slice(1)]),['año','Año '+HOY.slice(0,4)+' hasta hoy']],{l:'Período'}))}</div>`}</div>`;
  let b='';
  if(g.tab==='resultados'){const R=sumCtas(enP),v=c=>natural(c,R[c]);const ven=v('4101'),cos=v('5101'),mb=ven-cos;
   const gas=ctas().filter(c=>c[2]==='G'&&c[0]!=='5101').map(c=>[c,v(c[0])]).filter(x=>x[1]),oi=ctas().filter(c=>c[2]==='I'&&c[0]!=='4101').map(c=>[c,v(c[0])]).filter(x=>x[1]);
@@ -474,6 +474,7 @@ function vConta(){const g=ui.cnt=ui.cnt||{tab:'resultados',per:'año',cta:'1101'
   b=`<div class="row"><div style="width:min(340px,100%)">${fl('Cuenta',sl('cnt.cta',g.cta,ops.length?ops:[['','Sin movimientos']],{l:'Cuenta'}))}</div></div>`+
   card(`Libro mayor · ${g.cta} ${esc(ctaN(g.cta))}`,`<div class="cb"><p class="note" style="margin:0">Saldo al comenzar el período: <strong>${CLP(ini)}</strong> · Saldo final: <strong>${CLP(s)}</strong> (${dn?'deudor':'acreedor'})</p></div>`+
    tbl('may',[{k:'f',t:'Fecha',f:r=>fdn(r.f)},{k:'n',t:'N°',f:r=>`<span class="m">${r.e.n}</span>`},{k:'g',t:'Glosa',ns:1,f:r=>oriL(r.e,r.e.gl)},{k:'d',t:'Debe',n:1,f:r=>r.d?N(r.d):''},{k:'h',t:'Haber',n:1,f:r=>r.h?N(r.h):''},{k:'s',t:'Saldo',n:1,f:r=>N(r.s)}],rows,{none:'Sin movimientos en '+perT+'.'}),copyBtn('may'))}
+ else if(g.tab==='f29')b=vF29();
  else if(g.tab==='cierre'){const admin=ROLE()==='admin',mH=HOY.slice(0,7),ms=[...new Set([...E.map(e=>e.f.slice(0,7)),...Object.keys(S.cierre)])].filter(m=>m<mH).sort().reverse(),rb=ui.reab;
   const rows=ms.map(m=>{const L=E.filter(e=>e.f.slice(0,7)===m),d=L.reduce((s,e)=>s+e.L.reduce((t,l)=>t+(l.d||0),0),0),h=L.reduce((s,e)=>s+e.L.reduce((t,l)=>t+(l.h||0),0),0);return{m,n:L.length,d,h,c:S.cierre[m]}});
   b=card('Cierre de mes',`<div class="cb"><p class="note" style="margin:0">Cierra un mes cuando ya lo revisaste con tu contador: nadie podrá registrar facturas de proveedores, asientos manuales ni remuneraciones con fecha en ese mes. Para corregir algo, un administrador lo reabre indicando el motivo y queda registrado.</p></div>`+
@@ -493,7 +494,27 @@ function vConta(){const g=ui.cnt=ui.cnt||{tab:'resultados',per:'año',cta:'1101'
    <div class="cb row"><button class="b s" data-a="naAdd">+ Agregar línea</button><span class="muted small">El debe y el haber tienen que sumar lo mismo.</span><span style="flex:1"></span><button class="b p" data-a="asiGuardar">Guardar asiento</button></div>`)+
    ((S.asi||[]).length?card('Asientos manuales registrados',tbl('asm',[{k:'f',t:'Fecha',f:r=>fdn(r.f)},{k:'gl',t:'Glosa'},{k:'m',t:'Monto',n:1,f:r=>CLP(r.L.reduce((s,l)=>s+(l.d||0),0))},{k:'u',t:'Registró'}],S.asi.slice().reverse())):'')}
  return{t:'Contabilidad',d:'Cada venta, compra, despacho, cobro y pago genera su asiento solo. Aquí están los libros y los estados del período.',sap:'FB50 · FS10N · F.01',b:head+b}}
+/* propuesta de F29: solo prepara los montos del mes para revisarlos; no se presenta al SII desde Ruta */
+function f29Mes(m){const r=Math.round,v=S.fac.filter(f=>f.m&&f.f.slice(0,7)===m),neto=f=>r(f.m/(1+IVA));
+ const deb=v.reduce((s,f)=>s+(f.m-neto(f)),0),vn=v.reduce((s,f)=>s+neto(f),0),c=(S.fp||[]).filter(x=>x.f.slice(0,7)===m),cred=sum(c,'iva');
+ const q=(S.liq||{})[m],iu=q&&q.L?q.L.reduce((s,l)=>s+liqCalc(l,q.t,m).iu,0):0,tasa=(S.f29||{}).ppm||0,ppm=r(Math.max(0,vn)*tasa/100);
+ return{m,nv:v.filter(f=>f.m>0).length,nnc:v.filter(f=>f.m<0).length,vn,deb,nc:c.length,cn:c.reduce((s,x)=>s+x.neto+x.exe,0),cred,iu,tasa,ppm}}
+function vF29(){const g=ui.cnt,mH=HOY.slice(0,7),ms=[...new Set([...S.fac.map(f=>f.f.slice(0,7)),...(S.fp||[]).map(x=>x.f.slice(0,7)),mH])].sort();
+ if(!g.f29||!ms.includes(g.f29))g.f29=ms.filter(m=>m<mH).pop()||mH;let rem=0,x;for(const m of ms){x=f29Mes(m);x.remAnt=rem;x.ivaDet=x.deb-x.cred-rem;x.ivaPag=Math.max(0,x.ivaDet);rem=Math.max(0,-x.ivaDet);x.remSig=rem;if(m===g.f29)break}
+ const tot=x.ivaPag+x.iu+x.ppm,fila=(a,m,o={})=>`<tr${o.tot?' class="tot"':''}><td>${o.tot?'<strong>'+a+'</strong>':a}</td><td class="n">${o.tot?'<strong>'+CLP(m)+'</strong>':CLP(m)}</td></tr>`,admin=ROLE()==='admin';
+ return`<div class="alert warn" role="note"><strong>Solo una propuesta: Ruta no presenta el F29.</strong> Revísala con tu contador y declárala en sii.cl, hasta el día 20 del mes siguiente si declaras por internet.</div>
+ <div class="row" style="align-items:flex-end"><div style="width:min(240px,100%)">${fl('Mes',sl('cnt.f29',g.f29,ms.slice().reverse().map(m=>[m,remCap(mesN(m))]),{l:'Mes del F29'}))}</div>${admin?`<div style="width:min(240px,100%)">${fl('Tasa de PPM (%)',inp('f29ppm',ui.f29ppm??fmtD(x.tasa),{l:'Tasa de PPM',max:6,ph:'Ej.: 0,25'}))}</div><button class="b" data-a="f29Ppm">Guardar tasa</button>`:''}</div>`+
+ card('Propuesta de F29 · '+mesN(x.m),`<div class="tbw"><table><thead><tr><th scope="col">Concepto</th><th scope="col" class="n">Monto</th></tr></thead><tbody>
+  ${fila(`Débito fiscal: IVA de ${x.nv} ${x.nv===1?'venta':'ventas'}${x.nnc?` menos ${x.nnc} ${x.nnc===1?'nota':'notas'} de crédito`:''} (neto ${CLP(x.vn)})`,x.deb)}
+  ${fila(`Crédito fiscal: IVA de ${x.nc} ${x.nc===1?'factura':'facturas'} de proveedores (neto ${CLP(x.cn)})`,x.cred)}
+  ${fila('Remanente de crédito del mes anterior',x.remAnt)}
+  ${fila(x.ivaDet>=0?'IVA a pagar':'Remanente de crédito para el mes siguiente',x.ivaDet>=0?x.ivaPag:x.remSig,{tot:1})}
+  ${fila('Impuesto único retenido a trabajadores (de las liquidaciones del mes)',x.iu)}
+  ${fila(`PPM: ${fmtD(x.tasa)} % de las ventas netas${x.tasa?'':' <span class="sub neg">Carga la tasa de PPM de tu empresa</span>'}`,x.ppm)}
+  ${fila('Total a pagar estimado',tot,{tot:1})}</tbody></table></div>
+  <div class="cb"><p class="note" style="margin:0">Sale de las facturas y notas de crédito emitidas en Ruta, de las facturas de proveedores registradas en Cuentas por pagar y de las liquidaciones de sueldo. No incluye documentos que no estén en Ruta, boletas de honorarios, el reajuste del remanente por UTM ni otros impuestos. La tasa de PPM la fija el SII para tu empresa: pídesela a tu contador.</p></div>`)}
 const ACT_FIN={
+ f29Ppm:()=>{if(ROLE()!=='admin')return;const v=numD(ui.f29ppm??'');if(v<0||v>10)return toast('e','La tasa de PPM debe estar entre 0 % y 10 %.');S.f29={...(S.f29||{}),ppm:v};ui.f29ppm=null;done('s',`Tasa de PPM guardada: ${fmtD(v)} %.`)},
  cntTab:el=>{ui.cnt.tab=el.dataset.v;render()},
  cntMayor:el=>{ui.cnt.tab='mayor';ui.cnt.cta=el.dataset.v;render();window.scrollTo(0,0)},
  cieCerrar:el=>{if(ROLE()!=='admin')return;const m=el.dataset.v;if(S.cierre[m]||m>=HOY.slice(0,7))return;S.cierre[m]={f:HOY,u:ME().n};S.cierreH.push({f:HOY,m,a:'cerrar',u:ME().n,mot:''});done('s',`${remCap(mesN(m))} quedó cerrado.`)},
