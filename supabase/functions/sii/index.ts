@@ -2,7 +2,9 @@
 // La firma de los documentos se hace en el navegador con el certificado del usuario: esta función lleva al SII lo que
 // ya viene firmado (semilla firmada y sobres EnvioDTE) y devuelve la respuesta.
 // Además guarda las llaves de los CAF (caf_subir) y firma el timbre de cada documento (timbrar): la llave de los folios
-// nunca vuelve al navegador, y un folio solo se timbra para un documento. Solo la pueden usar los miembros de la empresa.
+// nunca vuelve al navegador, y un folio solo se timbra para un documento. También registra en el SII la aceptación o el
+// reclamo de las facturas de proveedores (reclamo) y consulta cuándo las recibió el SII (recepcion). Solo la pueden usar
+// los miembros de la empresa.
 import { createClient } from "npm:@supabase/supabase-js@2";
 import forge from "npm:node-forge@1.4.4";
 
@@ -92,7 +94,7 @@ async function nsReclamo(u: string) {
   return NS_RECLAMO;
 }
 // llamada document/literal con el token de la sesión SII en la cookie TOKEN
-async function reclamoWs(amb: string, metodo: string, args: Record<string, string>, token: string) {
+async function reclamoWs(amb: string, metodo: string, args: Record<string, string>, token: string): Promise<{ falla?: string; txt: string }> {
   const u = RECLAMO[amb], ns = await nsReclamo(u);
   const cuerpo = `<?xml version="1.0" encoding="UTF-8"?><soapenv:Envelope xmlns:soapenv="http://schemas.xmlsoap.org/soap/envelope/" xmlns:ws="${ns}"><soapenv:Body><ws:${metodo}>` +
     Object.entries(args).map(([k, v]) => `<${k}>${esc(v)}</${k}>`).join("") + `</ws:${metodo}></soapenv:Body></soapenv:Envelope>`;
@@ -102,7 +104,7 @@ async function reclamoWs(amb: string, metodo: string, args: Record<string, strin
     body: cuerpo,
   });
   const falla = unesc(tag(r.txt, "faultstring"));
-  if (falla) return { falla };
+  if (falla) return { falla, txt: "" };
   if (r.status >= 500) throw new Error("sii_caido");
   return { txt: r.txt };
 }
