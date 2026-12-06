@@ -849,9 +849,11 @@ function remAsi(add){for(const mes of Object.keys(S.liq||{}).sort()){const q=S.l
   if(q.pag)add(q.pag.f,`Pago de sueldos de ${mn} · ${q.pag.comp}`,['rem',mes],[{c:'2110',d:liq},{c:'1101',h:liq}]);
   if(q.imp)add(q.imp.f,`Pago de imposiciones e impuesto único de ${mn}`,['rem',mes],[{c:'2111',d:prev},{c:'2112',d:iu},{c:'1101',h:prev+iu}])}}
 const REMAV='<div class="alert warn" role="note"><strong>En prueba: verifica los cálculos con tu contador antes de pagar sueldos.</strong></div>';
-/* en cuentas reales queda en piloto hasta que los sueldos se guarden aparte, con acceso solo para administradores en la base de datos */
-const remPiloto=()=>({t:'Remuneraciones',d:'Fichas de trabajadores, liquidaciones de sueldo, libro de remuneraciones y su asiento contable.',b:card('',`<div class="ups"><strong>Remuneraciones está en piloto</strong><p style="margin:8px 0">Por ahora solo se puede probar en la demo. Lo habilitaremos en tu cuenta cuando los sueldos queden guardados aparte, visibles solo para administradores, y los cálculos estén revisados.</p><div class="row"><a class="b" href="app.html#demo" target="_blank" rel="noopener">Probarlo en la demo</a></div></div>`)});
-function vRemun(){if(CUENTA())return remPiloto();const g=ui.rem=ui.rem||{tab:'liq',mes:''},admin=ROLE()==='admin',mesH=HOY.slice(0,7);
+/* en cuentas en línea, solo los administradores entran: la base de datos guarda los sueldos aparte y solo ellos pueden leerlos */
+/* con cuenta en línea, sueldos y RUT de trabajadores solo los ven los administradores (tabla «remuneraciones» con RLS) */
+const remSoloAdm=()=>CUENTA()&&!(EQ.yo&&EQ.yo.rol==='admin');
+const remPiloto=()=>({t:'Remuneraciones',d:'Fichas de trabajadores, liquidaciones de sueldo, libro de remuneraciones y su asiento contable.',b:card('',`<div class="ups"><strong>Remuneraciones es solo para administradores</strong><p style="margin:8px 0">Los sueldos, el RUT y los datos de salud de los trabajadores solo los ven los administradores de la empresa. Si necesitas acceso, pídeselo a un administrador.</p></div>`)});
+function vRemun(){if(remSoloAdm())return remPiloto();const g=ui.rem=ui.rem||{tab:'liq',mes:''},admin=ROLE()==='admin',mesH=HOY.slice(0,7);
  const dA=new Date(D0.getFullYear(),D0.getMonth()-1,1),mesA=dA.getFullYear()+'-'+pad(dA.getMonth()+1),meses=[...new Set([...Object.keys(S.liq),mesA,mesH])].sort().reverse();if(!meses.includes(g.mes))g.mes=Object.keys(S.liq).sort().pop()||mesH;
  const tabs=[['liq','Liquidaciones'],['libro','Libro de remuneraciones'],['cot','Cotizaciones del mes'],['trab','Trabajadores'],['fin','Finiquito (borrador)'],['anual','Resumen anual'],['tasas','Tasas legales']];
  const head=REMAV+`<div class="row" style="justify-content:space-between;align-items:flex-end"><div class="chips" role="group" aria-label="Secciones de remuneraciones">${tabs.map(([k,t])=>`<button type="button" data-a="remTab" data-v="${k}" aria-pressed="${g.tab===k}">${t}</button>`).join('')}</div>
@@ -968,7 +970,7 @@ function vFiniquito(){const T=S.trab;if(!T.length)return card('',empty('Primero 
  <span class="muted">No incluye el sueldo de los días trabajados del último mes (va en su liquidación), recargos por despido injustificado ni descuentos legales que correspondan a la compensación de vacaciones. Para pasar las vacaciones a días corridos se cuentan como hábiles los días de lunes a viernes que no son feriado nacional${c.ferSin?'; Ruta no tiene los feriados de ese año: revísalos a mano':''}.</span></p>
  <p class="wm">Borrador en prueba: revísalo con tu contador o abogado. El finiquito se firma y ratifica ante un ministro de fe (notario, inspección del trabajo o en línea en la Dirección del Trabajo).</p></article>`}
 const trNew=()=>({id:0,n:'',rut:'',cargo:'',fi:HOY,ft:'',con:'ind',base:'',afp:'habitat',sal:'fonasa',isa:'',plan:'',cc:'',col:'',mov:'',gra:true,act:true,nom:'',ap1:'',ap2:'',sexo:'',nac:'',tipT:'0',jor:'101',disc:'0',reg:'',com:'',fun:'',causa:''});
-function vLiq(){if(CUENTA())return remPiloto();const [mes,i]=String(ui.sel.liq||'').split('|'),q=S.liq[mes],l=q&&q.L[+i];if(!l)return{t:'Liquidación',back:['remuneraciones','Remuneraciones'],b:empty('Liquidación no encontrada.')};
+function vLiq(){if(remSoloAdm())return remPiloto();const [mes,i]=String(ui.sel.liq||'').split('|'),q=S.liq[mes],l=q&&q.L[+i];if(!l)return{t:'Liquidación',back:['remuneraciones','Remuneraciones'],b:empty('Liquidación no encontrada.')};
  const c=liqCalc(l,q.t,mes),t=q.t,pct=v=>fmtD(Math.round(v*100)/100)+' %',mn=remCap(mesN(mes));
  const fila=(a,m,o={})=>`<tr${o.tot?' class="tot"':''}><td>${o.tot?'<strong>'+a+'</strong>':a}</td><td class="n">${o.tot?'<strong>'+CLP(m)+'</strong>':CLP(m)}</td></tr>`;
  const hab=fila(c.dias<30?`Sueldo base (${c.dias} de 30 días; sueldo mensual ${CLP(l.base)})`:'Sueldo base',c.bs)+(c.gra?fila(`Gratificación legal (25 %, tope ${CLP(c.topeG)})`,c.gra):'')+(c.he?fila(`Horas extra: ${N(l.he)} × ${CLP(Math.round(c.vh*1.5))}`,c.he):'')+(c.bon?fila('Bonos',c.bon):'')+fila('Total imponible',c.imp,{tot:1})+
@@ -987,30 +989,30 @@ function vLiq(){if(CUENTA())return remPiloto();const [mes,i]=String(ui.sel.liq||
  <p class="wm">En prueba: verifica los cálculos con tu contador antes de pagar sueldos. Generado con Ruta ERP.</p></article>`}}
 const ACT_REM={
  remTab:el=>{ui.rem.tab=el.dataset.v;render()},
- remGen:()=>{if(ROLE()!=='admin'||CUENTA())return;if(cerrado(ui.rem.mes))return toast('e',cerrErr(ui.rem.mes));const mes=ui.rem.mes;if(S.liq[mes])return;const q=remGenMes(mes);if(!q.L.length){delete S.liq[mes];return toast('e',`No hay trabajadores activos con ingreso antes del fin de ${mesN(mes)}.`)}
+ remGen:()=>{if(ROLE()!=='admin'||remSoloAdm())return;if(cerrado(ui.rem.mes))return toast('e',cerrErr(ui.rem.mes));const mes=ui.rem.mes;if(S.liq[mes])return;const q=remGenMes(mes);if(!q.L.length){delete S.liq[mes];return toast('e',`No hay trabajadores activos con ingreso antes del fin de ${mesN(mes)}.`)}
   done('s',`Liquidaciones de ${mesN(mes)} generadas: ${q.L.length} ${q.L.length===1?'trabajador':'trabajadores'}. El asiento quedó en la contabilidad.`)},
- remRecalc:()=>{if(ROLE()!=='admin'||CUENTA())return;if(cerrado(ui.rem.mes))return toast('e',cerrErr(ui.rem.mes));const mes=ui.rem.mes,q=S.liq[mes];if(!q||q.pag)return;const V=Object.fromEntries(q.L.map(l=>[l.id,{he:l.he,bon:l.bon,ant:l.ant}]));remGenMes(mes);
+ remRecalc:()=>{if(ROLE()!=='admin'||remSoloAdm())return;if(cerrado(ui.rem.mes))return toast('e',cerrErr(ui.rem.mes));const mes=ui.rem.mes,q=S.liq[mes];if(!q||q.pag)return;const V=Object.fromEntries(q.L.map(l=>[l.id,{he:l.he,bon:l.bon,ant:l.ant}]));remGenMes(mes);
   for(const l of S.liq[mes].L)Object.assign(l,V[l.id]||{});doneP('s',`Liquidaciones de ${mesN(mes)} recalculadas con las fichas y tasas actuales.`,`se recalcularon las liquidaciones de ${mesN(mes)}.`)},
- remDel:()=>{if(ROLE()!=='admin'||CUENTA())return;if(cerrado(ui.rem.mes))return toast('e',cerrErr(ui.rem.mes));const mes=ui.rem.mes,q=S.liq[mes];if(!q||q.pag)return;delete S.liq[mes];done('w',`Liquidaciones de ${mesN(mes)} eliminadas. Su asiento también salió de la contabilidad.`)},
- remPagar:()=>{if(ROLE()!=='admin'||CUENTA())return;if(cerrado(ui.rem.mes))return toast('e',cerrErr(ui.rem.mes));const mes=ui.rem.mes,q=S.liq[mes];if(!q||q.pag)return;q.pag={f:HOY,comp:'RS'+String(S.seq.rs++).padStart(6,'0')};
+ remDel:()=>{if(ROLE()!=='admin'||remSoloAdm())return;if(cerrado(ui.rem.mes))return toast('e',cerrErr(ui.rem.mes));const mes=ui.rem.mes,q=S.liq[mes];if(!q||q.pag)return;delete S.liq[mes];done('w',`Liquidaciones de ${mesN(mes)} eliminadas. Su asiento también salió de la contabilidad.`)},
+ remPagar:()=>{if(ROLE()!=='admin'||remSoloAdm())return;if(cerrado(ui.rem.mes))return toast('e',cerrErr(ui.rem.mes));const mes=ui.rem.mes,q=S.liq[mes];if(!q||q.pag)return;q.pag={f:HOY,comp:'RS'+String(S.seq.rs++).padStart(6,'0')};
   done('s',`Pago de sueldos de ${mesN(mes)} registrado (${q.pag.comp}).`)},
- remImp:()=>{if(ROLE()!=='admin'||CUENTA())return;const mes=ui.rem.mes,q=S.liq[mes];if(!q||q.imp)return;q.imp={f:HOY};done('s',`Pago de imposiciones e impuesto único de ${mesN(mes)} registrado.`)},
+ remImp:()=>{if(ROLE()!=='admin'||remSoloAdm())return;const mes=ui.rem.mes,q=S.liq[mes];if(!q||q.imp)return;q.imp={f:HOY};done('s',`Pago de imposiciones e impuesto único de ${mesN(mes)} registrado.`)},
  trEd:el=>{const w=S.trab.find(x=>x.id===+el.dataset.v);if(!w)return;if(ui.rem)ui.rem.tab='trab';ui.ntr={...w,cargas:w.cargas?String(w.cargas):'',base:String(w.base),plan:fmtD(w.plan||''),col:String(w.col||''),mov:String(w.mov||''),act:w.act!==false};render();const f=document.getElementById(fid('ntr.n'));if(f)f.scrollIntoView({block:'center'})},
  trNo:()=>{ui.ntr=null;render()},
- remESave:()=>{if(ROLE()!=='admin'||CUENTA())return;const g=ui.remE||{};if(!MUTN.some(x=>x[0]===g.mut))return toast('e','Elige la mutual de seguridad (o ISL).');if(!CCAFN.some(x=>x[0]===g.ccaf))return toast('e','Indica la caja de compensación (o «Sin caja de compensación»).');
+ remESave:()=>{if(ROLE()!=='admin'||remSoloAdm())return;const g=ui.remE||{};if(!MUTN.some(x=>x[0]===g.mut))return toast('e','Elige la mutual de seguridad (o ISL).');if(!CCAFN.some(x=>x[0]===g.ccaf))return toast('e','Indica la caja de compensación (o «Sin caja de compensación»).');
   S.remE={mut:g.mut,suc:g.mut==='00'?'':String(g.suc||'').replace(/\D/g,'').slice(0,3),ccaf:g.ccaf};ui.remE=null;done('s','Datos de la empresa para los archivos guardados.')},
- remPrev:()=>{if(ROLE()!=='admin'||CUENTA())return;const A=remArch(ui.rem.mes);if(A.G.e.length||A.W.some(w=>w.e.length))return toast('e','Faltan datos: revisa la lista antes de descargar.');
+ remPrev:()=>{if(ROLE()!=='admin'||remSoloAdm())return;const A=remArch(ui.rem.mes);if(A.G.e.length||A.W.some(w=>w.e.length))return toast('e','Faltan datos: revisa la lista antes de descargar.');
   bajar(new Blob([ansi(A.P.join('\r\n')+'\r\n')],{type:'text/plain'}),A.nP);toast('w',`Archivo para Previred de ${mesN(ui.rem.mes)} descargado (${A.P.length} ${A.P.length===1?'trabajador':'trabajadores'}). En prueba: revísalo con tu contador antes de cargarlo.`)},
- remLre:()=>{if(ROLE()!=='admin'||CUENTA())return;const A=remArch(ui.rem.mes);if(A.G.e.length||A.W.some(w=>w.e.length))return toast('e','Faltan datos: revisa la lista antes de descargar.');
+ remLre:()=>{if(ROLE()!=='admin'||remSoloAdm())return;const A=remArch(ui.rem.mes);if(A.G.e.length||A.W.some(w=>w.e.length))return toast('e','Faltan datos: revisa la lista antes de descargar.');
   bajar(new Blob([ansi(A.hdr+'\r\n'+A.L.join('\r\n')+'\r\n')],{type:'text/csv'}),A.nL);toast('w',`Libro de Remuneraciones Electrónico de ${mesN(ui.rem.mes)} descargado. En prueba: revísalo con tu contador antes de cargarlo en Mi DT.`)},
- ausAdd:()=>{if(ROLE()!=='admin'||CUENTA())return;const g=ui.aus||{},w=S.trab.find(x=>x.id===+g.id);if(!w)return toast('e','Elige el trabajador.');
+ ausAdd:()=>{if(ROLE()!=='admin'||remSoloAdm())return;const g=ui.aus||{},w=S.trab.find(x=>x.id===+g.id);if(!w)return toast('e','Elige el trabajador.');
   if(!/^\d{4}-\d{2}-\d{2}$/.test(g.d||'')||!/^\d{4}-\d{2}-\d{2}$/.test(g.h||'')||g.h<g.d)return toast('e','Revisa las fechas: «hasta» no puede ser antes de «desde».');if(g.d<w.fi)return toast('e',`${w.n} ingresó el ${fdn(w.fi)}.`);
   if((w.aus||[]).some(x=>x.d<=g.h&&g.d<=x.h))return toast('e','Ese periodo se cruza con otra ausencia ya registrada.');
   const n=g.t==='vac'?numD(g.n===''?habiles(g.d,g.h):g.n):0;if(g.t==='vac'&&(n<=0||n>fDias(g.d,g.h)))return toast('e','Revisa los días hábiles de vacaciones.');
   w.aus=w.aus||[];const t=AUSN[g.t]?g.t:'vac';w.aus.push({t,d:g.d,h:g.h,n,f:t!=='vac'?String(g.f||'').trim().slice(0,20):''});const sv=vacSaldo(w);ui.aus={...g,n:'',f:''};
   doneP(g.t==='vac'&&sv.saldo<0?'w':'s',g.t==='vac'?`Vacaciones de ${w.n} registradas: ${fmtD(n)} días hábiles. Le quedan ${fmtD(sv.saldo)} días${sv.saldo<0?' (saldo negativo: revisa)':''}.`:`${AUSN[t]} de ${w.n} ${t==='lic'?'registrada':'registrado'}: ${fDias(g.d,g.h)} días.${AUS_DESC.includes(t)?' Se descuentan del sueldo de ese mes.':''}`,'se registró una ausencia.')},
- ausDel:el=>{if(ROLE()!=='admin'||CUENTA())return;const [id,i]=el.dataset.v.split('|'),w=S.trab.find(x=>x.id===+id);if(!w||!w.aus||!w.aus[+i])return;w.aus.splice(+i,1);doneP('s','Registro quitado.','se quitó una ausencia.')},
- trSave:()=>{if(ROLE()!=='admin'||CUENTA())return;const g=ui.ntr||{},n=String(g.n||'').trim(),rut=rutFmt(g.rut),base=num(g.base),plan=numD(g.plan);
+ ausDel:el=>{if(ROLE()!=='admin'||remSoloAdm())return;const [id,i]=el.dataset.v.split('|'),w=S.trab.find(x=>x.id===+id);if(!w||!w.aus||!w.aus[+i])return;w.aus.splice(+i,1);doneP('s','Registro quitado.','se quitó una ausencia.')},
+ trSave:()=>{if(ROLE()!=='admin'||remSoloAdm())return;const g=ui.ntr||{},n=String(g.n||'').trim(),rut=rutFmt(g.rut),base=num(g.base),plan=numD(g.plan);
   if(n.length<5||!n.includes(' '))return toast('e','Escribe el nombre completo del trabajador.');if(!rut)return toast('e','El RUT no es válido. Revisa los números y el dígito verificador.');
   if(S.trab.some(w=>w.rut===rut&&w.id!==g.id))return toast('e',`Ya hay un trabajador con el RUT ${rut}.`);if(String(g.cargo||'').trim().length<3)return toast('e','Escribe el cargo.');
   if(!/^\d{4}-\d{2}-\d{2}$/.test(g.fi||''))return toast('e','Revisa la fecha de ingreso.');if(g.ft&&(!/^\d{4}-\d{2}-\d{2}$/.test(g.ft)||g.ft<g.fi))return toast('e','La fecha de término no puede ser antes de la de ingreso.');if(base<=0)return toast('e','Escribe el sueldo base mensual.');
@@ -1020,7 +1022,7 @@ const ACT_REM={
    nom:tx(g.nom,30),ap1:tx(g.ap1,30),ap2:tx(g.ap2,30),sexo:op(g.sexo,[['F'],['M']],''),nac:op(g.nac,[['0'],['1']],''),tipT:op(g.tipT,TIPTN,'0'),jor:op(g.jor,JORN,'101'),disc:op(g.disc,DISCN,'0'),reg:op(g.reg,REGN,''),com:COMN[g.com]?g.com:'',fun:g.sal==='isapre'?tx(g.fun,16).replace(/[^0-9A-Za-z-]/g,''):'',causa:g.ft?op(g.causa,CAUSDT,''):'',aus:(S.trab.find(x=>x.id===g.id)||{}).aus||[]};
   const i=S.trab.findIndex(x=>x.id===w.id);if(i>=0)S.trab[i]=w;else S.trab.push(w);ui.ntr=null;
   doneP(base<remT().imm?'w':'s',`${w.n} ${i>=0?'actualizado':'agregado'}${base<remT().imm?`: el sueldo base es menor que el ingreso mínimo (${CLP(remT().imm)})`:''}.`,i>=0?'se actualizó la ficha de un trabajador.':'se agregó un trabajador.')},
- rtSave:()=>{if(ROLE()!=='admin'||CUENTA())return;const g=ui.rt;if(!g)return;const m=v=>Array.isArray(v)?v.map(m):v&&typeof v==='object'?Object.fromEntries(Object.entries(v).map(([k,x])=>[k,m(x)])):numD(v);
+ rtSave:()=>{if(ROLE()!=='admin'||remSoloAdm())return;const g=ui.rt;if(!g)return;const m=v=>Array.isArray(v)?v.map(m):v&&typeof v==='object'?Object.fromEntries(Object.entries(v).map(([k,x])=>[k,m(x)])):numD(v);
   const {_mes,_uf,_utm,...r}=g,t={...m(r),afProp:true,fecha:HOY};
   if(t.imm<=0||t.oblig<=0||t.salud<=0||t.topeAfp<=0||t.topeAfc<=0||t.jornada<=0)return toast('e','Revisa las tasas: ninguna puede quedar en cero.');
   if(t.iu.slice(0,-1).some((x,i)=>i&&x[0]<=t.iu[i-1][0]))return toast('e','Los tramos del impuesto deben ir de menor a mayor.');
@@ -1029,7 +1031,7 @@ const ACT_REM={
   if(t.ss&&Math.abs(t.ss.cta+t.ss.rp+t.ss.ev+t.ss.sis-t.emp)>1e-6)return toast('e',`Las cuatro partes del aporte del empleador suman ${fmtD(Math.round((t.ss.cta+t.ss.rp+t.ss.ev+t.ss.sis)*100)/100)} % y el total es ${fmtD(t.emp)} %: deben coincidir.`);
   if(_uf||_utm){if(!/^\d{4}-\d{2}$/.test(_mes||''))return toast('e','Elige el mes de la UF y la UTM.');if(_uf)t.uf[_mes]=numD(_uf);if(_utm)t.utm[_mes]=numD(_utm)}
   S.remT=t;ui.rt=null;done('s','Tasas guardadas. Para aplicarlas a un mes ya generado, presiona «Recalcular» en ese mes.')},
- rtReset:()=>{if(ROLE()!=='admin'||CUENTA())return;S.remT=null;ui.rt=null;done('s','Volviste a las tasas de Ruta.')}};
+ rtReset:()=>{if(ROLE()!=='admin'||remSoloAdm())return;S.remT=null;ui.rt=null;done('s','Volviste a las tasas de Ruta.')}};
 
 /* ---------- datos de ejemplo ---------- */
 function lotIn(s,m,a,q,l,v){const L=s.lot[m][a];const ex=L.find(x=>x.l===l&&x.v===v);if(ex)ex.q+=q;else L.push({l,v,q})}
@@ -2672,7 +2674,7 @@ function flush(){clearTimeout(timer);if(!pend)return;const p=pend;pend=null;uplo
 async function upload(k,j){if(!user||!j)return false;
  if(busy){await new Promise(r=>{const t=setInterval(()=>{if(!busy){clearInterval(t);r()}},100)})}
  busy=true;setE('sync');let res;
- const o=JSON.parse(j),rem=remSacar(o);await cafMigrar(k,o);
+ const o=JSON.parse(j),rem=remSacar(o,!!LS.get(L('remj',k)));await cafMigrar(k,o);
  try{res=await sb.rpc('guardar_datos',{p_empresa:k,p_data:o,p_version:+LS.get(L('ver',k))||0})}catch(e){res={error:e}}
  busy=false;
  if(res.error&&res.error.code==='RU402'){lastErr='plan vencido';setE('venc');return false}
@@ -2693,7 +2695,8 @@ async function cafMigrar(k,o){const C=o.sii&&Array.isArray(o.sii.caf)?o.sii.caf:
    que solo pueden leer y guardar los administradores de la empresa (RLS y función guardar_remuneraciones). */
 const REMK=['trab','liq','remT'];
 const esAdm=()=>!!(EQ.yo&&EQ.yo.rol==='admin');
-function remSacar(o){const r={};for(const x of REMK)if(o[x]!==undefined){r[x]=o[x];delete o[x]}return(r.trab&&r.trab.length)||(r.liq&&Object.keys(r.liq).length)||r.remT?r:null}
+/* ya: la empresa ya tenía remuneraciones en línea, así que también se sube cuando quedan vacías (se borró el último trabajador) */
+function remSacar(o,ya){const r={};for(const x of REMK)if(o[x]!==undefined){r[x]=o[x];delete o[x]}return(r.trab&&r.trab.length)||(r.liq&&Object.keys(r.liq).length)||r.remT||ya&&Object.keys(r).length?r:null}
 async function subirRem(k,rem){const rj=JSON.stringify(rem);if(rj===LS.get(L('remj',k)))return true;let res;
  try{res=await sb.rpc('guardar_remuneraciones',{p_empresa:k,p_data:rem,p_version:+LS.get(L('remver',k))||0})}catch(e){res={error:e}}
  if(res.error&&res.error.code==='RU409'){await bajarRem(k,true);toast('w','Otro administrador guardó remuneraciones al mismo tiempo. Ves su versión: revisa y vuelve a hacer tu último cambio.');return false}
