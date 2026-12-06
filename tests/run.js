@@ -16,7 +16,7 @@ function copiaConGancho() {
   const s = fs.readFileSync(path.join(RAIZ, 'app.html'), 'utf8');
   const i = s.lastIndexOf('}\n\n</script>');
   if (i < 0) throw new Error('No encontré el cierre del script principal en app.html');
-  const gancho = 'window.__t={get S(){return S},set S(v){S=v},liqCalc,go,render,ui,R,remArch,remT,remGenMes,TREM,dteTimbrar,DTE,setSii:f=>{siiFn=f},setCert:c=>{CERT=c},setTok:t=>{TOKEN=t},recSubir,ACT_SII,rutN,finCalc,licMes,remDias,habiles,ferSin,afc11,recACxp,f29Mes,SCAN,EQ,vRemun,vLiq};\n';
+  const gancho = 'window.__t={get S(){return S},set S(v){S=v},liqCalc,go,render,ui,R,remArch,remT,remGenMes,TREM,dteTimbrar,DTE,setSii:f=>{siiFn=f},setCert:c=>{CERT=c},setTok:t=>{TOKEN=t},recSubir,ACT_SII,rutN,finCalc,licMes,remDias,habiles,ferSin,afc11,recACxp,f29Mes,f29Rem,licBase,SCAN,EQ,vRemun,vLiq};\n';
   fs.writeFileSync(path.join(TMP, 'app.html'), s.slice(0, i) + gancho + s.slice(i));
 }
 
@@ -80,6 +80,8 @@ async function humo(b, base) {
     await p.evaluate(() => window.__t.go('contabilidad'));
     await p.locator('[data-a=cntTab][data-v=balance]').click();
     prueba(`${W}px: el Balance dice «Cuadra»`, await p.evaluate(() => /Cuadra/.test(document.body.innerText) && !/No cuadra/.test(document.body.innerText)));
+    await p.locator('[data-a=cntTab][data-v=f29]').click();
+    prueba(`${W}px: la propuesta de F29 muestra el remanente del mes anterior`, await p.evaluate(() => /Remanente de crédito del mes anterior/.test(document.body.innerText)));
     prueba(`${W}px: sin errores de JavaScript`, !errs.length, errs.join(' | '));
     await ctx.close();
   }
@@ -93,6 +95,18 @@ async function humo(b, base) {
     const o = [ui.pick.PRUEBA[1], ui.pick.PRUEBA[2], !!ui.pickS['PRUEBA|2']]; S.en.pop(); return o;
   });
   prueba('Escaneo: el mismo producto en dos líneas completa la primera y sigue con la segunda (el 4.º se rechaza)', sc.join() === '2,1,true', sc.join(' / '));
+  // recepción con lotes: unidades ya escaneadas sin lote no reciben de golpe el lote del escaneo siguiente
+  const lo = await p.evaluate(() => {
+    const T = window.__t, S = T.S, ui = T.ui, mt = S.mats[0], m = mt.m, lot0 = mt.lot;
+    mt.lot = true; S.pc.push({ n: 'PCLOTE', pos: [{ p: 1, m, q: 5, r: 0 }] });
+    ui.rec = { pc: 'PCLOTE', guia: '', rows: [{ pp: 1, q: 5, fin: false, lote: '', venc: '' }] };
+    T.SCAN.rec({ m, mult: 1 }); T.SCAN.rec({ m, mult: 1 }); T.SCAN.rec({ m, mult: 1, lote: 'L1' });
+    const o = [ui.rec.rows[0].q, ui.rec.rows[0].lote || '-'];
+    ui.rec.rows[0] = { pp: 1, q: 5, fin: false, lote: '', venc: '' }; T.SCAN.rec({ m, mult: 1, lote: 'L1' }); T.SCAN.rec({ m, mult: 1, lote: 'L1' });
+    o.push(ui.rec.rows[0].q, ui.rec.rows[0].lote);
+    S.pc.pop(); ui.rec = null; mt.lot = lot0; return o;
+  });
+  prueba('Recepción: un lote no se asigna a unidades escaneadas antes sin lote', lo.join() === '2,-,2,L1', lo.join(' / '));
   await ctx.close();
 }
 
@@ -220,7 +234,7 @@ async function remuneraciones(b, base) {
     o.feb2 = T.licMes(w([{ t: 'lic', d: '2026-02-15', h: '2026-03-03' }]), '2026-02');
     o.mar = T.licMes(w([{ t: 'lic', d: '2026-02-15', h: '2026-03-03' }]), '2026-03');
     o.permisos = [T.remDias(w([{ t: 'psg', d: '2026-11-10', h: '2026-11-12' }]), '2026-11'), T.remDias(w([{ t: 'pcg', d: '2026-11-10', h: '2026-11-12' }]), '2026-11')];
-    o.hab = [T.habiles('2026-09-14', '2026-09-20'), T.habiles('2026-12-21', '2026-12-27'), T.ferSin('2026-12-28', '2027-01-04'), T.ferSin('2027-12-28', '2028-01-04')];
+    o.hab = [T.habiles('2026-09-14', '2026-09-20'), T.habiles('2026-12-21', '2026-12-27'), T.ferSin('2026-12-28', '2027-01-04'), T.ferSin('2028-12-28', '2029-01-04'), T.habiles('2028-10-23', '2028-10-29')];
     const a = { con: 'ind', fi: '2015-03-10' }; o.a11 = [T.afc11(a, '2026-03'), T.afc11(a, '2026-04'), T.afc11({ ...a, con: 'pf' }, '2026-04')];
     const t = JSON.parse(JSON.stringify(S.liq['2026-11'].t)), l = { cargas: 0, aft: 'A', dias: 30, base: 800000, afp: 'uno', sal: 'fonasa', con: 'ind', gra: false, fi: '2015-03-10' };
     const c0 = T.liqCalc(l, t, '2026-11'), c1 = T.liqCalc({ ...l, a11: 1 }, t, '2026-11'); o.afc = [c0.afc, c0.afcE, c1.afc, c1.afcE];
@@ -228,16 +242,33 @@ async function remuneraciones(b, base) {
     const f2 = T.finCalc(w([], { fi: '2025-01-01' }), { ft: '2026-09-11', causal: '161', aviso: true }); o.fin2 = [f2.v.saldo, f2.frac, f2.cor];
     const b0 = T.f29Mes('2026-11').cred, n0 = S.fp.length, x = T.recACxp({ td: 61, f: 5, re: '77654321-7', rs: 'Proveedor', fe: '2026-11-05', neto: 1000, exe: 0, iva: 190, mnt: 1190 });
     o.nc = [x.m, x.iva, T.f29Mes('2026-11').cred - b0]; S.fp.length = n0;
+    // licencia: el SIS y el seguro de cesantía del empleador cubren también los días de licencia
+    const cl = T.liqCalc({ ...l, dias: 20, rlic: { d: 10, b: 800000, m: '2026-10' } }, t, '2026-11'), cs = t.ss && t.ss.sis;
+    o.licSs = [cl.bCl, cl.bAl, cl.afcE, cs ? cl.sis - Math.round(cl.bA * cs / 100) : 'sin'];
+    // finiquito: art. 13 opcional (solo 161) y referencia del art. 168
+    const l0 = S.liq['2026-11'].L[0], wf = { ...S.trab.find(x => x.id === l0.id), con: 'ind', fi: '2020-01-01', ft: '' };
+    const g0 = T.finCalc(wf, { ft: '2026-12-15', causal: '161', aviso: true }), g1 = T.finCalc(wf, { ft: '2026-12-15', causal: '161', aviso: true, d13: true }), g2 = T.finCalc(wf, { ft: '2026-12-15', causal: '160', aviso: true, d13: true });
+    o.d13 = [g1.ap13 > 0, g1.d13 === Math.min(g1.ap13, g1.mIas), g0.tot - g1.tot === g1.d13, g0.d13, g2.d13, g1.rec168.p, g2.rec168.p, g2.tot];
+    // F29: el remanente se reajusta por la UTM
+    const u = T.remT().utm, nf = S.fp.length; u['2027-01'] = 70000; u['2027-02'] = 70700;
+    S.fp.push({ n: 999, td: 33, f: '2027-01-10', neto: 100000, exe: 0, iva: 19000, m: 119000 });
+    const r2 = T.f29Rem(['2027-01', '2027-02'], '2027-02'), r3 = T.f29Rem(['2027-01', '2027-03'], '2027-03');
+    o.f29 = [r2.remNom, r2.remAnt, !!r2.utmFalta, r3.utmFalta && r3.utmFalta.join()];
+    delete u['2027-01']; delete u['2027-02']; S.fp.length = nf;
     return o;
   });
   prueba('Licencia por todo febrero = 30 días (mes comercial), sueldo 0', k.feb[0] === 30 && k.feb[1] === 0, k.feb.join(' / '));
   prueba('Licencia del 15 de febrero al 3 de marzo: 16 días en febrero y 3 en marzo', k.feb2 === 16 && k.mar === 3, k.feb2 + ' / ' + k.mar);
   prueba('Permiso sin goce descuenta días; con goce no', k.permisos[0] === 27 && k.permisos[1] === 30, k.permisos.join(' / '));
-  prueba('Días hábiles sin feriados (18 de septiembre y 25 de diciembre)', k.hab[0] === 4 && k.hab[1] === 4 && !k.hab[2] && k.hab[3], k.hab.join(' / '));
+  prueba('Días hábiles sin feriados (18 de septiembre y 25 de diciembre)', k.hab[0] === 4 && k.hab[1] === 4 && !k.hab[2] && k.hab[3] && k.hab[4] === 4, k.hab.join(' / '));
   prueba('Seguro de cesantía: más de 11 años desde el mes siguiente al aniversario', !k.a11[0] && k.a11[1] && !k.a11[2], k.a11.join(' / '));
   prueba('Seguro de cesantía con 11 años: trabajador 0 %, empleador 0,8 %', k.afc[0] === 4800 && k.afc[1] === 19200 && k.afc[2] === 0 && k.afc[3] === 6400, k.afc.join(' / '));
   prueba('Finiquito: 15 días + fracción del último mes, sin fines de semana', k.fin.join() === '15,15,0.63,15.63,21.63,432600', k.fin.join(' / '));
   prueba('Finiquito: 18 de septiembre y 12 de octubre no cuentan como hábiles', k.fin2.join() === '25,0.46,39.46', k.fin2.join(' / '));
+  prueba('Licencia: SIS y cesantía del empleador suman los días de licencia sobre la renta del último mes completo', k.licSs[0] === 266667 && k.licSs[1] === 266667 && k.licSs[2] === Math.round(533333 * 0.024) + Math.round(266667 * 0.024) && (k.licSs[3] === 'sin' || k.licSs[3] > 0), k.licSs.join(' / '));
+  prueba('Finiquito: descuento art. 13 opcional, solo con causal 161 y tope en la indemnización', k.d13.slice(0, 5).join() === 'true,true,true,0,0', k.d13.join(' / '));
+  prueba('Finiquito: referencia art. 168 (30 % por 161, 80 % por 160) fuera del total', k.d13[5] === 30 && k.d13[6] === 80 && k.d13[7] >= 0, k.d13.join(' / '));
+  prueba('F29: remanente 19.000 reajustado por UTM 70.000 → 70.700 = 19.190; sin UTM del mes, avisa', k.f29[0] === 19000 && k.f29[1] === 19190 && !k.f29[2] && k.f29[3] === '2027-03', k.f29.join(' / '));
   prueba('Nota de crédito de proveedor resta en cuentas por pagar y en el IVA crédito', k.nc[0] === -1190 && k.nc[1] === -190 && k.nc[2] === -190, k.nc.join(' / '));
   // cuenta en línea: solo los administradores entran a remuneraciones y los sueldos nunca van en el JSON compartido
   const cu = await p.evaluate(() => {
