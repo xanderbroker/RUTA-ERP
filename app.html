@@ -1995,7 +1995,8 @@ async function recSubir(f,nm){if(ROLE()!=='admin')return;if(f&&f.size>5e6)return
  const aj=docs.filter(d=>d.est==='ajeno').length;toast(aj?'w':'s',aj?`${aj} ${aj>1?'documentos vienen':'documento viene'} a nombre de otro RUT, no de tu empresa. Revísalos antes de responder.`:`${docs.length} ${docs.length>1?'documentos recibidos':'documento recibido'} de ${docs[0].rs}. Acéptalos o reclámalos.`);await recFechas(docs)}
 /* aceptación (ACD + recibo de mercaderías ERM) o reclamo (RCD) en el registro del SII; 7 = ya estaba registrado, 8 = pasaron 8 días (ya aceptado) */
 async function recSii(d,k){const acc=k==='acep'?['ACD','ERM']:['RCD'],hechas=[],que=k==='acep'?'la aceptación':'el reclamo';
- for(const a of acc){let r;try{r=await siiFn({accion:'reclamo',token:await siiToken(),rut_emisor:d.re,td:d.td,folio:d.f,accion_doc:a})}catch(e){if(!hechas.length)return{ok:false,msg:e.message};break}
+ for(const a of acc){let r;const pedir=async()=>siiFn({accion:'reclamo',token:await siiToken(),rut_emisor:d.re,td:d.td,folio:d.f,accion_doc:a});
+  try{try{r=await pedir()}catch(e){if(e.code!=='reclamo'||!/token/i.test(e.j&&e.j.glosa||''))throw e;TOKEN=null;r=await pedir()}}catch(e){if(!hechas.length)return{ok:false,msg:e.message};break}
   if(!(r.cod===0||r.cod===7||r.cod===27||(k==='acep'&&r.cod===8))){if(!hechas.length)return{ok:false,msg:`El SII no registró ${que}: ${r.glosa||'código '+r.cod}.`};break}
   hechas.push(a)}
  d.sii={ok:1,a:hechas,f:HOY};return{ok:true}}

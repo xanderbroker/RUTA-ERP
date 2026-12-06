@@ -262,6 +262,17 @@ async function proveedores(b, base) {
     const id = S.recv[0].id, i = f => S.recv[0].docs.findIndex(d => d.f === f), btn = v => ({ dataset: { v } });
     // reclamo fuera de plazo: el SII lo rechaza y el documento sigue por revisar
     await T.ACT_SII.recDec(btn(`${id}|${i(1)}|rech`)); o.r1 = D(1).est;
+    // token vencido: el SII lo rechaza, se pide uno nuevo y se reintenta una vez
+    let vencido = true; T.DTE.token = () => '<getToken/>'; // firma de la semilla simulada
+    T.setSii(async x => {
+      pedidos.push(x.accion + ':' + (x.accion_doc || '') + ':' + x.folio);
+      if (x.accion === 'semilla') return { semilla: '1' };
+      if (x.accion === 'token') return { token: 'NUEVO123' };
+      if (x.accion === 'reclamo' && vencido && x.token === 'TOKEN123') { vencido = false; const e = new Error('El SII respondió: Error de Autenticacion: TOKEN invalido.'); e.code = 'reclamo'; e.j = { glosa: 'Error de Autenticacion: TOKEN invalido' }; throw e }
+      if (x.accion === 'recepcion') return { fecha: '2026-11-20T10:00:00' };
+      if (x.accion === 'reclamo') return { cod: resp[x.accion_doc], glosa: resp[x.accion_doc] === 8 ? 'Pasados 8 dias despues de la recepcion no es posible registrar reclamos o eventos' : 'Accion Completada OK' };
+      throw new Error('accion');
+    });
     // aceptar: ACD + ERM y queda registrado
     await T.ACT_SII.recDec(btn(`${id}|${i(1)}|acep`)); o.a1 = D(1).est; o.sii1 = JSON.stringify(D(1).sii || {});
     // guía: no pasa por el registro
@@ -289,6 +300,7 @@ async function proveedores(b, base) {
   prueba('Documento correcto sin observaciones', r.obs1 === 0 && r.sinCampos);
   prueba('Subir de nuevo lo mismo no duplica', r.recvs === 1);
   prueba('Reclamo fuera de plazo: el SII lo rechaza y no cambia', r.r1 === 'pend', r.r1);
+  prueba('Token vencido: se pide uno nuevo y se reintenta una vez', /reclamo:ACD:1,semilla::undefined,token::undefined,reclamo:ACD:1,reclamo:ERM:1/.test(r.pedidos), r.pedidos);
   prueba('Aceptar registra ACD y recibo de mercaderías en el SII', r.a1 === 'acep' && /"a":\["ACD","ERM"\]/.test(r.sii1), r.sii1);
   prueba('Guía de despacho no pasa por el registro del SII', r.a5 === 'acep' && r.sii5 === 0);
   prueba('Se guarda la fecha de recepción en el SII', r.frec7 === '2026-11-20', r.frec7 + ' · ' + r.pedidos);
