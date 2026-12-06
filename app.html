@@ -1784,12 +1784,15 @@ const DTE=(()=>{
  const bytes=s=>{s=lat(s);const u=new Uint8Array(s.length);for(let i=0;i<s.length;i++)u[i]=s.charCodeAt(i);return u};
  /* ---------- documentos recibidos de proveedores ---------- */
  /* lee un sobre EnvioDTE (o un DTE suelto) que mandó un proveedor */
+ /* totales sin impuestos adicionales ni retenciones: ahí neto + exento + IVA debe dar el total */
+ const TOT_SIMPLE=['MntNeto','MntExe','TasaIVA','IVA','MntTotal','MontoNF','MontoPeriodo','SaldoAnterior','VlrPagar','TpoMoneda'];
  function leer(xml){const r=parse(xml);if(!r)throw new Error('xml');let dtes,setId='',car=null;
   if(r.n==='EnvioDTE'){const set=kid(r,'SetDTE');if(!set)throw new Error('xml');setId=(set.a.find(a=>a[0]==='ID')||[])[1]||'';car=kid(set,'Caratula');dtes=set.c.filter(c=>c.n==='DTE')}
   else if(r.n==='DTE')dtes=[r];else throw new Error('xml');
   const docs=dtes.map(d=>{const E=path(d,'Documento/Encabezado');if(!E)throw new Error('xml');
    return{td:+txt(E,'IdDoc/TipoDTE'),f:+txt(E,'IdDoc/Folio'),fe:txt(E,'IdDoc/FchEmis'),venc:txt(E,'IdDoc/FchVenc'),re:txt(E,'Emisor/RUTEmisor').toUpperCase(),rs:txt(E,'Emisor/RznSoc'),
     rr:txt(E,'Receptor/RUTRecep').toUpperCase(),neto:+txt(E,'Totales/MntNeto')||0,exe:+txt(E,'Totales/MntExe')||0,iva:+txt(E,'Totales/IVA')||0,mnt:+txt(E,'Totales/MntTotal')||0,
+    tasa:+txt(E,'Totales/TasaIVA')||0,simple:((path(E,'Totales')||{}).c||[]).every(c=>TOT_SIMPLE.includes(c.n)),
     lin:(kid(d,'Documento').c||[]).filter(c=>c.n==='Detalle').length}});
   if(!docs.length||docs.some(d=>!d.td||!d.f||!d.re))throw new Error('xml');
   return{setId,re:(car?txt(car,'RutEmisor'):docs[0].re).toUpperCase(),rr:(car?txt(car,'RutReceptor'):docs[0].rr).toUpperCase(),docs}}
@@ -1799,7 +1802,7 @@ const DTE=(()=>{
   const car=el('Caratula',[['version','1.0']],[el('RutResponde',[],o.rutResponde),el('RutRecibe',[],o.rutRecibe),el('IdRespuesta',[],o.idr||1),el('NroDetalles',[],o.tipo==='recep'?1:o.docs.length),
    o.contacto?el('NmbContacto',[],cut(o.contacto,40)):null,o.mail?el('MailContacto',[],cut(o.mail,80)):null,el('TmstFirmaResp',[],ts)]);
   const det=o.tipo==='recep'?[el('RecepcionEnvio',[],[el('NmbEnvio',[],cut(o.nmbEnvio||'envio.xml',80)),el('FchRecep',[],ts),el('CodEnvio',[],o.idr||1),el('EnvioDTEID',[],cut(o.envioId||'SetDoc',80)),
-    el('RutEmisor',[],o.rutRecibe),el('RutReceptor',[],o.rutResponde),el('EstadoRecepEnv',[],0),el('RecepEnvGlosa',[],'Envio Recibido Conforme'),el('NroDTE',[],o.docs.length),
+    el('RutEmisor',[],o.rutRecibe),el('RutReceptor',[],o.rutResponde),el('EstadoRecepEnv',[],o.estEnv||0),el('RecepEnvGlosa',[],o.estEnv===3?'RUT Receptor No Corresponde':'Envio Recibido Conforme'),el('NroDTE',[],o.docs.length),
     ...o.docs.map(d=>el('RecepcionDTE',[],[...idDoc(d),el('EstadoRecepDTE',[],d.rec||0),el('RecepDTEGlosa',[],d.rec===3?'Error en RUT Receptor':'DTE Recibido OK')]))])]
    :o.docs.map((d,i)=>el('ResultadoDTE',[],[...idDoc(d),el('CodEnvio',[],i+1),el('EstadoDTE',[],d.est),el('EstadoDTEGlosa',[],cut(d.glosa||(d.est===2?'DTE Rechazado':'DTE Aceptado OK'),256)),d.est===2?el('CodRchDsc',[],-1):null]));
   const res=el('Resultado',[['ID','ResultadoEnvio']],[car,...det]);
@@ -1897,7 +1900,7 @@ async function siiFn(body){if(!CUENTA()||!SBC())throw new Error('Para conectarte
   const m={sin_sesion:'Tu sesión expiró. Vuelve a entrar.',sin_permiso:'No eres parte de esta empresa.',sii_caido:'Los servidores del SII no están respondiendo. Intenta en unos minutos.',tiempo:'El SII tardó demasiado en responder. Intenta en unos minutos.',red:'No se pudo conectar con el SII. Intenta en unos minutos.',
    semilla:'El SII no entregó la semilla de autenticación.',caf:'Ese archivo no es un archivo de folios (CAF) del SII.',llave:'La llave del archivo de folios no calza con su autorización: descárgalo de nuevo desde el SII.',
    rut:`Esos folios son del RUT ${j.re||''}, no del RUT de tu empresa en Mi empresa.`,solapa:'Esos folios se cruzan con otros que ya estaban cargados.',vencida:'El plan de tu empresa no está activo.',
-   dd:'el timbre no calza con los folios cargados.',sin_caf:'la llave de esos folios no está guardada en línea. Vuelve a subir el archivo de folios (CAF) en Facturación electrónica.',folio_usado:'ese folio ya se usó.',token:`El SII rechazó el certificado: ${j.glosa||'revisa que el certificado esté inscrito en el SII y vigente'}.`,envio:`El SII rechazó el envío${j.status?' (estado '+j.status+')':''}${(j.detalle||[]).length?': '+j.detalle.join(' · '):''}.`};
+   dd:'el timbre no calza con los folios cargados.',sin_caf:'la llave de esos folios no está guardada en línea. Vuelve a subir el archivo de folios (CAF) en Facturación electrónica.',folio_usado:'ese folio ya se usó.',reclamo:`El SII respondió: ${j.glosa||'no se pudo registrar'}.`,token:`El SII rechazó el certificado: ${j.glosa||'revisa que el certificado esté inscrito en el SII y vigente'}.`,envio:`El SII rechazó el envío${j.status?' (estado '+j.status+')':''}${(j.detalle||[]).length?': '+j.detalle.join(' · '):''}.`};
   const er=new Error(m[j.error]||'No se pudo hablar con el SII.');er.code=j.error;er.j=j;throw er}
  return r.data}
 async function siiToken(){if(TOKEN&&TOKEN.amb===S.sii.amb&&TOKEN.exp>Date.now())return TOKEN.t;const {semilla}=await siiFn({accion:'semilla'});const {token}=await siiFn({accion:'token',xml:DTE.token(semilla,CERT)});TOKEN={t:token,amb:S.sii.amb,exp:Date.now()+50*60e3};return token}
@@ -1961,33 +1964,65 @@ function vSii(){const C=S.sii||{},g=ui.sii=ui.sii||{amb:C.amb||'cert',nro:C.nro?
 /* documentos que mandan los proveedores: se leen, se aceptan o reclaman y se generan las respuestas firmadas */
 const REC_EST={pend:['warn','Por revisar'],acep:['ok','Aceptado'],rech:['bad','Reclamado'],ajeno:['bad','No es para tu empresa']};
 const plazoRec=f=>{const d=new Date(f+'T12:00:00');d.setDate(d.getDate()+8);return iso(d)};
+/* el plazo de 8 días corre desde que el SII recibió el documento; sin ese dato se cuenta desde la emisión, que nunca es posterior */
+const recBase=(d,ar)=>d.frec||d.fe||ar;
+/* RUT sin puntos ni ceros a la izquierda, para comparar (rutFmt dice además si el dígito verificador calza) */
+const rutN=r=>{r=String(r||'').replace(/[^0-9kK]/g,'').toUpperCase().replace(/^0+/,'');return r.length<2?'':r.slice(0,-1)+'-'+r.slice(-1)};
+/* el registro de aceptación y reclamo del SII es para facturas; guías y notas no pasan por él */
+const REC_SII=[33,34,43,46];
+/* observaciones de un documento recibido: lo que conviene revisar antes de aceptarlo */
+function recObs(d){const o=[];if(!rutFmt(d.re))o.push('el RUT del proveedor no es válido');
+ if(d.fe&&d.fe>HOY)o.push('la fecha de emisión es posterior a hoy');
+ if(d.simple&&Math.abs(d.neto+d.exe+d.iva-d.mnt)>1)o.push('neto + exento + IVA no da el total');
+ if(d.simple&&d.neto>0&&(d.tasa||19)===19&&Math.abs(Math.round(d.neto*0.19)-d.iva)>1)o.push('el IVA no es el 19% del neto');
+ return o}
 function recCard(){const admin=ROLE()==='admin',L=[];for(const v of (S.recv||[]).slice().reverse())v.docs.forEach((d,i)=>L.push({...d,id:v.id,i,ar:v.f,nm:v.nm}));
  const demo=!CUENTA()&&admin?'<button class="b s" data-a="recEjemplo">Probar con un ejemplo</button>':'';
  return card('Documentos recibidos de proveedores',`<div class="cb"><p style="margin:0 0 12px">Sube el XML que te mandó tu proveedor a tu correo de intercambio. Ruta lo lee, te deja aceptarlo o reclamarlo y genera las respuestas firmadas para devolverle. Tienes 8 días desde que lo recibes para reclamar.</p>
   ${admin?`<div class="row"><label class="b s" style="cursor:pointer;position:relative">Subir XML del proveedor<input type="file" id="recIn" accept=".xml,text/xml" style="position:absolute;opacity:0;width:1px;height:1px"></label>${demo}</div>`:''}</div>`+
-  (L.length?tbl('recv',[{k:'f',t:'Documento',f:r=>`<strong>${DTEC[r.td]||'Tipo '+r.td} ${r.f}</strong><span class="sub">${fdl(r.fe)}${r.est==='pend'?' · reclamar hasta el '+fdl(plazoRec(r.ar)):''}</span>`},
-   {k:'rs',t:'Proveedor',f:r=>`${esc(r.rs)}<span class="sub">RUT ${esc(r.re)}</span>`},{k:'mnt',t:'Total',n:1,f:r=>CLP(r.mnt)},{k:'est',t:'Estado',f:r=>chip(...(REC_EST[r.est]||['neu',r.est]))},
+  (L.length?tbl('recv',[{k:'f',t:'Documento',f:r=>{const pl=plazoRec(recBase(r,r.ar));return`<strong>${DTEC[r.td]||'Tipo '+r.td} ${r.f}</strong><span class="sub">${fdl(r.fe)}${r.est!=='pend'?'':pl<HOY?' · plazo para reclamar vencido el '+fdl(pl):' · reclamar hasta el '+fdl(pl)}</span>${r.obs?`<span class="sub">Revisar: ${esc(r.obs.join('; '))}</span>`:''}`}},
+   {k:'rs',t:'Proveedor',f:r=>`${esc(r.rs)}<span class="sub">RUT ${esc(r.re)}</span>`},{k:'mnt',t:'Total',n:1,f:r=>CLP(r.mnt)},{k:'est',t:'Estado',f:r=>chip(...(REC_EST[r.est]||['neu',r.est]))+(CUENTA()&&REC_SII.includes(r.td)&&(r.est==='acep'||r.est==='rech')?(r.sii&&r.sii.ok?'<span class="sub">Registrado en el SII</span>':`<span class="sub">Falta registrarlo en el SII</span>${admin?`<button class="b s" data-a="recSii" data-v="${r.id}|${r.i}">Registrar en el SII</button>`:''}`):'')},
    {k:'a',t:'',ns:1,f:r=>!admin?'':r.est==='pend'?`<span class="row" style="gap:6px;justify-content:flex-end"><button class="b s" data-a="recDec" data-v="${r.id}|${r.i}|acep">Aceptar</button><button class="b s d" data-a="recDec" data-v="${r.id}|${r.i}|rech">Reclamar</button></span>`:`<span class="row" style="gap:6px;justify-content:flex-end">${r.est==='acep'&&has('pagar')?(r.cxp?'<span class="muted small">En cuentas por pagar</span>':`<button class="b s" data-a="recCxp" data-v="${r.id}|${r.i}">A cuentas por pagar</button>`):''}<button class="b s" data-a="recXml" data-v="${r.id}">Respuestas XML</button></span>`}],L):''))}
 async function recSubir(f,nm){if(ROLE()!=='admin')return;if(f&&f.size>5e6)return toast('e','Ese archivo es demasiado grande para un documento del SII.');
  const t=typeof f==='string'?f:new TextDecoder('iso-8859-1').decode(await f.arrayBuffer());let r;try{r=DTE.leer(t)}catch(e){return toast('e','Ese archivo no es un documento electrónico del SII (EnvioDTE o DTE).')}
- const mio=emiDe().rut,R=S.recv=S.recv||[],ya=new Set(R.flatMap(v=>v.docs.map(d=>d.re+'|'+d.td+'|'+d.f)));
- const docs=r.docs.filter(d=>!ya.has(d.re+'|'+d.td+'|'+d.f)).map(d=>({...d,est:mio&&d.rr!==mio?'ajeno':'pend',rec:mio&&d.rr!==mio?3:0}));
+ const mio=rutN(emiDe().rut);if(!mio)return toast('e','Primero indica el RUT de tu empresa en Mi empresa: con él se revisa que los documentos vengan a tu nombre.');
+ const R=S.recv=S.recv||[],cl=d=>rutN(d.re)+'|'+d.td+'|'+d.f,ya=new Set(R.flatMap(v=>v.docs.map(cl)));
+ const docs=r.docs.filter(d=>!ya.has(cl(d))&&(ya.add(cl(d)),true)).map(d=>{const aj=rutN(d.rr)!==mio,{simple,tasa,...x}=d,obs=recObs(d);
+  return{...x,re:rutN(d.re),est:aj?'ajeno':'pend',rec:aj?3:0,...(obs.length?{obs}:{})}});
  if(!docs.length)return toast('i','Esos documentos ya estaban cargados.');
  R.push({id:'R'+Date.now().toString(36),f:HOY,nm:String(nm||f.name||'envio.xml').slice(0,80),setId:r.setId,re:r.re,rr:r.rr,docs});
  log(`Documentos recibidos de ${docs[0].rs}: ${docs.map(d=>(DTEC[d.td]||'Tipo '+d.td)+' '+d.f).join(', ')}.`);save();render();
- const aj=docs.filter(d=>d.est==='ajeno').length;toast(aj?'w':'s',aj?`${aj} ${aj>1?'documentos vienen':'documento viene'} a nombre de otro RUT, no de tu empresa. Revísalos antes de responder.`:`${docs.length} ${docs.length>1?'documentos recibidos':'documento recibido'} de ${docs[0].rs}. Acéptalos o reclámalos.`)}
+ const aj=docs.filter(d=>d.est==='ajeno').length;toast(aj?'w':'s',aj?`${aj} ${aj>1?'documentos vienen':'documento viene'} a nombre de otro RUT, no de tu empresa. Revísalos antes de responder.`:`${docs.length} ${docs.length>1?'documentos recibidos':'documento recibido'} de ${docs[0].rs}. Acéptalos o reclámalos.`);await recFechas(docs)}
+/* aceptación (ACD + recibo de mercaderías ERM) o reclamo (RCD) en el registro del SII; 7 = ya estaba registrado, 8 = pasaron 8 días (ya aceptado) */
+async function recSii(d,k){const acc=k==='acep'?['ACD','ERM']:['RCD'],hechas=[],que=k==='acep'?'la aceptación':'el reclamo';
+ for(const a of acc){let r;try{r=await siiFn({accion:'reclamo',token:await siiToken(),rut_emisor:d.re,td:d.td,folio:d.f,accion_doc:a})}catch(e){if(!hechas.length)return{ok:false,msg:e.message};break}
+  if(!(r.cod===0||r.cod===7||r.cod===27||(k==='acep'&&r.cod===8))){if(!hechas.length)return{ok:false,msg:`El SII no registró ${que}: ${r.glosa||'código '+r.cod}.`};break}
+  hechas.push(a)}
+ d.sii={ok:1,a:hechas,f:HOY};return{ok:true}}
+/* fecha en que el SII recibió cada documento: desde ahí corren los 8 días para reclamar */
+async function recFechas(docs){if(!CUENTA()||!CERT)return;let n=0;
+ for(const d of docs)if(d.est==='pend'&&!d.frec&&REC_SII.includes(d.td)){try{const r=await siiFn({accion:'recepcion',token:await siiToken(),rut_emisor:d.re,td:d.td,folio:d.f});if(r&&/^\d{4}-\d{2}-\d{2}/.test(r.fecha||'')){d.frec=r.fecha.slice(0,10);n++}}catch(e){break}}
+ if(n){save();render()}}
+const REC_OCUP=new Set();
 /* XML de ejemplo para la demo: una factura de un proveedor a tu empresa */
 function recEjemploXml(){const d=new Date(D0);d.setDate(d.getDate()-1);const fe=d.toISOString().slice(0,10),rr=emiDe().rut||'76123456-7';
- return `<?xml version="1.0" encoding="ISO-8859-1"?><EnvioDTE xmlns="http://www.sii.cl/SiiDte" version="1.0"><SetDTE ID="SetDoc"><Caratula version="1.0"><RutEmisor>77654321-K</RutEmisor><RutEnvia>11111111-1</RutEnvia><RutReceptor>${rr}</RutReceptor><FchResol>2014-08-22</FchResol><NroResol>80</NroResol><TmstFirmaEnv>${fe}T10:00:00</TmstFirmaEnv><SubTotDTE><TpoDTE>33</TpoDTE><NroDTE>1</NroDTE></SubTotDTE></Caratula><DTE version="1.0"><Documento ID="F4821T33"><Encabezado><IdDoc><TipoDTE>33</TipoDTE><Folio>4821</Folio><FchEmis>${fe}</FchEmis></IdDoc><Emisor><RUTEmisor>77654321-K</RUTEmisor><RznSoc>Distribuidora Sur Ltda.</RznSoc><GiroEmis>Venta al por mayor de alimentos</GiroEmis></Emisor><Receptor><RUTRecep>${rr}</RUTRecep><RznSocRecep>${DTE.cut(S.emp,100)}</RznSocRecep></Receptor><Totales><MntNeto>554400</MntNeto><TasaIVA>19</TasaIVA><IVA>105336</IVA><MntTotal>659736</MntTotal></Totales></Encabezado><Detalle><NroLinDet>1</NroLinDet><NmbItem>Aceite maravilla 1 L</NmbItem><QtyItem>28</QtyItem><PrcItem>19800</PrcItem><MontoItem>554400</MontoItem></Detalle></Documento></DTE></SetDTE></EnvioDTE>`}
+ return `<?xml version="1.0" encoding="ISO-8859-1"?><EnvioDTE xmlns="http://www.sii.cl/SiiDte" version="1.0"><SetDTE ID="SetDoc"><Caratula version="1.0"><RutEmisor>77654321-7</RutEmisor><RutEnvia>11111111-1</RutEnvia><RutReceptor>${rr}</RutReceptor><FchResol>2014-08-22</FchResol><NroResol>80</NroResol><TmstFirmaEnv>${fe}T10:00:00</TmstFirmaEnv><SubTotDTE><TpoDTE>33</TpoDTE><NroDTE>1</NroDTE></SubTotDTE></Caratula><DTE version="1.0"><Documento ID="F4821T33"><Encabezado><IdDoc><TipoDTE>33</TipoDTE><Folio>4821</Folio><FchEmis>${fe}</FchEmis></IdDoc><Emisor><RUTEmisor>77654321-7</RUTEmisor><RznSoc>Distribuidora Sur Ltda.</RznSoc><GiroEmis>Venta al por mayor de alimentos</GiroEmis></Emisor><Receptor><RUTRecep>${rr}</RUTRecep><RznSocRecep>${DTE.cut(S.emp,100)}</RznSocRecep></Receptor><Totales><MntNeto>554400</MntNeto><TasaIVA>19</TasaIVA><IVA>105336</IVA><MntTotal>659736</MntTotal></Totales></Encabezado><Detalle><NroLinDet>1</NroLinDet><NmbItem>Aceite maravilla 1 L</NmbItem><QtyItem>28</QtyItem><PrcItem>19800</PrcItem><MontoItem>554400</MontoItem></Detalle></Documento></DTE></SetDTE></EnvioDTE>`}
 const ACT_SII={
  recEjemplo:()=>recSubir(recEjemploXml(),'ejemplo_proveedor.xml'),
- recDec:el=>{if(ROLE()!=='admin')return;const [id,i,k]=el.dataset.v.split('|'),v=(S.recv||[]).find(x=>x.id===id),d=v&&v.docs[+i];if(!d||d.est!=='pend')return;
-  d.est=k;d.fd=HOY;done(k==='acep'?'s':'i',k==='acep'?`${DTEC[d.td]||'Documento'} ${d.f} aceptado. Descarga las respuestas XML para enviárselas al proveedor.`:`${DTEC[d.td]||'Documento'} ${d.f} reclamado. Descarga las respuestas XML para enviárselas al proveedor.`)},
+ recDec:async el=>{if(ROLE()!=='admin')return;const [id,i,k]=el.dataset.v.split('|'),v=(S.recv||[]).find(x=>x.id===id),d=v&&v.docs[+i];if(!d||d.est!=='pend'||!['acep','rech'].includes(k)||REC_OCUP.has(d))return;
+  const tx=`${DTEC[d.td]||'Documento'} ${d.f}`,sii=CUENTA()&&REC_SII.includes(d.td);
+  if(sii&&CERT){REC_OCUP.add(d);let r;try{r=await recSii(d,k)}finally{REC_OCUP.delete(d)}if(!r.ok)return toast('e',r.msg);if(d.est!=='pend')return}
+  d.est=k;d.fd=HOY;
+  done(k==='acep'?'s':'i',`${tx} ${k==='acep'?'aceptado':'reclamado'}${d.sii&&d.sii.ok?' y registrado en el SII':sii?'. Falta registrarlo en el SII: carga el certificado digital y usa «Registrar en el SII»':''}. Descarga las respuestas XML para enviárselas al proveedor.`)},
+ recSii:async el=>{if(ROLE()!=='admin')return;const [id,i]=el.dataset.v.split('|'),v=(S.recv||[]).find(x=>x.id===id),d=v&&v.docs[+i];if(!d||!['acep','rech'].includes(d.est)||(d.sii&&d.sii.ok)||REC_OCUP.has(d))return;
+  if(!CERT)return toast('e','Para registrar en el SII, carga el certificado digital en el paso 2.');
+  REC_OCUP.add(d);let r;try{r=await recSii(d,d.est)}finally{REC_OCUP.delete(d)}if(!r.ok)return toast('e',r.msg);
+  done('s',`${DTEC[d.td]||'Documento'} ${d.f}: ${d.est==='acep'?'aceptación':'reclamo'} registrado en el SII.`)},
  recXml:async el=>{const v=(S.recv||[]).find(x=>x.id===el.dataset.v);if(!v)return;if(!CERT)return toast('e','Para firmar las respuestas, carga el certificado digital en el paso 2.');
   if(v.docs.some(d=>d.est==='pend'))return toast('e','Primero acepta o reclama todos los documentos de ese envío.');
   try{await lib('forge')}catch(e){return toast('e','No se pudo cargar la firma electrónica. Revisa tu conexión.')}
   const E=emiDe(),base={rutResponde:E.rut,rutRecibe:v.re,contacto:ME().n,mail:E.mail},nm=`${E.rut}_respuesta_${v.re}`;
-  bajar(new Blob([DTE.bytes(DTE.respuesta({...base,tipo:'recep',nmbEnvio:v.nm,envioId:v.setId,docs:v.docs},CERT))],{type:'application/xml'}),nm+'_1_recepcion.xml');
+  bajar(new Blob([DTE.bytes(DTE.respuesta({...base,tipo:'recep',nmbEnvio:v.nm,envioId:v.setId,estEnv:rutN(v.rr)!==rutN(E.rut)?3:0,docs:v.docs},CERT))],{type:'application/xml'}),nm+'_1_recepcion.xml');
   const val=v.docs.filter(d=>d.est!=='ajeno');
   if(val.length)bajar(new Blob([DTE.bytes(DTE.respuesta({...base,tipo:'result',docs:val.map(d=>({...d,est:d.est==='acep'?0:2}))},CERT))],{type:'application/xml'}),nm+'_2_resultado.xml');
   const ac=v.docs.filter(d=>d.est==='acep');

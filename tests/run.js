@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /* Pruebas de navegador de Ruta ERP (Playwright, sin dependencias nuevas).
    Uso:  node tests/run.js            → todas
-         node tests/run.js humo       → solo las de un grupo (humo | tactil | sitio | remuneraciones | archivos | folios)
+         node tests/run.js humo       → solo las de un grupo (humo | tactil | sitio | remuneraciones | archivos | folios | proveedores)
    Sirve una copia de app.html con un gancho de prueba (window.__t) desde una carpeta temporal:
    el app.html del repositorio no se modifica. Sale con código 1 si alguna prueba falla. */
 const fs = require('fs'), os = require('os'), path = require('path'), http = require('http');
@@ -16,7 +16,7 @@ function copiaConGancho() {
   const s = fs.readFileSync(path.join(RAIZ, 'app.html'), 'utf8');
   const i = s.lastIndexOf('}\n\n</script>');
   if (i < 0) throw new Error('No encontré el cierre del script principal en app.html');
-  const gancho = 'window.__t={get S(){return S},set S(v){S=v},liqCalc,go,render,ui,R,remArch,remT,remGenMes,TREM,dteTimbrar,DTE,setSii:f=>{siiFn=f}};\n';
+  const gancho = 'window.__t={get S(){return S},set S(v){S=v},liqCalc,go,render,ui,R,remArch,remT,remGenMes,TREM,dteTimbrar,DTE,setSii:f=>{siiFn=f},setCert:c=>{CERT=c},setTok:t=>{TOKEN=t},recSubir,ACT_SII,rutN};\n';
   fs.writeFileSync(path.join(TMP, 'app.html'), s.slice(0, i) + gancho + s.slice(i));
 }
 
@@ -233,6 +233,74 @@ async function archivos(b, base) {
   await ctx.close();
 }
 
+/* ---------- proveedores: documentos recibidos, aceptación y reclamo en el registro del SII (simulado) ---------- */
+async function proveedores(b, base) {
+  const { p, ctx, errs } = await abrir(b, base, 1280);
+  const r = await p.evaluate(async () => {
+    const T = window.__t, S = T.S, o = {};
+    S.cfg.rut = '76.000.000-0'; S.recv = []; S.sii = S.sii || {}; S.sii.amb = 'cert';
+    const doc = (f, x = {}) => `<DTE version="1.0"><Documento ID="F${f}"><Encabezado><IdDoc><TipoDTE>${x.td || 33}</TipoDTE><Folio>${f}</Folio><FchEmis>${x.fe || '2026-12-01'}</FchEmis></IdDoc><Emisor><RUTEmisor>${x.re || '77654321-7'}</RUTEmisor><RznSoc>Proveedor</RznSoc></Emisor><Receptor><RUTRecep>${x.rr || '76000000-0'}</RUTRecep></Receptor><Totales><MntNeto>${x.neto ?? 1000}</MntNeto><TasaIVA>19</TasaIVA><IVA>${x.iva ?? 190}</IVA><MntTotal>${x.mnt ?? 1190}</MntTotal></Totales></Encabezado><Detalle><NroLinDet>1</NroLinDet><NmbItem>P</NmbItem></Detalle></Documento></DTE>`;
+    const env = (...d) => `<?xml version="1.0"?><EnvioDTE xmlns="http://www.sii.cl/SiiDte" version="1.0"><SetDTE ID="SetDoc"><Caratula version="1.0"><RutEmisor>77654321-7</RutEmisor><RutReceptor>76000000-0</RutReceptor></Caratula>${d.join('')}</SetDTE></EnvioDTE>`;
+    // sin RUT propio no se carga nada
+    S.cfg.rut = ''; await T.recSubir(env(doc(1)), 'a.xml'); o.sinRut = S.recv.length; S.cfg.rut = '76.000.000-0';
+    // 1: bien; 1 repetido en el mismo archivo; 2: a otro RUT con ceros y sin guion distinto; 3: totales malos; 4: RUT de proveedor malo; 5: guía (sin registro SII)
+    await T.recSubir(env(doc(1), doc(1), doc(2, { rr: '11111111-1' }), doc(3, { iva: 100, mnt: 1300 }), doc(4, { re: '77654321-5' }), doc(5, { td: 52 }), doc(6, { rr: '076000000-0' })), 'b.xml');
+    const D = f => S.recv[0].docs.find(d => d.f === f);
+    o.n = S.recv[0].docs.length; o.e2 = D(2).est; o.e6 = D(6).est; o.obs3 = (D(3).obs || []).join(';'); o.obs4 = (D(4).obs || []).join(';'); o.obs1 = D(1).obs ? 1 : 0;
+    o.sinCampos = !('simple' in D(1)) && !('tasa' in D(1));
+    // subir de nuevo el mismo archivo no duplica
+    await T.recSubir(env(doc(1)), 'c.xml'); o.recvs = S.recv.length;
+    // servidor simulado
+    const pedidos = []; let resp = { ACD: 0, ERM: 0, RCD: 8 };
+    T.setTok({ t: 'TOKEN123', amb: 'cert', exp: Date.now() + 6e5 }); T.setCert({ rut: '11111111-1' }); localStorage.setItem('ruta-v4-auth', '1');
+    T.setSii(async x => {
+      pedidos.push(x.accion + ':' + (x.accion_doc || '') + ':' + x.folio);
+      if (x.accion === 'recepcion') return { fecha: '2026-11-20T10:00:00' };
+      if (x.accion === 'reclamo') return { cod: resp[x.accion_doc], glosa: resp[x.accion_doc] === 8 ? 'Pasados 8 dias despues de la recepcion no es posible registrar reclamos o eventos' : 'Accion Completada OK' };
+      throw new Error('accion');
+    });
+    const id = S.recv[0].id, i = f => S.recv[0].docs.findIndex(d => d.f === f), btn = v => ({ dataset: { v } });
+    // reclamo fuera de plazo: el SII lo rechaza y el documento sigue por revisar
+    await T.ACT_SII.recDec(btn(`${id}|${i(1)}|rech`)); o.r1 = D(1).est;
+    // aceptar: ACD + ERM y queda registrado
+    await T.ACT_SII.recDec(btn(`${id}|${i(1)}|acep`)); o.a1 = D(1).est; o.sii1 = JSON.stringify(D(1).sii || {});
+    // guía: no pasa por el registro
+    await T.ACT_SII.recDec(btn(`${id}|${i(5)}|acep`)); o.a5 = D(5).est; o.sii5 = D(5).sii ? 1 : 0;
+    // fecha de recepción en el SII
+    S.recv.push({ id: 'R2', f: '2026-12-01', nm: 'x', docs: [{ td: 33, f: 9, re: '77654321-7', rr: '76000000-0', fe: '2026-11-15', est: 'pend', mnt: 1 }] });
+    await T.recSubir(env(doc(7)), 'd.xml'); o.frec7 = S.recv[S.recv.length - 1].docs[0].frec || '';
+    // sin certificado: se decide igual, queda pendiente el registro
+    T.setCert(null); resp = { RCD: 0 };
+    await T.ACT_SII.recDec(btn(`${id}|${i(3)}|rech`)); o.r3 = D(3).est; o.sii3 = D(3).sii ? 1 : 0;
+    T.setCert({ rut: '11111111-1' });
+    await T.ACT_SII.recSii(btn(`${id}|${i(3)}`)); o.sii3b = JSON.stringify(D(3).sii || {});
+    o.pedidos = pedidos.join(','); o.log = JSON.stringify(S.log.slice(-6).map(l => l.t));
+    // respuesta de recepción a un envío que no es para esta empresa
+    o.rutN = [T.rutN('076.000.000-0'), T.rutN('76000000-1')].join('|');
+    localStorage.removeItem('ruta-v4-auth'); T.setCert(null);
+    return o;
+  });
+  prueba('Sin RUT de la empresa no se cargan documentos', r.sinRut === 0);
+  prueba('El mismo documento repetido en un archivo se carga una vez', r.n === 6, String(r.n));
+  prueba('Documento a otro RUT queda como «no es para tu empresa»', r.e2 === 'ajeno');
+  prueba('RUT con cero a la izquierda se reconoce como propio', r.e6 === 'pend', r.e6);
+  prueba('Totales que no cuadran quedan para revisar', /no da el total/.test(r.obs3) && /19%/.test(r.obs3), r.obs3);
+  prueba('RUT de proveedor inválido queda para revisar', /RUT del proveedor/.test(r.obs4), r.obs4);
+  prueba('Documento correcto sin observaciones', r.obs1 === 0 && r.sinCampos);
+  prueba('Subir de nuevo lo mismo no duplica', r.recvs === 1);
+  prueba('Reclamo fuera de plazo: el SII lo rechaza y no cambia', r.r1 === 'pend', r.r1);
+  prueba('Aceptar registra ACD y recibo de mercaderías en el SII', r.a1 === 'acep' && /"a":\["ACD","ERM"\]/.test(r.sii1), r.sii1);
+  prueba('Guía de despacho no pasa por el registro del SII', r.a5 === 'acep' && r.sii5 === 0);
+  prueba('Se guarda la fecha de recepción en el SII', r.frec7 === '2026-11-20', r.frec7 + ' · ' + r.pedidos);
+  prueba('Sin certificado se decide y queda pendiente registrarlo', r.r3 === 'rech' && r.sii3 === 0);
+  prueba('«Registrar en el SII» completa el reclamo pendiente', /"a":\["RCD"\]/.test(r.sii3b), r.sii3b + ' · ' + r.pedidos);
+  prueba('Las decisiones quedan en el historial', /aceptado y registrado en el SII/.test(r.log) && /reclamo registrado en el SII/.test(r.log), r.log);
+  prueba('RUT normalizado y con dígito verificador', r.rutN === '76000000-0|76000000-1', r.rutN);
+  const js = errs.filter(e => !/Failed to load resource/.test(e));
+  prueba('Proveedores sin errores de JavaScript', !js.length, js.join(' | '));
+  await ctx.close();
+}
+
 /* ---------- folios: con cuenta en línea el timbre lo firma el servidor (aquí, uno simulado) ---------- */
 async function folios(b, base) {
   const { p, ctx, errs } = await abrir(b, base, 1280);
@@ -286,7 +354,7 @@ async function folios(b, base) {
   const srv = await servir(), base = 'http://127.0.0.1:' + srv.address().port;
   // el entorno puede tener un proxy de salida: el servidor local se pide directo
   const b = await chromium.launch({ args: ['--proxy-bypass-list=127.0.0.1;localhost'] });
-  const G = { humo, tactil, sitio, remuneraciones, archivos, folios };
+  const G = { humo, tactil, sitio, remuneraciones, archivos, folios, proveedores };
   try {
     for (const [k, f] of Object.entries(G)) if (!GRUPO || GRUPO === k) await f(b, base);
   } finally { await b.close(); srv.close(); fs.rmSync(TMP, { recursive: true, force: true }) }
