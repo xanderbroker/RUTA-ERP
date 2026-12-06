@@ -81,7 +81,7 @@ const RECLAMO: Record<string, string> = {
   cert: "https://ws2.sii.cl/WSREGISTRORECLAMODTECERT/registroreclamodteservice",
   prod: "https://ws1.sii.cl/WSREGISTRORECLAMODTE/registroreclamodteservice",
 };
-const NS_RECLAMO = "http://ws.registroreclamodte.diii.sii.cl";
+const NS_RECLAMO = "http://ws.registroreclamodte.diii.sdi.sii.cl"; // el del WSDL del SII (ws1 y ws2)
 const nsCache: Record<string, string> = {};
 // el espacio de nombres se toma del WSDL publicado por el SII; si no responde, se usa el conocido
 async function nsReclamo(u: string) {
