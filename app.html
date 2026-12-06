@@ -539,6 +539,8 @@ function vConta(){const g=ui.cnt=ui.cnt||{tab:'resultados',per:'año',cta:'1101'
    ((S.asi||[]).length?card('Asientos manuales registrados',tbl('asm',[{k:'f',t:'Fecha',f:r=>fdn(r.f)},{k:'gl',t:'Glosa'},{k:'m',t:'Monto',n:1,f:r=>CLP(r.L.reduce((s,l)=>s+(l.d||0),0))},{k:'u',t:'Registró'}],S.asi.slice().reverse())):'')}
  return{t:'Contabilidad',d:'Cada venta, compra, despacho, cobro y pago genera su asiento solo. Aquí están los libros y los estados del período.',sap:'FB50 · FS10N · F.01',b:head+b}}
 /* propuesta de F29: solo prepara los montos del mes para revisarlos; no se presenta al SII desde Ruta */
+/* F29 mes a mes hasta «hasta», arrastrando el remanente. Art. 27 DL 825: el remanente se pasa a UTM con la UTM del mes en que se determinó y vuelve a pesos con la UTM del mes siguiente */
+function f29Rem(ms,hasta){let rem=0,mA='',x;const utmM=m=>remVal(remT().utm,m);for(const m of ms){x=f29Mes(m);if(rem&&mA){const[u0,,e0]=utmM(mA),[u1,,e1]=utmM(m);x.remNom=rem;x.utmFalta=!(e0&&e1)&&[!e0&&mA,!e1&&m].filter(Boolean);if(u0&&u1)rem=Math.round(rem/u0*u1)}x.remAnt=rem;mA=m;x.ivaDet=x.deb-x.cred-rem;x.ivaPag=Math.max(0,x.ivaDet);rem=Math.max(0,-x.ivaDet);x.remSig=rem;if(m===hasta)break}return x}
 function f29Mes(m){const r=Math.round,v=S.fac.filter(f=>f.m&&f.f.slice(0,7)===m),neto=f=>r(f.m/(1+IVA));
  const deb=v.reduce((s,f)=>s+(f.m-neto(f)),0),vn=v.reduce((s,f)=>s+neto(f),0),c=(S.fp||[]).filter(x=>x.f.slice(0,7)===m),cred=sum(c,'iva');
  const rh=(S.bh||[]).filter(x=>x.f.slice(0,7)===m).reduce((s,x)=>s+x.r,0),q=(S.liq||{})[m],iu=q&&q.L?q.L.reduce((s,l)=>s+liqCalc(l,q.t,m).iu,0):0,tasa=(S.f29||{}).ppm||0,ppm=r(Math.max(0,vn)*tasa/100);
@@ -580,14 +582,14 @@ function vAf(){const admin=ROLE()==='admin',g=ui.naf=ui.naf||{nom:'',f:HOY,v:'',
   ${fl('Vida útil (años)',inp('naf.anos',g.anos,{l:'Vida útil en años',max:4,ph:'Ej.: 7'}),'Usa la tabla de vida útil del SII para ese tipo de bien.')}${fl('Centro de costo',sl('naf.cc',g.cc,[['','Sin centro de costo'],...S.cc],{l:'Centro de costo'}))}</div>
   <div class="row" style="margin-top:12px"><button class="b" data-a="afAdd">Registrar bien</button><span class="muted small">Registra la compra con la factura del proveedor en la cuenta «Activo fijo». Aquí solo se calcula la depreciación lineal, desde el mes siguiente a la compra.</span></div></div>`:''),copyBtn('af'))}
 function vF29(){const g=ui.cnt,mH=HOY.slice(0,7),ms=[...new Set([...S.fac.map(f=>f.f.slice(0,7)),...(S.fp||[]).map(x=>x.f.slice(0,7)),mH])].sort();
- if(!g.f29||!ms.includes(g.f29))g.f29=ms.filter(m=>m<mH).pop()||mH;let rem=0,x;for(const m of ms){x=f29Mes(m);x.remAnt=rem;x.ivaDet=x.deb-x.cred-rem;x.ivaPag=Math.max(0,x.ivaDet);rem=Math.max(0,-x.ivaDet);x.remSig=rem;if(m===g.f29)break}
+ if(!g.f29||!ms.includes(g.f29))g.f29=ms.filter(m=>m<mH).pop()||mH;let x=f29Rem(ms,g.f29);
  const tot=x.ivaPag+x.iu+x.rh+x.ppm,fila=(a,m,o={})=>`<tr${o.tot?' class="tot"':''}><td>${o.tot?'<strong>'+a+'</strong>':a}</td><td class="n">${o.tot?'<strong>'+CLP(m)+'</strong>':CLP(m)}</td></tr>`,admin=ROLE()==='admin';
  return`<div class="alert warn" role="note"><strong>Solo una propuesta: Ruta no presenta el F29.</strong> Revísala con tu contador y declárala en sii.cl, hasta el día 20 del mes siguiente si declaras por internet.</div>
  <div class="row" style="align-items:flex-end"><div style="width:min(240px,100%)">${fl('Mes',sl('cnt.f29',g.f29,ms.slice().reverse().map(m=>[m,remCap(mesN(m))]),{l:'Mes del F29'}))}</div>${admin?`<div style="width:min(240px,100%)">${fl('Tasa de PPM (%)',inp('f29ppm',ui.f29ppm??fmtD(x.tasa),{l:'Tasa de PPM',max:6,ph:'Ej.: 0,25'}))}</div><button class="b" data-a="f29Ppm">Guardar tasa</button>`:''}</div>`+
  card('Propuesta de F29 · '+mesN(x.m),`<div class="tbw"><table><thead><tr><th scope="col">Concepto</th><th scope="col" class="n">Monto</th></tr></thead><tbody>
   ${fila(`Débito fiscal: IVA de ${x.nv} ${x.nv===1?'venta':'ventas'}${x.nnc?` menos ${x.nnc} ${x.nnc===1?'nota':'notas'} de crédito`:''} (neto ${CLP(x.vn)})`,x.deb)}
   ${fila(`Crédito fiscal: IVA de ${x.nc} ${x.nc===1?'factura':'facturas'} de proveedores (neto ${CLP(x.cn)})`,x.cred)}
-  ${fila('Remanente de crédito del mes anterior',x.remAnt)}
+  ${fila(`Remanente de crédito del mes anterior${x.remNom&&x.remNom!==x.remAnt?`<span class="sub">${CLP(x.remNom)} reajustado por la variación de la UTM</span>`:''}${x.utmFalta&&x.utmFalta.length?`<span class="sub">Falta la UTM de ${x.utmFalta.map(mesN).join(' y ')} en Tasas legales: el reajuste usa la última UTM cargada.</span>`:''}`,x.remAnt)}
   ${fila(x.ivaDet>=0?'IVA a pagar':'Remanente de crédito para el mes siguiente',x.ivaDet>=0?x.ivaPag:x.remSig,{tot:1})}
   ${fila('Impuesto único retenido a trabajadores (de las liquidaciones del mes)',x.iu)}
   ${fila('Retención de boletas de honorarios del mes',x.rh)}
@@ -751,8 +753,10 @@ function remArch(mes){const q=S.liq[mes],E=S.remE||{},G={e:[],p:[]},W=[],P=[],L=
   const m=mv[0]||{c:'0',d:'',h:''};let rima=0;
   if(m.c==='3'){const [yy,mm]=mes.split('-').map(Number),ma=mm===1?(yy-1)+'-12':yy+'-'+pad(mm-1),la=S.liq[ma]&&S.liq[ma].L.find(x=>x.id===l.id),dl=fDias(m.d,m.h);
    if(la)rima=Math.round(liqCalc(la,S.liq[ma].t,ma).imp/30*dl);else e.push('Licencia médica: falta la liquidación del mes anterior para calcular la renta del mes anterior a la licencia (campo 92)');
-   p.push('Licencia médica en el mes: Ruta no calcula el SIS ni la expectativa de vida que el empleador paga por los días de licencia, ni la renta del mes anterior para el seguro de cesantía (campo 100). Revísalo en Previred')}
-  if(m.c!=='0'&&m.c!=='3')p.push('Con movimiento de personal Previred pide en el campo 100 la renta de un mes completo (o la del mes anterior): revisa ese monto en Previred');
+   if(l.rlic)p.push(`Licencia médica en el mes: el SIS y el seguro de cesantía del empleador incluyen ${l.rlic.d} días de licencia sobre ${CLP(l.rlic.b)} (${l.rlic.m?'renta de '+mesN(l.rlic.m)+', último mes con 30 días':'sueldo del contrato: no hay un mes anterior con 30 días en Ruta'}). Ruta no calcula la expectativa de vida ni la rentabilidad protegida por esos días: confírmalo con Previred`);
+   else p.push('Licencia médica en el mes: esta liquidación se generó antes de que Ruta calculara el SIS y el seguro de cesantía del empleador por los días de licencia. Presiona «Recalcular» en Liquidaciones si el mes no está pagado')}
+  {const uf=remVal(t.uf,mes)[0],tp=Math.round(t.topeAfp*uf*c.dias/30);if(c.dias<30&&c.imp>tp)p.push(`Mes con ${c.dias} días trabajados y renta imponible ${CLP(c.imp)} sobre el tope proporcional de ${CLP(tp)} (${fmtD(t.topeAfp)} UF × ${c.dias}/30): Ruta cotiza con el tope completo del mes. Confirma en Previred si corresponde proporcionarlo`)}
+  if(m.c!=='0'&&m.c!=='3'&&m.c!=='4')p.push('Con movimiento de personal Previred pide en el campo 100 la renta de un mes completo (o la del mes anterior): revisa ese monto en Previred');
   if(l.fi<'2002-10-02')p.push('Contratado antes de octubre 2002: confirma si está afiliado al seguro de cesantía');
   if(afc11(l,mes)&&!l.a11)e.push('Más de 11 años con contrato indefinido: el seguro de cesantía cambia (empleador 0,8 %, trabajador 0 %). Presiona «Recalcular» en Liquidaciones (si el mes ya está pagado, corrígelo en Previred)');
   if(l.ft&&l.ft>=m0&&l.ft<=m1&&!w.causa)e.push('Causal de término del contrato');
@@ -762,7 +766,7 @@ function remArch(mes){const q=S.liq[mes],E=S.remE||{},G={e:[],p:[]},W=[],P=[],L=
    '0000','00,00',ri64,0,0,'0000','00,00',0,sal70,isl?c.mut:0,0,caja?0:af,0,
    fon?'07':isa?isa[1]:'',fon?'':String(w.fun||'').slice(0,16),fon?0:c.bA,fon?'1':'2',fon?0:decC(l.plan,String(l.plan).split('.')[1]&&String(l.plan).split('.')[1].length>2?4:2),fon?0:c.s7,fon?0:c.sal-c.s7,0,
    ccC||'00',caja?c.bA:0,0,0,0,0,0,cc90,caja?af:0,rima,(w.jor||'101')==='201'?'2':'1',c.ev,c.rp,
-   isl?'00':mutC,isl?0:c.bA,isl?0:c.mut,isl?0:String(E.suc||''),c.bC,c.afc,c.afcE,pag[0]||0,pag[1]||'',''];
+   isl?'00':mutC,isl?0:c.bA,isl?0:c.mut,isl?0:String(E.suc||''),c.bC+c.bCl,c.afc,c.afcE,pag[0]||0,pag[1]||'',''];
   P.push(f.map(String).join(';'));prev+=c.afp+c.cta+c.sis+sal70+(isl?c.mut:0)+(fon?0:c.sal)+cc90+c.ev+c.rp+(isl?0:c.mut)+c.afc+c.afcE-af;iuT+=c.iu;reforma+=c.cta+c.rp+c.ev;
   const v={1101:rn+'-'+dv,1102:fdG(l.fi,'/'),1103:l.ft&&l.ft<=m1?fdG(l.ft,'/'):'',1104:l.ft&&l.ft<=m1?w.causa||'':'',1105:w.reg||'',1106:w.com||'',1170:1,1146:0,1107:w.jor||'101',1108:w.disc||'0',1109:0,1141:(AFPC[l.afp]||['',''])[1],1142:0,1143:fon?102:isa&&isa[2]!=null?isa[2]:'',1151:1,1110:+(ccC||0),1152:+(mutC||0),1111:l.cargas||'',1114:'ABCD'[c.afi],
    1115:c.dias,1116:lic.reduce((s,x)=>s+fDias(x.d,x.h),0)||'',1118:0,1155:0,1157:0,1131:0,2101:c.bs,2102:c.he||'',2106:c.gra||'',2113:c.bon||'',2301:c.col||'',2302:c.mov||'',2311:af||'',
@@ -801,17 +805,19 @@ function liqCalc(l,t,mes){const r=Math.round,[uf,ufM,ufOk]=remVal(t.uf,mes),[utm
  const gra=l.gra?Math.min(r((bs+he+bon)*0.25),topeG):0,imp=bs+he+bon+gra,noimp=col+mov+af,hab=imp+noimp;
  const bA=Math.min(imp,r(t.topeAfp*uf)),bC=Math.min(imp,r(t.topeAfc*uf)),comi=t.afp[l.afp]||0,afp=r(bA*(t.oblig+comi)/100);
  const s7=r(bA*t.salud/100),plan=l.sal==='isapre'?r((l.plan||0)*uf):0,sal=Math.max(s7,plan);
- const [ct,ce]=l.a11?[0,0.8]:t.afc[l.con]||[0,0],afc=r(bC*ct/100),afcE=r(bC*ce/100),ss=t.ss,ssOk=!!ss&&Math.abs(ss.cta+ss.rp+ss.ev+ss.sis-t.emp)<1e-6,[cta,rp,ev,sis]=ssOk?[r(bA*(t.oblig+comi+ss.cta)/100)-afp,...[ss.rp,ss.ev,ss.sis].map(x=>r(bA*x/100))]:[0,0,0,0],emp=ssOk?cta+rp+ev+sis:r(bA*t.emp/100),mt=t.mut?t.mut.bas+t.mut.sanna+t.mut.adic:0,mut=r(bA*mt/100);
+ const [ct,ce]=l.a11?[0,0.8]:t.afc[l.con]||[0,0],rl=l.rlic,bCl=rl?Math.min(r(t.topeAfc*uf)-bC,r(rl.b/30*rl.d)):0,bAl=rl?Math.max(0,Math.min(r(t.topeAfp*uf)-bA,r(rl.b/30*rl.d))):0,afc=r(bC*ct/100),afcE=r(bC*ce/100)+r(Math.max(0,bCl)*ce/100),ss=t.ss,ssOk=!!ss&&Math.abs(ss.cta+ss.rp+ss.ev+ss.sis-t.emp)<1e-6,[cta,rp,ev,sis]=ssOk?[r(bA*(t.oblig+comi+ss.cta)/100)-afp,r(bA*ss.rp/100),r(bA*ss.ev/100),r(bA*ss.sis/100)+r(bAl*ss.sis/100)]:[0,0,0,0],emp=ssOk?cta+rp+ev+sis:r(bA*t.emp/100),mt=t.mut?t.mut.bas+t.mut.sanna+t.mut.adic:0,mut=r(bA*mt/100);
  const trib=Math.max(0,imp-afp-s7-afc);let tr=t.iu.length-1;for(let i=0;i<t.iu.length;i++)if(t.iu[i][0]&&trib<=t.iu[i][0]*utm){tr=i;break}
  const iu=Math.max(0,r(trib*t.iu[tr][1]/100-t.iu[tr][2]*utm)),leg=afp+sal+afc+iu,ant=Math.min(r(l.ant||0),Math.max(0,hab-leg));
- return{af,afi,dias,bs,col,mov,vh,he,bon,gra,topeG,imp,noimp,hab,bA,bC,comi,afp,s7,plan,sal,afc,ct,ce,afcE,emp,cta,rp,ev,sis,ssOk,trib,tr,iu,leg,ant,desc:leg+ant,liq:hab-leg-ant,mt,mut,costo:hab+afcE+emp+mut,uf,ufM,ufOk,utm,utmM,utmOk}}
+ return{bCl:Math.max(0,bCl),bAl,af,afi,dias,bs,col,mov,vh,he,bon,gra,topeG,imp,noimp,hab,bA,bC,comi,afp,s7,plan,sal,afc,ct,ce,afcE,emp,cta,rp,ev,sis,ssOk,trib,tr,iu,leg,ant,desc:leg+ant,liq:hab-leg-ant,mt,mut,costo:hab+afcE+emp+mut,uf,ufM,ufOk,utm,utmM,utmOk}}
 /* días trabajados del mes (mes comercial de 30): desde el ingreso y hasta la fecha de término si caen en el mes */
 const remDias=(w,mes)=>{const ini=w.fi.slice(0,7)===mes?+w.fi.slice(8,10):1,fin=w.ft&&w.ft.slice(0,7)===mes?(w.ft===remFin(mes)?30:Math.min(30,+w.ft.slice(8,10))):30;return Math.max(0,Math.max(1,fin-ini+1)-licMes(w,mes))};
 /* vacaciones (feriado legal: 15 días hábiles por año, se acumulan 1,25 por mes completo) y licencias médicas: van dentro de la ficha (w.aus) */
 const fDias=(a,b)=>ddif(b,a)+1;
-/* feriados nacionales (Ley 19.973 y siguientes; calendario oficial publicado para 2026 y 2027): no cuentan como días hábiles de vacaciones */
+/* feriados nacionales (Ley 19.973 y siguientes; calendario oficial publicado para 2026 y 2027; 2028 calculado): no cuentan como días hábiles de vacaciones */
 const FERIADOS={2026:['01-01','04-03','04-04','05-01','05-21','06-21','06-29','07-16','08-15','09-18','09-19','10-12','10-31','11-01','12-08','12-25'],
- 2027:['01-01','03-26','03-27','05-01','05-21','06-21','06-28','07-16','08-15','09-18','09-19','10-11','10-31','11-01','12-08','12-25']};
+ 2027:['01-01','03-26','03-27','05-01','05-21','06-21','06-28','07-16','08-15','09-18','09-19','10-11','10-31','11-01','12-08','12-25'],
+ /* 2028 calculado según las leyes (Pascua 16-04; San Pedro y San Pablo y Encuentro de Dos Mundos pasan al lunes; Iglesias Evangélicas cae martes y pasa al viernes 27-10). Confírmalo con el calendario oficial y agrega los días de elecciones cuando se fijen */
+ 2028:['01-01','04-14','04-15','05-01','05-21','06-20','06-26','07-16','08-15','09-18','09-19','10-09','10-27','11-01','12-08','12-25']};
 const FER=new Set(Object.entries(FERIADOS).flatMap(([y,L])=>L.map(d=>y+'-'+d)));
 const ferSin=(a,b)=>{for(let y=+a.slice(0,4);y<=+b.slice(0,4);y++)if(!FERIADOS[y])return true;return false};
 const habil=d=>{const k=new Date(d+'T12:00').getDay();return k>0&&k<6&&!FER.has(d)};
@@ -828,7 +834,12 @@ const afTr=(t,w)=>{const L=t.af||TREM.af;if(w.aft&&w.aft!=='auto')return'ABCD'.i
 const remLinea=w=>({cargas:w.cargas||0,aft:w.aft||'auto',id:w.id,n:w.n,rut:w.rut,cargo:w.cargo,fi:w.fi,ft:w.ft||'',con:w.con,base:w.base,afp:w.afp,sal:w.sal,isa:w.isa||'',plan:w.plan||0,cc:w.cc||'',col:w.col||0,mov:w.mov||0,gra:w.gra!==false,lic:(w.aus||[]).filter(x=>x.t==='lic').map(x=>({d:x.d,h:x.h})),psg:(w.aus||[]).filter(x=>x.t==='psg').map(x=>({d:x.d,h:x.h}))});
 /* más de 11 años con contrato indefinido: desde el mes siguiente al aniversario el trabajador deja de cotizar seguro de cesantía y el empleador paga 0,8 % */
 const afc11=(w,mes)=>w.con==='ind'&&!!w.fi&&((+w.fi.slice(0,4)+11)+w.fi.slice(4,7))<mes;
-function remGenMes(mes){const q={f:remFin(mes),t:JSON.parse(JSON.stringify(remT())),L:S.trab.filter(w=>remActivo(w,mes)).map(w=>({...remLinea(w),dias:remDias(w,mes),he:0,bon:0,ant:0,...(afc11(w,mes)?{a11:1}:{})})),pag:null,imp:null};S.liq[mes]=q;return q}
+/* días de licencia del mes y renta imponible del último mes con 30 días trabajados (o la del contrato): base del SIS y del seguro de cesantía
+   que el empleador sigue pagando por los días de licencia (Previred, «Cálculo de SIS y SC en caso de licencia médica») */
+function licBase(w,mes){const d=Math.min(30,(w.aus||[]).filter(x=>x.t==='lic').reduce((s,x)=>s+dMes(x.d,x.h,mes),0));if(!d)return null;
+ for(const m of Object.keys(S.liq).filter(m=>m<mes).sort().reverse()){const q=S.liq[m],l=q.L.find(x=>x.id===w.id);if(l&&(l.dias??30)>=30)return{d,b:liqCalc(l,q.t,m).imp,m}}
+ return{d,b:w.base,m:''}}
+function remGenMes(mes){const q={f:remFin(mes),t:JSON.parse(JSON.stringify(remT())),L:S.trab.filter(w=>remActivo(w,mes)).map(w=>{const rl=licBase(w,mes);return{...remLinea(w),dias:remDias(w,mes),he:0,bon:0,ant:0,...(afc11(w,mes)?{a11:1}:{}),...(rl?{rlic:rl}:{})}}),pag:null,imp:null};S.liq[mes]=q;return q}
 function remPrep(){if(!S.seq.rs)S.seq.rs=1;if(!S.trab){S.trab=[];S.liq={};if(!CUENTA())seedRem()}if(!S.liq)S.liq={};if(!S.seq.tr)S.seq.tr=S.trab.length+1}
 /* datos de ejemplo: 3 trabajadores y las liquidaciones del mes pasado, con los sueldos ya pagados y las imposiciones pendientes */
 function seedRem(){const W=[['María José Fuentes Rojas',rutFmt(rutDv(15234567)),'Jefa de administración y finanzas','2021-03-01','ind',1450000,'habitat','fonasa','',0,'ADM',60000,40000],
@@ -951,21 +962,29 @@ const CAUS={'159':'Renuncia, mutuo acuerdo o fin del plazo (art. 159)','160':'De
 function finCalc(w,o){const t=remT(),[uf]=remVal(t.uf,o.ft.slice(0,7)),r=Math.round,grat=w.gra!==false?Math.min(r(w.base*0.25),r(t.imm*t.gratTope/12)):0;
  const rem=w.base+grat+(o.colmov?(w.col||0)+(w.mov||0):0),tope=r(90*uf),base=Math.min(rem,tope);
  const [y0,m0,d0]=w.fi.split('-').map(Number),[y1,m1,d1]=o.ft.split('-').map(Number);let mes=(y1-y0)*12+(m1-m0)-(d1<d0?1:0);mes=Math.max(0,mes);const anos=Math.floor(mes/12),resto=mes%12;
- const ias=o.causal==='161'&&w.con==='ind'&&mes>=12?Math.min(11,anos+(resto>6?1:0)):0,aviso=o.causal==='161'&&!o.aviso?base:0;
+ const iasN=w.con==='ind'&&mes>=12?Math.min(11,anos+(resto>6?1:0)):0,ias=o.causal==='161'?iasN:0,aviso=o.causal==='161'&&!o.aviso?base:0;
+ /* art. 13 Ley 19.728: con causal 161 el empleador puede descontar de la indemnización lo que aportó a la cuenta individual de cesantía (1,6 % de los 2,4 %).
+    Ruta lo estima con las liquidaciones que tiene, sin la rentabilidad: el monto exacto lo certifica la AFC */
+ let ap13=0,m13=0;if(ias)for(const m of Object.keys(S.liq||{})){const q=S.liq[m],l=q.L.find(x=>x.id===w.id);if(l&&l.con==='ind'&&!l.a11){ap13+=r(liqCalc(l,q.t,m).bC*1.6/100);m13++}}
+ const d13=o.d13&&ias?Math.min(ap13,ias*base):0;
+ /* art. 168: si un juez declara injustificado el despido, la indemnización por años de servicio sube 30 % (161), 50 % (159 o sin causal) u 80 % (160; hasta 100 % en el n.º 1, 5 y 6). Solo referencia */
+ const rec168=iasN?{p:{'161':30,'159':50,'160':80}[o.causal],ias:iasN*base,aviso:o.causal==='161'?aviso:base}:null;
  const v=vacSaldo(w,o.ft),[ya,ma,da]=v.f0.split('-').map(Number),an=new Date(ya,ma-1+v.meses,da),ann=an.getFullYear()+'-'+pad(an.getMonth()+1)+'-'+pad(an.getDate());
  const dFr=Math.min(30,Math.max(0,ddif(o.ft,ann)+1)),frac=Math.round(dFr/30*1.25*100)/100,hab=Math.max(0,Math.round((v.saldo+frac)*100)/100);
  let cor=0,k=0,d=o.ft;while(k<Math.floor(hab)){d=addD(d,1);cor++;if(habil(d))k++}cor=Math.round((cor+hab-Math.floor(hab))*100)/100;
- const fer=r(rem/30*cor);return{uf,grat,rem,tope,base,mes,anos,resto,ias,mIas:ias*base,aviso,v,dFr,frac,hab,cor,fer,ferSin:ferSin(o.ft,d),tot:ias*base+aviso+fer}}
+ const fer=r(rem/30*cor);return{uf,grat,rem,tope,base,mes,anos,resto,ias,mIas:ias*base,aviso,v,dFr,frac,hab,cor,fer,ferSin:ferSin(o.ft,d),ap13,m13,d13,rec168,tot:ias*base+aviso+fer-d13}}
 function vFiniquito(){const T=S.trab;if(!T.length)return card('',empty('Primero agrega trabajadores.'));const g=ui.fin=ui.fin||{id:T[0].id,ft:HOY,causal:'161',aviso:false,colmov:false},w=T.find(x=>x.id===+g.id)||T[0];
  if(!/^\d{4}-\d{2}-\d{2}$/.test(g.ft||'')||g.ft<w.fi)g.ft=w.ft||HOY;const c=finCalc(w,g),fila=(a,m,tot)=>`<tr${tot?' class="tot"':''}><td>${tot?'<strong>'+a+'</strong>':a}</td><td class="n">${tot?'<strong>'+CLP(m)+'</strong>':CLP(m)}</td></tr>`;
  return card('Datos del término',`<div class="cb"><div class="form">${fl('Trabajador',sl('fin.id',w.id,T.map(x=>[x.id,x.n]),{l:'Trabajador'}))}${fl('Fecha de término',inp('fin.ft',g.ft,{type:'date',l:'Fecha de término',lr:1}))}${fl('Causal',sl('fin.causal',g.causal,Object.entries(CAUS),{l:'Causal de término'}))}</div>
-  <div class="row" style="margin-top:12px"><label class="cl">${chk('fin.aviso',g.aviso,'Se avisó con 30 días de anticipación')} Se avisó con 30 días de anticipación</label><label class="cl">${chk('fin.colmov',g.colmov,'Incluir colación y movilización en la base')} Incluir colación y movilización en la base</label></div></div>`)+
+  <div class="row" style="margin-top:12px"><label class="cl">${chk('fin.aviso',g.aviso,'Se avisó con 30 días de anticipación')} Se avisó con 30 días de anticipación</label><label class="cl">${chk('fin.colmov',g.colmov,'Incluir colación y movilización en la base')} Incluir colación y movilización en la base</label>${g.causal==='161'&&c.ias?`<label class="cl">${chk('fin.d13',g.d13,'Descontar el aporte del empleador al seguro de cesantía')} Descontar el aporte del empleador al seguro de cesantía (art. 13 Ley 19.728)</label>`:''}</div></div>`)+
  `<article class="paper">${docHead('Borrador de finiquito',fdn(g.ft),null,'Término')}<div class="ph2"><div class="small"><strong>Trabajador:</strong> ${esc(w.n)}<br><strong>RUT:</strong> ${esc(w.rut)}<br><strong>Cargo:</strong> ${esc(w.cargo)}</div><div class="small"><strong>Ingreso:</strong> ${fdn(w.fi)} · <strong>Término:</strong> ${fdn(g.ft)}<br><strong>Contrato:</strong> ${CONTN[w.con]}<br><strong>Causal:</strong> ${CAUS[g.causal]}</div></div>
  <div class="tbw"><table><thead><tr><th scope="col">Concepto</th><th scope="col" class="n">Monto</th></tr></thead><tbody>
   ${fila(`Indemnización por años de servicio: ${c.ias} ${c.ias===1?'año':'años'} × ${CLP(c.base)}${c.ias?'':` <span class="sub">${g.causal!=='161'?'No corresponde por esta causal.':w.con!=='ind'?'No corresponde en contratos a plazo fijo, obra o faena.':'Menos de un año de servicio.'}</span>`}`,c.mIas)}
   ${fila(`Indemnización sustitutiva del aviso previo${c.aviso?'':` <span class="sub">${g.causal!=='161'?'No corresponde por esta causal.':'Se avisó con 30 días.'}</span>`}`,c.aviso)}
   ${fila(`Vacaciones pendientes: ${fmtD(c.hab)} días hábiles = ${fmtD(c.cor)} días corridos × ${CLP(Math.round(c.rem/30))}<span class="sub">Saldo ${fmtD(c.v.saldo)} + ${fmtD(c.frac)} del último mes (${c.dFr} ${c.dFr===1?'día':'días'} desde el último mes completo).</span>`,c.fer)}
+  ${c.d13?fila(`Descuento art. 13 Ley 19.728: aporte del empleador a la cuenta individual de cesantía<span class="sub">Estimado con ${c.m13} ${c.m13===1?'liquidación':'liquidaciones'} en Ruta (1,6 % de la base), sin rentabilidad. Pide el monto exacto a la AFC. Si un juez declara injustificado el despido, el descuento se devuelve.</span>`,-c.d13):''}
   ${fila('Total del borrador',c.tot,1)}</tbody></table></div>
+ ${c.rec168?`<p class="small" style="margin-top:10px"><strong>Si un juez declara injustificado el término (art. 168):</strong> indemnización por años de servicio ${CLP(c.rec168.ias)} + recargo de ${c.rec168.p} %${g.causal==='160'?' (hasta 100 % por las causales del n.º 1, 5 y 6)':''} = ${CLP(Math.round(c.rec168.ias*(1+c.rec168.p/100)))}${c.rec168.aviso?`, más el aviso previo de ${CLP(c.rec168.aviso)}`:''}. Es solo una referencia: no se suma al borrador.</p>`:''}
  <p class="small" style="margin-top:14px">Servicio: ${Math.floor(c.mes/12)} años y ${c.resto} meses. Última remuneración mensual: ${CLP(c.rem)} (sueldo base${c.grat?' + gratificación':''}${g.colmov?' + colación y movilización':''}); para las indemnizaciones se usa con tope de 90 UF (${CLP(c.tope)}). Tope de 11 años; la fracción de más de 6 meses cuenta como año.<br>
  <span class="muted">No incluye el sueldo de los días trabajados del último mes (va en su liquidación), recargos por despido injustificado ni descuentos legales que correspondan a la compensación de vacaciones. Para pasar las vacaciones a días corridos se cuentan como hábiles los días de lunes a viernes que no son feriado nacional${c.ferSin?'; Ruta no tiene los feriados de ese año: revísalos a mano':''}.</span></p>
  <p class="wm">Borrador en prueba: revísalo con tu contador o abogado. El finiquito se firma y ratifica ante un ministro de fe (notario, inspección del trabajo o en línea en la Dirección del Trabajo).</p></article>`}
@@ -2289,6 +2308,8 @@ const SCAN={
   /* el mismo producto puede venir en varias líneas: suma en la primera que no esté completa */
   const r=L.find(r=>!r._s||(+r.q||0)<pp(r).q-pp(r).r)||L[0];if(!r)return toast('e',`${MAT(m).d} no viene en esta orden.`);
   const p=o.pos.find(q=>q.p===r.pp),pend=p.q-p.r,cur=r._s?(+r.q||0):0,nq=cur+k.mult,lt=k.lote&&MAT(m).lot&&has('lotes');
+  /* si ya se escanearon unidades sin lote, no se les puede asignar este lote de golpe */
+  if(lt&&!r._l&&cur>0)return toast('e',`Ya escaneaste ${N(cur)} de ${MAT(m).d} sin lote. Este escaneo no se sumó: escribe el lote de esas unidades en la línea y confirma, o deja la cantidad en cero y escanéalas de nuevo con su código de lote.`);
   if(lt&&r._l&&r._l!==k.lote)return toast('e',`Esta recepción ya tiene el lote ${r._l} de ${MAT(m).d}. Recibe un lote a la vez: confirma y vuelve a escanear el lote ${k.lote}.`);
   if(nq>pend)return toast('e',`De ${MAT(m).d} faltaban ${qty(m,pend)} y ya llevas ${N(cur)}. Este escaneo no se sumó. Si llegó de más, recibe lo pedido y registra el resto como entrada sin orden.`);
   const pre=!r._s&&(+r.q||0)>0;r.q=nq;r._s=true;let t='';if(lt){r.lote=k.lote;r._l=k.lote;if(k.venc)r.venc=k.venc;t=` · lote ${k.lote}${k.venc?', vence '+fdl(k.venc):''}`}
