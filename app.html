@@ -1746,11 +1746,13 @@ const DTE=(()=>{
  function totales(d){const exe=d.td===34;let afe=0,ex=0;for(const it of d.items){const m=Math.round((+it.qty)*(+it.prc));if(exe||it.exe)ex+=m;else afe+=m}
   const iva=Math.round(afe*0.19);return{neto:afe,exe:ex,iva,total:afe+iva+ex}}
  /* d = {td, folio, fecha, emisor:{rut,rs,giro,acteco:[],dir,cmna,tel,mail}, receptor:{rut,rs,giro,dir,cmna}, items:[{cod,nom,qty,prc,und}], refs:[{tpo,folio,fch,cod,razon}], fmaPago, venc, traslado, dest:{dir,cmna}} */
- /* timbre electrónico (TED): se firma con la llave del CAF, no necesita el certificado */
- function timbre(d,cafd,ts){ts=ts||ahora();const T=totales(d);if(!d.items.length)throw new Error('lineas');if(cafd.td!==d.td||d.folio<cafd.d||d.folio>cafd.h)throw new Error('folio');
+ /* timbre electrónico (TED): el DD (datos del documento con su CAF) se firma con la llave del CAF, no necesita el certificado.
+    timbreDD arma el DD y el texto exacto que se firma; con cuenta en línea lo firma el servidor (la llave no está en el navegador) */
+ function timbreDD(d,cafd,ts){ts=ts||ahora();const T=totales(d);if(!d.items.length)throw new Error('lineas');if(cafd.td!==d.td||d.folio<cafd.d||d.folio>cafd.h)throw new Error('folio');
   const dd=el('DD',[],[el('RE',[],d.emisor.rut),el('TD',[],d.td),el('F',[],d.folio),el('FE',[],d.fecha),el('RR',[],d.receptor.rut),el('RSR',[],cut(d.receptor.rs,40)),el('MNT',[],T.total),el('IT1',[],cut(d.items[0].nom,40)),parse(cafd.caf),el('TSTED',[],ts)]);
-  const frmt=rsaSha1(F().pki.privateKeyFromPem(cafd.pem),c14n(dd,{},true).replace(/>\s+</g,'><'),false);
-  return{ted:ser(el('TED',[['version','1.0']],[dd,el('FRMT',[['algoritmo','SHA1withRSA']],frmt)])),ts,total:T.total}}
+  return{dd,s:c14n(dd,{},true).replace(/>\s+</g,'><'),ts,total:T.total}}
+ const tedFin=(t,frmt)=>ser(el('TED',[['version','1.0']],[t.dd,el('FRMT',[['algoritmo','SHA1withRSA']],frmt)]));
+ function timbre(d,cafd,ts){const t=timbreDD(d,cafd,ts);return{ted:tedFin(t,rsaSha1(F().pki.privateKeyFromPem(cafd.pem),t.s,false)),ts:t.ts,total:t.total}}
  function documento(d,cafd,cer,ts,tedXml){ts=ts||ahora();const E=d.emisor,R=d.receptor,T=totales(d),id=`F${d.folio}T${d.td}`;
   if(!d.items.length||d.items.length>60)throw new Error('lineas');if(cafd.td!==d.td||d.folio<cafd.d||d.folio>cafd.h)throw new Error('folio');
   const idDoc=el('IdDoc',[],[el('TipoDTE',[],d.td),el('Folio',[],d.folio),el('FchEmis',[],d.fecha),d.td===52?el('TipoDespacho',[],d.despacho||2):null,d.td===52?el('IndTraslado',[],d.traslado||1):null,d.fmaPago&&d.td!==52?el('FmaPago',[],d.fmaPago):null,d.venc&&d.td===33||d.venc&&d.td===34?el('FchVenc',[],d.venc):null]);
@@ -1815,7 +1817,7 @@ const DTE=(()=>{
   const root=el('EnvioRecibos',[['xmlns',NS],['xmlns:xsi',XSI],['xsi:schemaLocation',NS+' EnvioRecibos_v10.xsd'],['version','1.0']],[set]);
   root.c.push(firma('#SetDteRecibidos',sha1b64(c14n(set,inh)),cer,inh));
   return'<?xml version="1.0" encoding="ISO-8859-1"?>\n'+ser(root)}
- return{NS,lat,cut,el,c14n,ser,parse,kid,path,txt,cert,caf,timbre,documento,sobre,token,totales,bytes,ahora,rsaSha1,sha1b64,leer,respuesta,recibos}})();
+ return{NS,lat,cut,el,c14n,ser,parse,kid,path,txt,cert,caf,timbre,timbreDD,tedFin,documento,sobre,token,totales,bytes,ahora,rsaSha1,sha1b64,leer,respuesta,recibos}})();
 
 /* ---------- facturación electrónica: integración con Ruta ---------- */
 /* librerías que se cargan solo al usarlas (firma y código de barras del timbre) */
@@ -1854,14 +1856,35 @@ function refDte(k,n,razon,cod){const d=dteDe(k,n);return d?{tpo:String(d.td),fol
 /* crea el documento electrónico: toma el folio al tiro y el timbre se calcula enseguida */
 function dteNuevo(td,k,n,o){if(!siiOn())return null;const fs=folioSig(td);if(fs.e)return null;const cli=o.cli,r=recDe(cli);
  const d={td,folio:fs.f,fecha:HOY,emisor:emiDe(),receptor:r,items:itemsDe(o.lines),refs:(o.refs||[]).filter(Boolean),fmaPago:o.fma||null,venc:o.venc||null,dest:o.dest||null};
- const neto=d.items.reduce((a,i)=>a+Math.round(i.qty*i.prc),0),x={td,f:fs.f,k,n,fe:HOY,cli,rs:r.rs,mnt:neto+Math.round(neto*IVA),est:'borrador',d};
+ const neto=d.items.reduce((a,i)=>a+Math.round(i.qty*i.prc),0),x={td,f:fs.f,k,n,fe:HOY,cli,rs:r.rs,mnt:neto+Math.round(neto*IVA),est:'borrador',d,tsT:DTE.ahora()};
  (S.dte=S.dte||[]).push(x);log(`${DTEN[td]} N° ${fs.f} creada para ${r.rs}.`);setTimeout(dteTimbrar,0);return x}
 let TIMB=false;
 async function dteTimbrar(){if(TIMB)return;const L=(S.dte||[]).filter(x=>x.est==='borrador');if(!L.length)return;TIMB=true;
- try{await lib('forge');let n=0;for(const x of L){const c=cafDe(x.td,x.f);if(!c)continue;try{const r=DTE.timbre(x.d,c);x.ted=r.ted;x.ts=r.ts;x.est='timbrado';n++}catch(e){console.error(e);x.err='No se pudo timbrar: '+e.message}}
-  if(n){save();render();if(CERT&&CUENTA()&&ROLE()==='admin')dteEnviar(true)}}
+ const nube=CUENTA();let n=0,mov=0,av='';
+ try{if(!nube)await lib('forge');
+  for(const x of L){if(!cafDe(x.td,x.f))continue;
+   try{if(nube){mov+=await timbrarNube(x);n++}else{const r=DTE.timbre(x.d,cafDe(x.td,x.f),x.tsT);x.ted=r.ted;x.ts=r.ts;x.est='timbrado';n++}}
+   catch(e){if(!e.code)console.error(e);x.err='No se pudo timbrar: '+e.message;av=e.message}}
+  if(n||mov||av){save();render()}
+  if(av)toast('w',`No se pudo timbrar ${n?'algún documento':'el documento'}: ${av} Se volverá a intentar al abrir Ruta.`);
+  if(n&&CERT&&nube&&ROLE()==='admin')dteEnviar(true)}
  catch(e){toast('w','No se pudo cargar la firma electrónica. Revisa tu conexión: el timbre se calculará cuando vuelvas a abrir Ruta.')}
  finally{TIMB=false}}
+/* con cuenta en línea el timbre lo firma el servidor: la llave de los folios no está en el navegador, y el servidor
+   no firma un folio que ya se timbró para otro documento. Si otra persona del equipo lo usó, este documento pasa al
+   siguiente folio libre. Devuelve cuántas veces se cambió el folio. */
+async function timbrarNube(x){let mov=0;x.tsT=x.tsT||DTE.ahora();
+ for(let i=0;i<6;i++){const c=cafDe(x.td,x.f);if(!c)throw new Error(`no hay folios cargados para el N° ${x.f}.`);
+  x.d.folio=x.f;const t=DTE.timbreDD(x.d,c,x.tsT);
+  try{const {frmt}=await siiFn({accion:'timbrar',td:x.td,folio:x.f,dd:t.s});x.ted=DTE.tedFin(t,frmt);x.ts=t.ts;x.est='timbrado';delete x.err;return mov}
+  catch(e){if(e.code!=='folio_usado')throw e;
+   const loc=folioSig(x.td),nf=Math.max(+(e.j&&e.j.libre)||0,loc.f||0);
+   if(!nf||!cafDe(x.td,nf))throw new Error(`se acabaron los folios de ${DTEN[x.td].toLowerCase()}. Pide más en el sitio del SII.`);
+   folioMover(x,nf);mov++}}
+ throw new Error('no se encontró un folio libre.')}
+function folioMover(x,nf){const ant=x.f;
+ for(const y of S.dte||[])if(y!==x&&y.est==='borrador'&&y.d&&y.d.refs)for(const r of y.d.refs)if(r.tpo===String(x.td)&&r.folio===String(ant))r.folio=String(nf);
+ x.f=nf;x.d.folio=nf;log(`${DTEN[x.td]} N° ${ant} pasó a ser N° ${nf}: otra persona del equipo ya había usado ese folio.`)}
 /* certificado digital: solo en este navegador; el archivo puede quedar guardado aquí, la clave nunca */
 let CERT=null,TOKEN=null;
 const CERTK=()=>PFX+'sii-cert';
@@ -1872,8 +1895,10 @@ async function siiFn(body){if(!CUENTA()||!SBC())throw new Error('Para conectarte
  let r;try{r=await SBC().functions.invoke('sii',{body:{...body,empresa_id:NEMP,amb:S.sii.amb||'cert'}})}catch(e){r={error:e}}
  if(r.error){let j={};try{j=await r.error.context.json()}catch(e){}
   const m={sin_sesion:'Tu sesión expiró. Vuelve a entrar.',sin_permiso:'No eres parte de esta empresa.',sii_caido:'Los servidores del SII no están respondiendo. Intenta en unos minutos.',tiempo:'El SII tardó demasiado en responder. Intenta en unos minutos.',red:'No se pudo conectar con el SII. Intenta en unos minutos.',
-   semilla:'El SII no entregó la semilla de autenticación.',token:`El SII rechazó el certificado: ${j.glosa||'revisa que el certificado esté inscrito en el SII y vigente'}.`,envio:`El SII rechazó el envío${j.status?' (estado '+j.status+')':''}${(j.detalle||[]).length?': '+j.detalle.join(' · '):''}.`};
-  throw new Error(m[j.error]||'No se pudo hablar con el SII.')}
+   semilla:'El SII no entregó la semilla de autenticación.',caf:'Ese archivo no es un archivo de folios (CAF) del SII.',llave:'La llave del archivo de folios no calza con su autorización: descárgalo de nuevo desde el SII.',
+   rut:`Esos folios son del RUT ${j.re||''}, no del RUT de tu empresa en Mi empresa.`,solapa:'Esos folios se cruzan con otros que ya estaban cargados.',vencida:'El plan de tu empresa no está activo.',
+   dd:'el timbre no calza con los folios cargados.',sin_caf:'la llave de esos folios no está guardada en línea. Vuelve a subir el archivo de folios (CAF) en Facturación electrónica.',folio_usado:'ese folio ya se usó.',token:`El SII rechazó el certificado: ${j.glosa||'revisa que el certificado esté inscrito en el SII y vigente'}.`,envio:`El SII rechazó el envío${j.status?' (estado '+j.status+')':''}${(j.detalle||[]).length?': '+j.detalle.join(' · '):''}.`};
+  const er=new Error(m[j.error]||'No se pudo hablar con el SII.');er.code=j.error;er.j=j;throw er}
  return r.data}
 async function siiToken(){if(TOKEN&&TOKEN.amb===S.sii.amb&&TOKEN.exp>Date.now())return TOKEN.t;const {semilla}=await siiFn({accion:'semilla'});const {token}=await siiFn({accion:'token',xml:DTE.token(semilla,CERT)});TOKEN={t:token,amb:S.sii.amb,exp:Date.now()+50*60e3};return token}
 const rutEnvia=()=>rutX(CERT&&CERT.rut||S.sii.renv||'');
@@ -1925,7 +1950,7 @@ function vSii(){const C=S.sii||{},g=ui.sii=ui.sii||{amb:C.amb||'cert',nro:C.nro?
   `<div class="form">${guardado?'':`<label class="fl">Archivo del certificado<input class="in" type="file" id="certIn" accept=".pfx,.p12,application/x-pkcs12"></label>`}${fl('Clave del certificado',inp('sii.pass',g.pass,{type:'password',l:'Clave del certificado',max:80}))}${guardado?'':`<label class="cl" style="align-self:end;min-height:42px">${chk('sii.rec',g.rec,'Recordar el archivo en este equipo')} Recordar el archivo en este equipo</label>`}</div>
    <div class="row" style="margin-top:12px"><button class="b p" data-a="certCargar">${guardado?'Usar el certificado guardado':'Cargar certificado'}</button>${guardado?'<button class="b s" data-a="certOlvidar">Olvidar el archivo guardado</button>':''}</div>`}
   <p class="note" style="margin:12px 0 0">El certificado y su clave se usan solo en este navegador para firmar: no se suben a Ruta. La clave se pide cada vez que abres Ruta.</p></div>`)+
- card('3. Folios autorizados (CAF)',`<div class="cb"><p style="margin:0 0 12px">Descárgalos en el sitio del SII (Factura electrónica › Sistema de mercado › Solicitar timbraje) y súbelos aquí. Uno por cada tipo de documento.</p><label class="b s" style="cursor:pointer">Subir archivo de folios (.xml)<input type="file" id="cafIn" accept=".xml,text/xml" style="position:absolute;opacity:0;width:1px;height:1px"></label></div>`+
+ card('3. Folios autorizados (CAF)',`<div class="cb"><p style="margin:0 0 12px">Descárgalos en el sitio del SII (Factura electrónica › Sistema de mercado › Solicitar timbraje) y súbelos aquí. Uno por cada tipo de documento.${CUENTA()?' La llave de los folios queda guardada en línea, protegida: nadie del equipo puede verla ni copiarla.':''}</p><label class="b s" style="cursor:pointer">Subir archivo de folios (.xml)<input type="file" id="cafIn" accept=".xml,text/xml" style="position:absolute;opacity:0;width:1px;height:1px"></label></div>`+
   (cafs.length?tbl('caf',[{k:'td',t:'Documento',f:r=>DTEC[r.td]||'Tipo '+r.td},{k:'d',t:'Folios',f:r=>`${N(r.d)} al ${N(r.h)}`},{k:'us',t:'Usados',n:1},{k:'lib',t:'Disponibles',n:1,f:r=>`<span class="${r.lib<10?'neg':''}">${N(r.lib)}</span>`},{k:'fa',t:'Autorizado',hs:1,f:r=>fdl(r.fa)}],cafs):''))+
  card('4. Probar la conexión',`<div class="cb"><p style="margin:0 0 12px">Comprueba que el SII acepta tu certificado antes de emitir. No envía ningún documento.</p><button class="b" data-a="siiProbar"${CERT?'':' disabled'}>Probar conexión con el SII</button>${CERT?'':'<p class="note" style="margin:8px 0 0">Primero carga tu certificado digital en el paso 2.</p>'}</div>`)+
  card(`Documentos electrónicos${pend?' · '+pend+' por enviar':''}`,(docs.length?tbl('dte',[{k:'f',t:'Documento',f:r=>`<strong>${DTEC[r.td]} ${r.f}</strong><span class="sub">${fdl(r.fe)}${r.track?' · envío '+esc(r.track):''}</span>`},{k:'rs',t:'Cliente'},{k:'mnt',t:'Total',n:1,f:r=>CLP(r.mnt)},{k:'est',t:'Estado',f:r=>chip(...(ESTC[r.est]||['neu',r.est]))+(r.err?`<span class="sub neg">${esc(r.err)}</span>`:'')},{k:'x',t:'',ns:1,f:r=>['firmado','enviado','aceptado','reparo','revisar','rechazado'].includes(r.est)?`<span class="row" style="gap:6px;justify-content:flex-end"><button class="b s" data-a="dteXml" data-v="${r.td}-${r.f}">XML</button>${r.td!==52||rutX(S.cli[r.cli]&&S.cli[r.cli].rut)?`<button class="b s" data-a="dteCli" data-v="${r.td}-${r.f}" title="Sobre firmado para el correo de intercambio del cliente">Para el cliente</button>`:''}</span>`:''}],docs):empty(siiOn()?'Todavía no emites documentos electrónicos. Se crean solos al facturar, despachar o registrar una devolución.':'Cuando actives la emisión, las facturas, guías y notas de crédito se emitirán como documentos electrónicos.')),
@@ -2001,6 +2026,7 @@ async function cafSubir(f){if(ROLE()!=='admin')return;if(f.size>50e3)return toas
  if(!DTEN[c.td])return toast('e',`Ese archivo es para el documento tipo ${c.td}, que Ruta todavía no emite.`);
  if(rutX(c.re)!==emiDe().rut)return toast('e',`Esos folios son del RUT ${c.re}, no de tu empresa (${emiDe().rut||'sin RUT'}).`);
  const C=(S.sii=S.sii||{amb:'cert'}).caf=S.sii.caf||[];if(C.some(x=>x.td===c.td&&!(c.h<x.d||c.d>x.h)))return toast('e','Esos folios ya estaban cargados.');
+ if(CUENTA()){try{await siiFn({accion:'caf_subir',caf:c.caf,pem:c.pem})}catch(e){return toast('e',e.message)}delete c.pem}
  C.push(c);C.sort((a,b)=>a.td-b.td||a.d-b.d);log(`Folios de ${DTEN[c.td].toLowerCase()} cargados: ${c.d} al ${c.h}.`);save();render();toast('s',`Folios ${N(c.d)} al ${N(c.h)} de ${DTEN[c.td].toLowerCase()} cargados.`)}
 document.addEventListener('change',e=>{const el=e.target;if(el.id==='cafIn'&&el.files&&el.files[0]){cafSubir(el.files[0]);el.value=''}if(el.id==='recIn'&&el.files&&el.files[0]){recSubir(el.files[0]);el.value=''}});
 
@@ -2592,7 +2618,7 @@ function flush(){clearTimeout(timer);if(!pend)return;const p=pend;pend=null;uplo
 async function upload(k,j){if(!user||!j)return false;
  if(busy){await new Promise(r=>{const t=setInterval(()=>{if(!busy){clearInterval(t);r()}},100)})}
  busy=true;setE('sync');let res;
- const o=JSON.parse(j),rem=remSacar(o);
+ const o=JSON.parse(j),rem=remSacar(o);await cafMigrar(k,o);
  try{res=await sb.rpc('guardar_datos',{p_empresa:k,p_data:o,p_version:+LS.get(L('ver',k))||0})}catch(e){res={error:e}}
  busy=false;
  if(res.error&&res.error.code==='RU402'){lastErr='plan vencido';setE('venc');return false}
@@ -2603,6 +2629,12 @@ async function upload(k,j){if(!user||!j)return false;
  const row=Array.isArray(res.data)?res.data[0]:res.data;LS.set(L('ver',k),row.version);LS.set(L('sync',k),row.updated_at);if(!pend||pend.k!==k)LS.set(L('dirty',k),'0');
  if(esAdm()&&rem&&!await subirRem(k,rem))return false;
  setE(pend?'sync':'ok');return true}
+/* La llave de los folios (CAF) nunca va en el JSON compartido: la guarda la función «sii» en el servidor (caf_llaves) y la
+   base de datos la quita si llega. Los archivos de folios cargados antes de tener cuenta en línea todavía la traen: se suben. */
+async function cafMigrar(k,o){const C=o.sii&&Array.isArray(o.sii.caf)?o.sii.caf:[];if(!C.some(c=>c&&c.pem))return;
+ if(esAdm())for(const c of C)if(c&&c.pem){let r;try{r=await sb.functions.invoke('sii',{body:{accion:'caf_subir',empresa_id:k,amb:o.sii.amb||'cert',caf:c.caf,pem:c.pem}})}catch(e){r={error:e}}
+  if(r.error)toast('w',`No se pudo guardar en línea la llave de los folios ${N(c.d)} al ${N(c.h)} de ${(DTEN[c.td]||'documento').toLowerCase()}. Vuelve a subir ese archivo de folios en Facturación electrónica.`)}
+ for(const c of C)if(c)delete c.pem;if(k===NEMP&&S&&S.sii&&Array.isArray(S.sii.caf)){for(const c of S.sii.caf)if(c)delete c.pem;save0()}}
 /* Remuneraciones (sueldos y RUT de trabajadores) nunca van en el JSON compartido: se guardan en la tabla «remuneraciones»,
    que solo pueden leer y guardar los administradores de la empresa (RLS y función guardar_remuneraciones). */
 const REMK=['trab','liq','remT'];
@@ -2641,7 +2673,7 @@ async function entrar0(){setE('sync');const r=await sb.rpc('iniciar_cuenta',{p_v
  if(r.error){lastErr=r.error.message;setE('err');return}
  if(!await cargarEquipo())return;
  if(!EQ.empresas.some(e=>e.id===NEMP))NEMP=EQ.empresas[0].id;LS.set(PFX+'nemp',NEMP);
- await cargarMiembros();pulled='';load0();await pull();suscribir();if(!LS.get(PFX+'tour')&&!document.getElementById('nubev'))setTimeout(()=>tour(0),500)}
+ await cargarMiembros();pulled='';load0();await pull();suscribir();setTimeout(dteTimbrar,0);if(!LS.get(PFX+'tour')&&!document.getElementById('nubev'))setTimeout(()=>tour(0),500)}
 async function cargarEquipo(){const r=await sb.from('miembros').select('empresa_id,rol,empresas(nombre,plan,prueba_hasta,pagado_hasta,created_at)').eq('user_id',user.id);
  if(r.error||!r.data||!r.data.length){lastErr=r.error?r.error.message:'sin empresa';setE('err');return false}
  EQ.empresas=r.data.map(x=>({id:x.empresa_id,nombre:x.empresas&&x.empresas.nombre||'Empresa',rol:x.rol,plan:x.empresas&&x.empresas.plan||'empresa',prueba_hasta:x.empresas&&x.empresas.prueba_hasta,pagado_hasta:x.empresas&&x.empresas.pagado_hasta,creada:x.empresas&&x.empresas.created_at})).sort((a,b)=>a.nombre.localeCompare(b.nombre));
@@ -2791,7 +2823,7 @@ function iniciar(){
   if(!u)setE(LS.get(PFX+'nube-no')==='1'?'local':'off');
   primera=false});
  /* volver a intentar cuando vuelve internet */
- window.addEventListener('online',()=>{if(user){if(pend)flush();else if(E==='err')(NEMP&&EQ.yo?pull():entrar())}});
+ window.addEventListener('online',()=>{if(user){if(pend)flush();else if(E==='err')(NEMP&&EQ.yo?pull():entrar());setTimeout(dteTimbrar,1500)}});
  window.addEventListener('beforeunload',e=>{if(pend){flush();e.preventDefault();e.returnValue=''}});
  /* si los avisos en vivo fallan: al volver a la pestaña o abrir Usuarios, se revisa si hay cambios del equipo */
  document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&user&&NEMP&&EQ.yo&&!pend&&!busy){pull();cargarMiembros()}});
