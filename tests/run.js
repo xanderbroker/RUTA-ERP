@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /* Pruebas de navegador de Ruta ERP (Playwright, sin dependencias nuevas).
    Uso:  node tests/run.js            → todas
-         node tests/run.js humo       → solo las de un grupo (humo | tactil | sitio | remuneraciones | archivos)
+         node tests/run.js humo       → solo las de un grupo (humo | tactil | sitio | remuneraciones | archivos | folios)
    Sirve una copia de app.html con un gancho de prueba (window.__t) desde una carpeta temporal:
    el app.html del repositorio no se modifica. Sale con código 1 si alguna prueba falla. */
 const fs = require('fs'), os = require('os'), path = require('path'), http = require('http');
@@ -16,7 +16,7 @@ function copiaConGancho() {
   const s = fs.readFileSync(path.join(RAIZ, 'app.html'), 'utf8');
   const i = s.lastIndexOf('}\n\n</script>');
   if (i < 0) throw new Error('No encontré el cierre del script principal en app.html');
-  const gancho = 'window.__t={get S(){return S},liqCalc,go,render,ui,R,remArch,remT,remGenMes,TREM};\n';
+  const gancho = 'window.__t={get S(){return S},set S(v){S=v},liqCalc,go,render,ui,R,remArch,remT,remGenMes,TREM,dteTimbrar,DTE,setSii:f=>{siiFn=f}};\n';
   fs.writeFileSync(path.join(TMP, 'app.html'), s.slice(0, i) + gancho + s.slice(i));
 }
 
@@ -233,12 +233,60 @@ async function archivos(b, base) {
   await ctx.close();
 }
 
+/* ---------- folios: con cuenta en línea el timbre lo firma el servidor (aquí, uno simulado) ---------- */
+async function folios(b, base) {
+  const { p, ctx, errs } = await abrir(b, base, 1280);
+  const r = await p.evaluate(async () => {
+    const T = window.__t, S = T.S;
+    localStorage.setItem('ruta-v4-auth', '1'); // cuenta en línea (la conexión real no se abre en las pruebas)
+    const caf = (d, h) => `<CAF version="1.0"><DA><RE>76000000-0</RE><RS>EMPRESA</RS><TD>33</TD><RNG><D>${d}</D><H>${h}</H></RNG><FA>2026-12-01</FA><RSAPK><M>TU9E</M><E>Aw==</E></RSAPK><IDK>100</IDK></DA><FRMA algoritmo="SHA1withRSA">eA==</FRMA></CAF>`;
+    S.sii = { on: true, amb: 'cert', caf: [{ td: 33, re: '76000000-0', d: 1, h: 50, caf: caf(1, 50) }] };
+    // servidor simulado: el folio 5 ya lo timbró otra persona con otro documento; el 20 no tiene llave en el servidor
+    const usados = new Map([[5, 'otro documento']]), pedidos = [];
+    T.setSii(async x => {
+      pedidos.push(x.accion + ':' + x.folio);
+      const MSG = { sin_caf: 'la llave de esos folios no está guardada en línea.', folio_usado: 'ese folio ya se usó.' };
+      const err = (code, j) => { const e = new Error(MSG[code] || code); e.code = code; e.j = j || {}; return e }; // como siiFn
+      if (x.accion !== 'timbrar') throw err('accion');
+      if (x.folio === 20) throw err('sin_caf');
+      const h = usados.get(x.folio);
+      if (h && h !== x.dd) { let l = x.folio; while (usados.has(l)) l++; throw err('folio_usado', { libre: l }) }
+      usados.set(x.folio, x.dd); return { frmt: 'RklSTUE=' };
+    });
+    const doc = (f, n, refs) => ({ td: 33, f, k: 'fac', n, fe: '2026-12-02', cli: 'x', rs: 'Cliente', mnt: 1190, est: 'borrador', tsT: '2026-12-02T10:00:00',
+      d: { td: 33, folio: f, fecha: '2026-12-02', emisor: { rut: '76000000-0', rs: 'E', giro: 'G', acteco: ['463020'], dir: 'D', cmna: 'C' },
+        receptor: { rut: '11111111-1', rs: 'R', giro: 'G', dir: 'D', cmna: 'C' }, items: [{ nom: 'P', qty: 1, prc: 1000 }], refs: refs || [] } });
+    const a = doc(5, 'T1'), nc = doc(9, 'T2', [{ tpo: '33', folio: '5', fch: '2026-12-02', cod: 1, razon: 'Anula' }]);
+    S.dte = [a, nc];
+    await T.dteTimbrar();
+    const o = { aF: a.f, aDF: a.d.folio, aEst: a.est, aTed: a.ted || '', ncEst: nc.est, ncRef: nc.d.refs[0].folio, ncF: nc.f, log: JSON.stringify(S.log || []), srv10: usados.get(10) || '', pedidos: pedidos.join(',') };
+    // reintento del mismo documento (por ejemplo, se cortó internet antes de guardar): el servidor reconoce el mismo timbre
+    a.est = 'borrador'; delete a.ted; await T.dteTimbrar(); o.reF = a.f; o.reEst = a.est;
+    const c = doc(20, 'T3'); S.dte.push(c); await T.dteTimbrar(); o.cEst = c.est; o.cErr = c.err || '';
+    o.sinLlave = !JSON.stringify(S.sii).includes('RSASK') && !JSON.stringify(S.sii).includes('pem');
+    localStorage.removeItem('ruta-v4-auth');
+    return o;
+  });
+  prueba('Folio usado por otra persona: el documento pasa al siguiente libre', r.aF === 10 && r.aDF === 10 && r.aEst === 'timbrado', `folio ${r.aF}, ${r.aEst} · pedidos ${r.pedidos}`);
+  prueba('El siguiente libre no choca con folios ya usados en este navegador', r.ncF === 9 && r.ncEst === 'timbrado', `${r.ncF} ${r.ncEst}`);
+  prueba('El timbre trae el folio nuevo y la firma del servidor', /<F>10<\/F>/.test(r.aTed) && /<FRMT algoritmo="SHA1withRSA">RklSTUE=<\/FRMT>/.test(r.aTed));
+  prueba('El servidor guardó el folio 10 con el DD de este documento', /<F>10<\/F>/.test(r.srv10));
+  prueba('La nota de crédito en borrador apunta al folio nuevo', r.ncRef === '10', r.ncRef);
+  prueba('El cambio de folio queda en el historial', /pasó a ser N° 10/.test(r.log));
+  prueba('Reintentar el mismo documento conserva su folio', r.reF === 10 && r.reEst === 'timbrado', `${r.reF} ${r.reEst}`);
+  prueba('Sin la llave en el servidor: queda en borrador y avisa', r.cEst === 'borrador' && /llave/.test(r.cErr), r.cErr);
+  prueba('La llave del CAF no está en los datos de la empresa', r.sinLlave);
+  const js = errs.filter(e => !/Failed to load resource/.test(e));
+  prueba('Folios sin errores de JavaScript', !js.length, js.join(' | '));
+  await ctx.close();
+}
+
 (async () => {
   copiaConGancho();
   const srv = await servir(), base = 'http://127.0.0.1:' + srv.address().port;
   // el entorno puede tener un proxy de salida: el servidor local se pide directo
   const b = await chromium.launch({ args: ['--proxy-bypass-list=127.0.0.1;localhost'] });
-  const G = { humo, tactil, sitio, remuneraciones, archivos };
+  const G = { humo, tactil, sitio, remuneraciones, archivos, folios };
   try {
     for (const [k, f] of Object.entries(G)) if (!GRUPO || GRUPO === k) await f(b, base);
   } finally { await b.close(); srv.close(); fs.rmSync(TMP, { recursive: true, force: true }) }
