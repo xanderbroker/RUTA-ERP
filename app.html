@@ -2624,7 +2624,7 @@ async function upload(k,j){if(!user||!j)return false;
  if(res.error&&res.error.code==='RU402'){lastErr='plan vencido';setE('venc');return false}
  if(res.error&&res.error.code==='RU409'){conflicto(k,j);return false}
  if(res.error&&res.error.code==='RU403'){LS.set(L('copia',k),j);LS.set(L('dirty',k),'0');await pull(true);
-  toast('e',/historial/.test(res.error.message)?'El historial de auditoría no se puede cambiar ni borrar. Se cargó la versión guardada.':`Tu rol (${EQ.yo?ROLN[EQ.yo.rol]:''}) no permite ese cambio, así que no se guardó. Se cargó la versión guardada.`);return false}
+  toast('e',/historial/.test(res.error.message)?'El historial de auditoría no se puede cambiar ni borrar. Se cargó la versión guardada.':/movimientos|stock/.test(res.error.message)?'Ese cambio borraba movimientos de bodega que ya registró el equipo, o cambiaba el stock sin un movimiento, y descuadraría el inventario: no se guardó. Se cargó la versión guardada; vuelve a hacer tu último cambio.':`Tu rol (${EQ.yo?ROLN[EQ.yo.rol]:''}) no permite ese cambio, así que no se guardó. Se cargó la versión guardada.`);return false}
  if(res.error){lastErr=res.error.message||String(res.error);setE('err');if(!pend)pend={k,j};clearTimeout(timer);timer=setTimeout(flush,15000);return false}
  const row=Array.isArray(res.data)?res.data[0]:res.data;LS.set(L('ver',k),row.version);LS.set(L('sync',k),row.updated_at);if(!pend||pend.k!==k)LS.set(L('dirty',k),'0');
  if(esAdm()&&rem&&!await subirRem(k,rem))return false;
@@ -2791,6 +2791,9 @@ function menu(){const k=K(),last=LS.get(L('sync',k)),copia=LS.get(L('copia',k));
  d.querySelector('[data-m=salir]').onclick=salir;
  const c=d.querySelector('[data-m=copia]');if(c)c.onclick=()=>{let data;try{data=JSON.parse(copia)}catch(e){}
   if(!data||!data.mats){toast('e','La copia está dañada y no se puede usar.');return}
+  /* la copia no puede borrar movimientos de bodega que el equipo registró después: descuadraría el stock (la base de datos también lo impide) */
+  const ns=new Set((data.docs||[]).map(x=>x.n)),faltan=(S.docs||[]).filter(x=>!ns.has(x.n));
+  if(faltan.length){toast('e',`No se puede usar la copia: no tiene ${faltan.length===1?'el movimiento '+faltan[0].n:faltan.length+' movimientos de bodega'} que el equipo registró después, y el stock quedaría descuadrado. Vuelve a hacer tus cambios sobre la versión actual.`);return}
   LS.set(L('copia',k),LS.get(L('d',k)));aplicar(data);save();cerrar();toast('i','Volviste a la copia anterior. La versión que tenías quedó como copia, por si la necesitas.')}}
 
 async function salir(){cerrar();flush();while(busy)await new Promise(r=>setTimeout(r,100));
