@@ -2,7 +2,9 @@
 // La firma de los documentos se hace en el navegador con el certificado del usuario: esta función lleva al SII lo que
 // ya viene firmado (semilla firmada y sobres EnvioDTE) y devuelve la respuesta.
 // Además guarda las llaves de los CAF (caf_subir) y firma el timbre de cada documento (timbrar): la llave de los folios
-// nunca vuelve al navegador, y un folio solo se timbra para un documento. Solo la pueden usar los miembros de la empresa.
+// nunca vuelve al navegador, y un folio solo se timbra para un documento. También registra en el SII la aceptación o el
+// reclamo de las facturas de proveedores (reclamo) y consulta cuándo las recibió el SII (recepcion). Solo la pueden usar
+// los miembros de la empresa.
 import { createClient } from "npm:@supabase/supabase-js@2";
 import forge from "npm:node-forge@1.4.4";
 
@@ -73,6 +75,42 @@ async function soap(host: string, servicio: string, metodo: string, args: Record
   if (r.status >= 500 && !ret) throw new Error("sii_caido");
   return unesc(ret);
 }
+
+/* ---------- registro de aceptación y reclamo de documentos recibidos (Ley 19.983, servicio RegistroReclamoDTE) ---------- */
+const RECLAMO: Record<string, string> = {
+  cert: "https://ws2.sii.cl/WSREGISTRORECLAMODTECERT/registroreclamodteservice",
+  prod: "https://ws1.sii.cl/WSREGISTRORECLAMODTE/registroreclamodteservice",
+};
+const NS_RECLAMO = "http://ws.registroreclamodte.diii.sii.cl";
+const nsCache: Record<string, string> = {};
+// el espacio de nombres se toma del WSDL publicado por el SII; si no responde, se usa el conocido
+async function nsReclamo(u: string) {
+  if (nsCache[u]) return nsCache[u];
+  try {
+    const r = await llamar(u + "?wsdl", { headers: { "User-Agent": UA } }, 10000);
+    const m = r.txt.match(/targetNamespace="([^"]+)"/);
+    if (r.status === 200 && m) return (nsCache[u] = m[1]);
+  } catch { /* se usa el conocido */ }
+  return NS_RECLAMO;
+}
+// llamada document/literal con el token de la sesión SII en la cookie TOKEN
+async function reclamoWs(amb: string, metodo: string, args: Record<string, string>, token: string): Promise<{ falla?: string; txt: string }> {
+  const u = RECLAMO[amb], ns = await nsReclamo(u);
+  const cuerpo = `<?xml version="1.0" encoding="UTF-8"?><soapenv:Envelope xmlns:soapenv="http://schemas.xmlsoap.org/soap/envelope/" xmlns:ws="${ns}"><soapenv:Body><ws:${metodo}>` +
+    Object.entries(args).map(([k, v]) => `<${k}>${esc(v)}</${k}>`).join("") + `</ws:${metodo}></soapenv:Body></soapenv:Envelope>`;
+  const r = await llamar(u, {
+    method: "POST",
+    headers: { "Content-Type": "text/xml; charset=utf-8", "SOAPAction": '""', "Cookie": `TOKEN=${token}`, "User-Agent": UA },
+    body: cuerpo,
+  });
+  const falla = unesc(tag(r.txt, "faultstring"));
+  if (falla) return { falla, txt: "" };
+  if (r.status >= 500) throw new Error("sii_caido");
+  return { txt: r.txt };
+}
+// tipos que se aceptan o reclaman en el registro del SII (facturas); guías y notas no pasan por él
+const TIPOS_RECLAMO = [33, 34, 43, 46];
+const ACCIONES = ["ACD", "RCD", "ERM", "RFP", "RFT"];
 
 Deno.serve(async (req: Request) => {
   const h = cabeceras(req.headers.get("Origin"));
@@ -187,6 +225,27 @@ Deno.serve(async (req: Request) => {
         estado: tag(x, "ESTADO"), glosa: tag(x, "GLOSA"), err_code: tag(x, "ERR_CODE"), num_atencion: tag(x, "NUM_ATENCION"),
         tipos: tipos.map((t, i) => ({ tipo: t, informados: +inf[i] || 0, aceptados: +ac[i] || 0, rechazados: +re[i] || 0, reparos: +rp[i] || 0 })),
       });
+    }
+    /* ---------- documentos de proveedores: aceptar o reclamar en el registro del SII (solo administradores) ---------- */
+    if (accion === "reclamo" || accion === "recepcion") {
+      if (m.data.rol !== "admin") return res(403, { error: "sin_permiso" });
+      const token = String(b.token ?? ""), emisor = String(b.rut_emisor ?? "").replace(/[.\s]/g, "").toUpperCase();
+      const td = Number(b.td), folio = Number(b.folio), acc = String(b.accion_doc ?? "");
+      if (!/^[\w.-]{6,80}$/.test(token) || !rutOk(emisor) || !TIPOS_RECLAMO.includes(td) || !Number.isSafeInteger(folio) || folio < 1) return res(400, { error: "datos" });
+      if (accion === "reclamo" && !ACCIONES.includes(acc)) return res(400, { error: "datos" });
+      const [rc, dc] = emisor.split("-");
+      const args: Record<string, string> = { rutEmisor: rc, dvEmisor: dc, tipoDoc: String(td), folio: String(folio) };
+      if (accion === "reclamo") args.accionDoc = acc;
+      const x = await reclamoWs(String(b.amb), accion === "reclamo" ? "ingresarAceptacionReclamoDoc" : "consultarFechaRecepcionSii", args, token);
+      if (x.falla !== undefined) return res(502, { error: "reclamo", glosa: x.falla.slice(0, 200) });
+      if (accion === "recepcion") {
+        // el SII responde DD-MM-AAAA HH:MM:SS; vacío si aún no lo recibe
+        const f = x.txt.match(/(\d{2})-(\d{2})-(\d{4})[ T](\d{2}:\d{2}:\d{2})/);
+        return res(200, { fecha: f ? `${f[3]}-${f[2]}-${f[1]}T${f[4]}` : null });
+      }
+      const cod = tag(x.txt, "codResp");
+      if (!/^\d{1,3}$/.test(cod)) return res(502, { error: "reclamo", glosa: "respuesta sin código" });
+      return res(200, { cod: +cod, glosa: unesc(tag(x.txt, "descResp")).slice(0, 300) });
     }
     return res(400, { error: "accion" });
   } catch (e) {
