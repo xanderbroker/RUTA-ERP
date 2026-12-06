@@ -16,7 +16,7 @@ function copiaConGancho() {
   const s = fs.readFileSync(path.join(RAIZ, 'app.html'), 'utf8');
   const i = s.lastIndexOf('}\n\n</script>');
   if (i < 0) throw new Error('No encontré el cierre del script principal en app.html');
-  const gancho = 'window.__t={get S(){return S},set S(v){S=v},liqCalc,go,render,ui,R,remArch,remT,remGenMes,TREM,dteTimbrar,DTE,setSii:f=>{siiFn=f},setCert:c=>{CERT=c},setTok:t=>{TOKEN=t},recSubir,ACT_SII,rutN};\n';
+  const gancho = 'window.__t={get S(){return S},set S(v){S=v},liqCalc,go,render,ui,R,remArch,remT,remGenMes,TREM,dteTimbrar,DTE,setSii:f=>{siiFn=f},setCert:c=>{CERT=c},setTok:t=>{TOKEN=t},recSubir,ACT_SII,rutN,finCalc,licMes,remDias,habiles,ferSin,afc11,recACxp,f29Mes,SCAN};\n';
   fs.writeFileSync(path.join(TMP, 'app.html'), s.slice(0, i) + gancho + s.slice(i));
 }
 
@@ -83,6 +83,17 @@ async function humo(b, base) {
     prueba(`${W}px: sin errores de JavaScript`, !errs.length, errs.join(' | '));
     await ctx.close();
   }
+  // escaneo: el mismo producto en dos líneas se suma en la primera línea que falta
+  const { p, ctx } = await abrir(b, base, 1280);
+  const sc = await p.evaluate(() => {
+    const T = window.__t, S = T.S, ui = T.ui, m = S.mats[0].m;
+    S.en.push({ n: 'PRUEBA', va: '', a: '0001', pos: [{ p: 1, m, q: 2 }, { p: 2, m, q: 1 }] });
+    ui.sel.en = 'PRUEBA'; ui.pick.PRUEBA = { 1: 2, 2: 1 }; ui.pickS = ui.pickS || {};
+    for (let i = 0; i < 4; i++) T.SCAN.pick({ m, mult: 1 });
+    const o = [ui.pick.PRUEBA[1], ui.pick.PRUEBA[2], !!ui.pickS['PRUEBA|2']]; S.en.pop(); return o;
+  });
+  prueba('Escaneo: el mismo producto en dos líneas completa la primera y sigue con la segunda (el 4.º se rechaza)', sc.join() === '2,1,true', sc.join(' / '));
+  await ctx.close();
 }
 
 /* ---------- sitio: página pública, íconos, vista previa al compartir y modo sin conexión ---------- */
@@ -177,7 +188,7 @@ async function remuneraciones(b, base) {
     const q = S.liq['2026-11'], tt = JSON.parse(JSON.stringify(q.t)); delete q.t.ss;
     const A2 = T.remArch('2026-11'); o.sinSs = A2.W.every(w => !w.e.length && w.p.some(x => /antes de separar/.test(x))) && A2.P.length === 3; q.t = tt;
     W(1).aus = [...(W(1).aus || []), { t: 'lic', d: '2026-11-10', h: '2026-11-12', n: 0, f: '' }];
-    o.lic = T.remArch('2026-11').W[0].e.some(x => /no coinciden|no está descontada/.test(x)); W(1).aus.pop();
+    o.lic = T.remArch('2026-11').W[0].e.some(x => /no coinciden|no está descontad/.test(x)); W(1).aus.pop();
     T.remGenMes('2026-12'); const nov = S.liq['2026-11']; delete S.liq['2026-11'];
     o.rimaFalta = T.remArch('2026-12').W[1].e.some(x => /mes anterior/.test(x)); S.liq['2026-11'] = nov;
     o.rima = T.remArch('2026-12').P[1].split(';')[91]; delete S.liq['2026-12'];
@@ -203,6 +214,31 @@ async function remuneraciones(b, base) {
   await p.click('[data-a=rtSave]');
   await p.waitForTimeout(150);
   prueba('Tasas legales rechazan una parte negativa del aporte', await p.evaluate(() => !window.__t.S.remT && /negativa/.test(document.body.innerText)));
+  const k = await p.evaluate(() => {
+    const T = window.__t, S = T.S, o = {}, w = (aus, x = {}) => ({ fi: '2020-01-01', con: 'ind', base: 600000, gra: false, aus, ...x });
+    o.feb = [T.licMes(w([{ t: 'lic', d: '2026-02-01', h: '2026-02-28' }]), '2026-02'), T.remDias(w([{ t: 'lic', d: '2026-02-01', h: '2026-02-28' }]), '2026-02')];
+    o.feb2 = T.licMes(w([{ t: 'lic', d: '2026-02-15', h: '2026-03-03' }]), '2026-02');
+    o.mar = T.licMes(w([{ t: 'lic', d: '2026-02-15', h: '2026-03-03' }]), '2026-03');
+    o.permisos = [T.remDias(w([{ t: 'psg', d: '2026-11-10', h: '2026-11-12' }]), '2026-11'), T.remDias(w([{ t: 'pcg', d: '2026-11-10', h: '2026-11-12' }]), '2026-11')];
+    o.hab = [T.habiles('2026-09-14', '2026-09-20'), T.habiles('2026-12-21', '2026-12-27'), T.ferSin('2026-12-28', '2027-01-04'), T.ferSin('2027-12-28', '2028-01-04')];
+    const a = { con: 'ind', fi: '2015-03-10' }; o.a11 = [T.afc11(a, '2026-03'), T.afc11(a, '2026-04'), T.afc11({ ...a, con: 'pf' }, '2026-04')];
+    const t = JSON.parse(JSON.stringify(S.liq['2026-11'].t)), l = { cargas: 0, aft: 'A', dias: 30, base: 800000, afp: 'uno', sal: 'fonasa', con: 'ind', gra: false, fi: '2015-03-10' };
+    const c0 = T.liqCalc(l, t, '2026-11'), c1 = T.liqCalc({ ...l, a11: 1 }, t, '2026-11'); o.afc = [c0.afc, c0.afcE, c1.afc, c1.afcE];
+    const f = T.finCalc(w([], { fi: '2025-01-01' }), { ft: '2026-01-15', causal: '161', aviso: true }); o.fin = [f.v.saldo, f.dFr, f.frac, f.hab, f.cor, f.fer];
+    const f2 = T.finCalc(w([], { fi: '2025-01-01' }), { ft: '2026-09-11', causal: '161', aviso: true }); o.fin2 = [f2.v.saldo, f2.frac, f2.cor];
+    const b0 = T.f29Mes('2026-11').cred, n0 = S.fp.length, x = T.recACxp({ td: 61, f: 5, re: '77654321-7', rs: 'Proveedor', fe: '2026-11-05', neto: 1000, exe: 0, iva: 190, mnt: 1190 });
+    o.nc = [x.m, x.iva, T.f29Mes('2026-11').cred - b0]; S.fp.length = n0;
+    return o;
+  });
+  prueba('Licencia por todo febrero = 30 días (mes comercial), sueldo 0', k.feb[0] === 30 && k.feb[1] === 0, k.feb.join(' / '));
+  prueba('Licencia del 15 de febrero al 3 de marzo: 16 días en febrero y 3 en marzo', k.feb2 === 16 && k.mar === 3, k.feb2 + ' / ' + k.mar);
+  prueba('Permiso sin goce descuenta días; con goce no', k.permisos[0] === 27 && k.permisos[1] === 30, k.permisos.join(' / '));
+  prueba('Días hábiles sin feriados (18 de septiembre y 25 de diciembre)', k.hab[0] === 4 && k.hab[1] === 4 && !k.hab[2] && k.hab[3], k.hab.join(' / '));
+  prueba('Seguro de cesantía: más de 11 años desde el mes siguiente al aniversario', !k.a11[0] && k.a11[1] && !k.a11[2], k.a11.join(' / '));
+  prueba('Seguro de cesantía con 11 años: trabajador 0 %, empleador 0,8 %', k.afc[0] === 4800 && k.afc[1] === 19200 && k.afc[2] === 0 && k.afc[3] === 6400, k.afc.join(' / '));
+  prueba('Finiquito: 15 días + fracción del último mes, sin fines de semana', k.fin.join() === '15,15,0.63,15.63,21.63,432600', k.fin.join(' / '));
+  prueba('Finiquito: 18 de septiembre y 12 de octubre no cuentan como hábiles', k.fin2.join() === '25,0.46,39.46', k.fin2.join(' / '));
+  prueba('Nota de crédito de proveedor resta en cuentas por pagar y en el IVA crédito', k.nc[0] === -1190 && k.nc[1] === -190 && k.nc[2] === -190, k.nc.join(' / '));
   prueba('Casos borde sin errores de JavaScript', !errs.length, errs.join(' | '));
   await ctx.close();
 }
