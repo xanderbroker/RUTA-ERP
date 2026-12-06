@@ -16,7 +16,7 @@ function copiaConGancho() {
   const s = fs.readFileSync(path.join(RAIZ, 'app.html'), 'utf8');
   const i = s.lastIndexOf('}\n\n</script>');
   if (i < 0) throw new Error('No encontré el cierre del script principal en app.html');
-  const gancho = 'window.__t={get S(){return S},set S(v){S=v},liqCalc,go,render,ui,R,remArch,remT,remGenMes,TREM,dteTimbrar,DTE,setSii:f=>{siiFn=f},setCert:c=>{CERT=c},setTok:t=>{TOKEN=t},recSubir,ACT_SII,rutN,finCalc,licMes,remDias,habiles,ferSin,afc11,recACxp,f29Mes,SCAN};\n';
+  const gancho = 'window.__t={get S(){return S},set S(v){S=v},liqCalc,go,render,ui,R,remArch,remT,remGenMes,TREM,dteTimbrar,DTE,setSii:f=>{siiFn=f},setCert:c=>{CERT=c},setTok:t=>{TOKEN=t},recSubir,ACT_SII,rutN,finCalc,licMes,remDias,habiles,ferSin,afc11,recACxp,f29Mes,SCAN,EQ,vRemun,vLiq};\n';
   fs.writeFileSync(path.join(TMP, 'app.html'), s.slice(0, i) + gancho + s.slice(i));
 }
 
@@ -239,6 +239,20 @@ async function remuneraciones(b, base) {
   prueba('Finiquito: 15 días + fracción del último mes, sin fines de semana', k.fin.join() === '15,15,0.63,15.63,21.63,432600', k.fin.join(' / '));
   prueba('Finiquito: 18 de septiembre y 12 de octubre no cuentan como hábiles', k.fin2.join() === '25,0.46,39.46', k.fin2.join(' / '));
   prueba('Nota de crédito de proveedor resta en cuentas por pagar y en el IVA crédito', k.nc[0] === -1190 && k.nc[1] === -190 && k.nc[2] === -190, k.nc.join(' / '));
+  // cuenta en línea: solo los administradores entran a remuneraciones y los sueldos nunca van en el JSON compartido
+  const cu = await p.evaluate(() => {
+    const T = window.__t, EQ = T.EQ, yo = EQ.yo, o = {}, piloto = v => /solo para administradores/.test(v.b || '');
+    localStorage.setItem('ruta-v4-auth', '1');
+    try {
+      EQ.yo = { rol: 'admin' }; o.adm = !piloto(T.vRemun());
+      EQ.yo = { rol: 'ventas' }; o.ven = piloto(T.vRemun()) && piloto(T.vLiq());
+      EQ.yo = { rol: 'admin' }; T.ui.sel.liq = '2026-11|0'; const v = T.vLiq(); o.liq = /^Liquidación de /.test(v.t);
+    } finally { localStorage.removeItem('ruta-v4-auth'); EQ.yo = yo }
+    return o;
+  });
+  prueba('Cuenta en línea: el administrador entra a Remuneraciones', cu.adm);
+  prueba('Cuenta en línea: ventas o bodega ve «solo para administradores»', cu.ven);
+  prueba('Cuenta en línea: el administrador abre una liquidación', cu.liq);
   prueba('Casos borde sin errores de JavaScript', !errs.length, errs.join(' | '));
   await ctx.close();
 }
