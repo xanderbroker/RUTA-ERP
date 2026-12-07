@@ -749,7 +749,7 @@ function remArch(mes){const q=S.liq[mes],E=S.remE||{},G={e:[],p:[]},W=[],P=[],L=
   const dFic=Math.min(30,(w.aus||[]).filter(x=>(l.psg?AUS_DESC:['lic']).includes(x.t)).reduce((s,x)=>s+dMes(x.d,x.h,mes),0)),dLiq=l.psg?dLic:Math.min(30,lic.reduce((s,x)=>s+dMes(x.d,x.h,mes),0));
   if(l.lic&&dFic!==dLiq)e.push(`Las licencias y permisos sin goce de la ficha (${dFic} días en el mes) no coinciden con los de la liquidación (${dLiq} días): presiona «Recalcular» en Liquidaciones (si el mes ya está pagado, corrígelo en Previred)`);
   if(dLic&&c.dias>Math.max(0,Math.max(1,fin-ini+1)-dLic))e.push('La licencia médica o el permiso sin goce de la ficha no está descontado en los días de este mes: presiona «Recalcular» en Liquidaciones (si el mes ya está pagado, corrígelo en Previred)');
-  if(mv.length>1)p.push(`Tiene ${mv.length} movimientos de personal en el mes: el archivo informa el primero; Previred pide una línea adicional (tipo 01) por cada uno de los otros. Agrégala en Previred`);
+  if(mv.length>1)p.push(`Tiene ${mv.length} movimientos de personal en el mes: el archivo informa el primero (código ${mv[0].c}). Agrega en Previred una línea adicional (tipo de línea 01, justo después de la principal) por cada uno de estos: ${mv.slice(1).map(x=>`código ${x.c}${x.d?' desde '+fdG(x.d,'-'):''}${x.h?' hasta '+fdG(x.h,'-'):''}`).join('; ')}`);
   const m=mv[0]||{c:'0',d:'',h:''};let rima=0;
   if(m.c==='3'){const [yy,mm]=mes.split('-').map(Number),ma=mm===1?(yy-1)+'-12':yy+'-'+pad(mm-1),la=S.liq[ma]&&S.liq[ma].L.find(x=>x.id===l.id),dl=fDias(m.d,m.h);
    if(la)rima=Math.round(liqCalc(la,S.liq[ma].t,ma).imp/30*dl);else e.push('Licencia médica: falta la liquidación del mes anterior para calcular la renta del mes anterior a la licencia (campo 92)');
@@ -757,6 +757,7 @@ function remArch(mes){const q=S.liq[mes],E=S.remE||{},G={e:[],p:[]},W=[],P=[],L=
    else p.push('Licencia médica en el mes: esta liquidación se generó antes de que Ruta calculara el SIS y el seguro de cesantía del empleador por los días de licencia. Presiona «Recalcular» en Liquidaciones si el mes no está pagado')}
   {const uf=remVal(t.uf,mes)[0],tp=Math.round(t.topeAfp*uf*c.dias/30);if(c.dias<30&&c.imp>tp)p.push(`Mes con ${c.dias} días trabajados y renta imponible ${CLP(c.imp)} sobre el tope proporcional de ${CLP(tp)} (${fmtD(t.topeAfp)} UF × ${c.dias}/30): Ruta cotiza con el tope completo del mes. Confirma en Previred si corresponde proporcionarlo`)}
   if(m.c!=='0'&&m.c!=='3'&&m.c!=='4')p.push('Con movimiento de personal Previred pide en el campo 100 la renta de un mes completo (o la del mes anterior): revisa ese monto en Previred');
+  if(l.cargas&&(!l.aft||l.aft==='auto')&&!l.afIng)p.push(`Asignación familiar: el tramo ${'ABCD'[c.afi]} salió del sueldo base porque Ruta no tiene liquidaciones de enero a junio. La ley usa el ingreso promedio de esos meses: confírmalo y fíjalo en la ficha si es otro`);
   if(l.fi<'2002-10-02')p.push('Contratado antes de octubre 2002: confirma si está afiliado al seguro de cesantía');
   if(afc11(l,mes)&&!l.a11)e.push('Más de 11 años con contrato indefinido: el seguro de cesantía cambia (empleador 0,8 %, trabajador 0 %). Presiona «Recalcular» en Liquidaciones (si el mes ya está pagado, corrígelo en Previred)');
   if(l.ft&&l.ft>=m0&&l.ft<=m1&&!w.causa)e.push('Causal de término del contrato');
@@ -830,7 +831,14 @@ function licMes(w,mes){let n=0;for(const x of w.aus||[])if(AUS_DESC.includes(x.t
 function vacSaldo(w,hasta){const f1=hasta||(w.ft&&w.ft<HOY?w.ft:HOY),f0=w.vf&&w.vf>w.fi?w.vf:w.fi,[y0,m0,d0]=f0.split('-').map(Number),[y1,m1,d1]=f1.split('-').map(Number);let meses=(y1-y0)*12+(m1-m0)-(d1<d0?1:0);meses=Math.max(0,meses);
  const dev=Math.round((meses*1.25+(w.vf?w.vi||0:0))*100)/100,tom=(w.aus||[]).filter(x=>x.t==='vac'&&x.d>=f0&&(!hasta||x.d<=f1)).reduce((s,x)=>s+x.n,0);return{f0,meses,dev,tom,saldo:Math.round((dev-tom)*100)/100}}
 const remActivo=(w,mes)=>w.fi<=remFin(mes)&&(w.ft?w.ft>=mes+'-01':w.act!==false);
-const afTr=(t,w)=>{const L=t.af||TREM.af;if(w.aft&&w.aft!=='auto')return'ABCD'.indexOf(w.aft);const i=L.findIndex(x=>w.base<=x[0]);return i<0?3:i};
+/* tramo de asignación familiar: lo fija el ingreso mensual promedio de enero a junio anterior al periodo julio–junio en que se paga (Ley 18.987 art. 1).
+   Ruta lo toma de sus liquidaciones de esos meses (afIng, guardado al generar el mes); sin ellas usa el sueldo base y Previred lo avisa */
+const afTr=(t,w)=>{const L=t.af||TREM.af;if(w.aft&&w.aft!=='auto')return'ABCD'.indexOf(w.aft);const ing=w.afIng?w.afIng.v:w.base,i=L.findIndex(x=>ing<=x[0]);return i<0?3:i};
+/* promedio de la renta imponible de enero a junio (de este año desde julio; del anterior hasta junio). Un mes con días de licencia se lleva a 30 días,
+   porque el subsidio también es ingreso; los meses sin días trabajados no cuentan */
+function afIngreso(w,mes){const y=+mes.slice(0,4)-(mes.slice(5,7)<'07'?1:0),L=[];
+ for(let k=1;k<=6;k++){const m=y+'-0'+k,q=S.liq[m],l=q&&q.L.find(x=>x.id===w.id);if(!l)continue;const c=liqCalc(l,q.t,m);if(c.dias>0)L.push(Math.round(c.imp/c.dias*30))}
+ return L.length?{v:Math.round(L.reduce((a,b)=>a+b,0)/L.length),n:L.length,y}:null}
 const remLinea=w=>({cargas:w.cargas||0,aft:w.aft||'auto',id:w.id,n:w.n,rut:w.rut,cargo:w.cargo,fi:w.fi,ft:w.ft||'',con:w.con,base:w.base,afp:w.afp,sal:w.sal,isa:w.isa||'',plan:w.plan||0,cc:w.cc||'',col:w.col||0,mov:w.mov||0,gra:w.gra!==false,lic:(w.aus||[]).filter(x=>x.t==='lic').map(x=>({d:x.d,h:x.h})),psg:(w.aus||[]).filter(x=>x.t==='psg').map(x=>({d:x.d,h:x.h}))});
 /* más de 11 años con contrato indefinido: desde el mes siguiente al aniversario el trabajador deja de cotizar seguro de cesantía y el empleador paga 0,8 % */
 const afc11=(w,mes)=>w.con==='ind'&&!!w.fi&&((+w.fi.slice(0,4)+11)+w.fi.slice(4,7))<mes;
@@ -839,7 +847,7 @@ const afc11=(w,mes)=>w.con==='ind'&&!!w.fi&&((+w.fi.slice(0,4)+11)+w.fi.slice(4,
 function licBase(w,mes){const d=Math.min(30,(w.aus||[]).filter(x=>x.t==='lic').reduce((s,x)=>s+dMes(x.d,x.h,mes),0));if(!d)return null;
  for(const m of Object.keys(S.liq).filter(m=>m<mes).sort().reverse()){const q=S.liq[m],l=q.L.find(x=>x.id===w.id);if(l&&(l.dias??30)>=30)return{d,b:liqCalc(l,q.t,m).imp,m}}
  return{d,b:w.base,m:''}}
-function remGenMes(mes){const q={f:remFin(mes),t:JSON.parse(JSON.stringify(remT())),L:S.trab.filter(w=>remActivo(w,mes)).map(w=>{const rl=licBase(w,mes);return{...remLinea(w),dias:remDias(w,mes),he:0,bon:0,ant:0,...(afc11(w,mes)?{a11:1}:{}),...(rl?{rlic:rl}:{})}}),pag:null,imp:null};S.liq[mes]=q;return q}
+function remGenMes(mes){const q={f:remFin(mes),t:JSON.parse(JSON.stringify(remT())),L:S.trab.filter(w=>remActivo(w,mes)).map(w=>{const rl=licBase(w,mes),ai=w.cargas?afIngreso(w,mes):null;return{...remLinea(w),dias:remDias(w,mes),he:0,bon:0,ant:0,...(ai?{afIng:ai}:{}),...(afc11(w,mes)?{a11:1}:{}),...(rl?{rlic:rl}:{})}}),pag:null,imp:null};S.liq[mes]=q;return q}
 function remPrep(){if(!S.seq.rs)S.seq.rs=1;if(!S.trab){S.trab=[];S.liq={};if(!CUENTA())seedRem()}if(!S.liq)S.liq={};if(!S.seq.tr)S.seq.tr=S.trab.length+1}
 /* datos de ejemplo: 3 trabajadores y las liquidaciones del mes pasado, con los sueldos ya pagados y las imposiciones pendientes */
 function seedRem(){const W=[['María José Fuentes Rojas',rutFmt(rutDv(15234567)),'Jefa de administración y finanzas','2021-03-01','ind',1450000,'habitat','fonasa','',0,'ADM',60000,40000],
@@ -930,7 +938,7 @@ function formTr(){if(ROLE()!=='admin')return'';const g=ui.ntr=ui.ntr||trNew(),ed
   ${fl('AFP',sl('ntr.afp',g.afp,Object.entries(AFPN),{l:'AFP'}))}${fl('Salud',sl('ntr.sal',g.sal,[['fonasa','Fonasa'],['isapre','Isapre']],{l:'Salud'}))}
   ${g.sal==='isapre'?fl('Isapre',sl('ntr.isa',(isaF(g.isa)||[''])[0],[['','Elige'],...ISAP.map(x=>[x[0],x[0]])],{l:'Isapre'}))+fl('Plan pactado (UF)',inp('ntr.plan',g.plan,{l:'Plan pactado en UF',max:8,ph:'Ej.: 3,2'}),'Si es menor que el 7 %, se descuenta el 7 %.')+fl('N° del FUN',inp('ntr.fun',g.fun||'',{l:'Número del FUN del contrato con la Isapre',max:16}),'Está en el contrato con la Isapre. Lo pide Previred.'):''}
   ${fl('Vacaciones pendientes al',inp('ntr.vf',g.vf||'',{type:'date',l:'Fecha del saldo inicial de vacaciones'}),'Opcional: la fecha desde la que Ruta empieza a contar.')}${fl('Días pendientes a esa fecha',inp('ntr.vi',g.vi===undefined?'':fmtD(g.vi),{l:'Días de vacaciones pendientes a esa fecha',max:6,ph:'Ej.: 12'}),'Si lo dejas vacío, se cuenta desde el ingreso.')}
-  ${fl('Cargas familiares',inp('ntr.cargas',g.cargas||'',{l:'Cargas familiares acreditadas',max:2,ph:'0'}),'Acreditadas ante la caja o el IPS.')}${fl('Tramo de asignación familiar',sl('ntr.aft',g.aft||'auto',[['auto','Según el sueldo base'],['A','Tramo A'],['B','Tramo B'],['C','Tramo C'],['D','Tramo D (sin pago)']],{l:'Tramo de asignación familiar'}),'Lo fija el ingreso promedio del semestre anterior.')}
+  ${fl('Cargas familiares',inp('ntr.cargas',g.cargas||'',{l:'Cargas familiares acreditadas',max:2,ph:'0'}),'Acreditadas ante la caja o el IPS.')}${fl('Tramo de asignación familiar',sl('ntr.aft',g.aft||'auto',[['auto','Automático: ingreso promedio de enero a junio (o el sueldo base)'],['A','Tramo A'],['B','Tramo B'],['C','Tramo C'],['D','Tramo D (sin pago)']],{l:'Tramo de asignación familiar'}),'Lo fija el ingreso promedio del semestre anterior.')}
   ${ed&&g.ft?fl('Causal de término',sl('ntr.causa',g.causa||'',[['','Elige'],...CAUSDT],{l:'Causal de término del contrato'}),'La pide el Libro de Remuneraciones Electrónico el mes del término.'):''}
   ${fl('Centro de costo',sl('ntr.cc',g.cc,[['','Sin centro de costo'],...S.cc],{l:'Centro de costo'}))}${fl('Colación (no imponible)',inp('ntr.col',g.col,{l:'Asignación de colación',max:8,ph:'0'}))}${fl('Movilización (no imponible)',inp('ntr.mov',g.mov,{l:'Asignación de movilización',max:8,ph:'0'}))}</div>
   <h3 style="margin:18px 0 4px;font-size:15px">Datos para Previred y el Libro de Remuneraciones Electrónico</h3><p class="note" style="margin:0 0 8px">Como aparecen en la cédula de identidad. Sin ellos no se pueden descargar esos archivos.</p>

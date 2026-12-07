@@ -16,7 +16,7 @@ function copiaConGancho() {
   const s = fs.readFileSync(path.join(RAIZ, 'app.html'), 'utf8');
   const i = s.lastIndexOf('}\n\n</script>');
   if (i < 0) throw new Error('No encontré el cierre del script principal en app.html');
-  const gancho = 'window.__t={get S(){return S},set S(v){S=v},liqCalc,go,render,ui,R,remArch,remT,remGenMes,TREM,dteTimbrar,DTE,setSii:f=>{siiFn=f},setCert:c=>{CERT=c},setTok:t=>{TOKEN=t},recSubir,ACT_SII,rutN,finCalc,licMes,remDias,habiles,ferSin,afc11,recACxp,f29Mes,f29Rem,licBase,SCAN,EQ,vRemun,vLiq};\n';
+  const gancho = 'window.__t={get S(){return S},set S(v){S=v},liqCalc,go,render,ui,R,remArch,remT,remGenMes,TREM,dteTimbrar,DTE,setSii:f=>{siiFn=f},setCert:c=>{CERT=c},setTok:t=>{TOKEN=t},recSubir,ACT_SII,rutN,finCalc,licMes,remDias,habiles,ferSin,afc11,recACxp,f29Mes,f29Rem,licBase,afIngreso,SCAN,EQ,vRemun,vLiq};\n';
   fs.writeFileSync(path.join(TMP, 'app.html'), s.slice(0, i) + gancho + s.slice(i));
 }
 
@@ -255,6 +255,13 @@ async function remuneraciones(b, base) {
     const r2 = T.f29Rem(['2027-01', '2027-02'], '2027-02'), r3 = T.f29Rem(['2027-01', '2027-03'], '2027-03');
     o.f29 = [r2.remNom, r2.remAnt, !!r2.utmFalta, r3.utmFalta && r3.utmFalta.join()];
     delete u['2027-01']; delete u['2027-02']; S.fp.length = nf;
+    // asignación familiar: tramo por el ingreso promedio de enero a junio
+    const la = { id: 777, cargas: 2, aft: 'auto', base: 900000, gra: true, afp: 'habitat', sal: 'fonasa', con: 'ind', fi: '2022-03-01', dias: 30 };
+    for (const m of ['2026-01', '2026-02', '2026-03']) S.liq[m] = { t, L: [m === '2026-03' ? { ...la, dias: 15 } : la] };
+    const ai = T.afIngreso(la, '2026-11'), ai2 = T.afIngreso(la, '2027-03'), ai0 = T.afIngreso(la, '2026-05');
+    const ca = T.liqCalc({ ...la, afIng: ai }, t, '2026-11'), cb = T.liqCalc(la, t, '2026-11');
+    o.afIng = [ai && ai.v, ai && ai.n, ai2 && ai2.y, ai0, ca.afi, ca.af, cb.afi, cb.af];
+    for (const m of ['2026-01', '2026-02', '2026-03']) delete S.liq[m];
     return o;
   });
   prueba('Licencia por todo febrero = 30 días (mes comercial), sueldo 0', k.feb[0] === 30 && k.feb[1] === 0, k.feb.join(' / '));
@@ -268,6 +275,7 @@ async function remuneraciones(b, base) {
   prueba('Licencia: SIS y cesantía del empleador suman los días de licencia sobre la renta del último mes completo', k.licSs[0] === 266667 && k.licSs[1] === 266667 && k.licSs[2] === Math.round(533333 * 0.024) + Math.round(266667 * 0.024) && (k.licSs[3] === 'sin' || k.licSs[3] > 0), k.licSs.join(' / '));
   prueba('Finiquito: descuento art. 13 opcional, solo con causal 161 y tope en la indemnización', k.d13.slice(0, 5).join() === 'true,true,true,0,0', k.d13.join(' / '));
   prueba('Finiquito: referencia art. 168 (30 % por 161, 80 % por 160) fuera del total', k.d13[5] === 30 && k.d13[6] === 80 && k.d13[7] >= 0, k.d13.join(' / '));
+  prueba('Asignación familiar: tramo por el ingreso promedio de enero a junio (un mes con licencia se lleva a 30 días)', k.afIng.join() === '1121077,3,2026,,2,8764,1,27740', k.afIng.join(' / '));
   prueba('F29: remanente 19.000 reajustado por UTM 70.000 → 70.700 = 19.190; sin UTM del mes, avisa', k.f29[0] === 19000 && k.f29[1] === 19190 && !k.f29[2] && k.f29[3] === '2027-03', k.f29.join(' / '));
   prueba('Nota de crédito de proveedor resta en cuentas por pagar y en el IVA crédito', k.nc[0] === -1190 && k.nc[1] === -190 && k.nc[2] === -190, k.nc.join(' / '));
   // cuenta en línea: solo los administradores entran a remuneraciones y los sueldos nunca van en el JSON compartido
