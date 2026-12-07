@@ -16,7 +16,7 @@ function copiaConGancho() {
   const s = fs.readFileSync(path.join(RAIZ, 'app.html'), 'utf8');
   const i = s.lastIndexOf('}\n\n</script>');
   if (i < 0) throw new Error('No encontré el cierre del script principal en app.html');
-  const gancho = 'window.__t={get S(){return S},set S(v){S=v},liqCalc,go,render,ui,R,remArch,remT,remGenMes,TREM,dteTimbrar,DTE,setSii:f=>{siiFn=f},setCert:c=>{CERT=c},setTok:t=>{TOKEN=t},recSubir,ACT_SII,rutN,finCalc,licMes,remDias,habiles,ferSin,afc11,recACxp,f29Mes,f29Rem,licBase,afIngreso,SCAN,EQ,vRemun,vLiq};\n';
+  const gancho = 'window.__t={get S(){return S},set S(v){S=v},liqCalc,go,render,ui,R,remArch,remT,remGenMes,TREM,dteTimbrar,DTE,setSii:f=>{siiFn=f},setCert:c=>{CERT=c},setTok:t=>{TOKEN=t},recSubir,ACT_SII,rutN,finCalc,licMes,remDias,habiles,ferSin,afc11,recACxp,f29Mes,f29Rem,licBase,afIngreso,polE,POL_DEF,afTr,dj1887,ACT,SCAN,EQ,vRemun,vLiq};\n';
   fs.writeFileSync(path.join(TMP, 'app.html'), s.slice(0, i) + gancho + s.slice(i));
 }
 
@@ -278,6 +278,71 @@ async function remuneraciones(b, base) {
   prueba('Asignación familiar: tramo por el ingreso promedio de enero a junio (un mes con licencia se lleva a 30 días)', k.afIng.join() === '1121077,3,2026,,2,8764,1,27740', k.afIng.join(' / '));
   prueba('F29: remanente 19.000 reajustado por UTM 70.000 → 70.700 = 19.190; sin UTM del mes, avisa', k.f29[0] === 19000 && k.f29[1] === 19190 && !k.f29[2] && k.f29[3] === '2027-03', k.f29.join(' / '));
   prueba('Nota de crédito de proveedor resta en cuentas por pagar y en el IVA crédito', k.nc[0] === -1190 && k.nc[1] === -190 && k.nc[2] === -190, k.nc.join(' / '));
+  // criterios de la empresa (S.remE.pol): finiquito, licencias, asignación familiar, feriados adicionales, Previred tipo 01 y DJ 1887
+  const po = await p.evaluate(() => {
+    const T = window.__t, S = T.S, o = {}, remE0 = JSON.parse(JSON.stringify(S.remE || {}));
+    try {
+      const l0 = S.liq['2026-11'].L[0], wf = S.trab.find(x => x.id === l0.id), bak = JSON.parse(JSON.stringify(wf));
+      Object.assign(wf, { con: 'ind', fi: '2021-03-15', ft: '', base: 1200000, col: 50000, mov: 40000, fins: [] });
+      const fc = (causal, pol) => T.finCalc(wf, { ft: '2026-11-30', causal, aviso: true, pol: { ...T.POL_DEF, ...pol } });
+      const ex = fc('161', { colmov: 'excluir' }), inc = fc('161', { colmov: 'incluir' }), s161 = fc('161', { colmov: 'solo_161' }), s160 = fc('160', { colmov: 'solo_161' }), vg = fc('161', { vacGrat: 'excluir' });
+      o.colmov = [ex.cm, inc.cm, s161.cm, s160.cm, inc.tot > ex.tot, s161.tot === inc.tot, ex.rem === inc.rem - 90000];
+      o.vacGrat = [vg.remV === ex.remV - ex.grat, vg.fer < ex.fer, vg.pol.vacGrat];
+      // instantánea: el finiquito guardado no cambia si después cambian los criterios
+      S.remE = { ...S.remE, pol: { ...T.POL_DEF, colmov: 'excluir' } };
+      T.ui.fin = { id: wf.id, ft: '2026-11-30', causal: '161', aviso: true };
+      T.ACT.finGuardar(); const g = wf.fins[wf.fins.length - 1], tot0 = g && g.c.tot;
+      S.remE = { ...S.remE, pol: { ...T.POL_DEF, colmov: 'incluir' } };
+      o.snap = [!!g, g && g.c.pol.colmov, g && g.c.tot === ex.tot, T.finCalc(wf, T.ui.fin).tot > tot0, wf.fins[wf.fins.length - 1].c.tot === tot0];
+      Object.keys(wf).forEach(k => delete wf[k]); Object.assign(wf, bak); T.ui.fin = null;
+      // criterios inválidos no se guardan; los datos de la empresa no borran los criterios
+      S.remE = { ...S.remE, pol: { ...T.POL_DEF } }; T.ui.pol = { ...T.POL_DEF, colmov: 'otro' }; T.ACT.polSave();
+      o.polBad = S.remE.pol.colmov === 'excluir';
+      T.ui.pol = { ...T.POL_DEF, topeLic: 'proporcional' }; T.ACT.polSave(); o.polOk = T.polE().topeLic === 'proporcional';
+      T.ui.remE = { mut: '00', ccaf: '00', suc: '' }; T.ACT.remESave(); o.remESave = T.polE().topeLic === 'proporcional';
+      S.remE = { ...S.remE, pol: { colmov: 'raro' } }; o.polDef = T.polE().colmov === T.POL_DEF.colmov;
+      // liquidación: gratificación, topes y Ley 21.735 en meses con licencia
+      const t = JSON.parse(JSON.stringify(S.liq['2026-11'].t)), tp = pol => ({ ...t, pol: { ...T.POL_DEF, ...pol } });
+      const l = { cargas: 0, aft: 'A', dias: 15, base: 2000000, afp: 'habitat', sal: 'fonasa', con: 'ind', gra: true, fi: '2015-03-10' };
+      const g1 = T.liqCalc(l, tp({}), '2026-11'), g2 = T.liqCalc(l, tp({ gratLic: 'proporcional' }), '2026-11');
+      o.gratLic = [g1.imp - g2.imp, g1.topeG0 - Math.round(g1.topeG0 * 15 / 30)];
+      const hi = { ...l, base: 12000000, gra: false }, h1 = T.liqCalc(hi, tp({}), '2026-11'), h2 = T.liqCalc(hi, tp({ topeLic: 'proporcional' }), '2026-11');
+      o.topeLic = [h1.tp, h2.tp, h2.bA < h1.bA, Math.abs(h2.bA - h1.bA / 2) <= 1];
+      const ll = { ...l, base: 900000, gra: false, dias: 20, rlic: { d: 10, b: 900000, m: '2026-10' } };
+      const s1 = T.liqCalc(ll, tp({}), '2026-11'), s2 = T.liqCalc(ll, tp({ lic21735: 'todo' }), '2026-11');
+      o.lic21735 = [s2.cta > s1.cta, s2.rp >= s1.rp, s2.ev >= s1.ev, s2.sis === s1.sis];
+      // asignación familiar: «sueldo base» ignora el promedio guardado en la línea
+      const wa = { aft: 'auto', base: 900000, afIng: { v: 1121077, n: 6, y: 2026 } };
+      o.afModo = [T.afTr(tp({}), wa), T.afTr(tp({ afModo: 'base' }), wa), T.afTr(tp({ afModo: 'base' }), { ...wa, aft: 'C' })];
+      // feriados adicionales de la empresa
+      const h0 = T.habiles('2026-11-16', '2026-11-20'); S.remE = { ...S.remE, ferX: [{ d: '2026-11-16', n: 'Elección' }] };
+      o.ferX = [h0, T.habiles('2026-11-16', '2026-11-20')]; S.remE = { ...S.remE, ferX: [] };
+      // Previred: dos licencias en el mes → línea 01 adicional solo si la empresa lo elige
+      const w1 = S.trab.find(x => x.id === 1), aus0 = w1.aus, ln = S.liq['2026-11'].L.find(x => x.id === 1), ln0 = JSON.parse(JSON.stringify(ln));
+      const dos = [{ d: '2026-11-03', h: '2026-11-04' }, { d: '2026-11-17', h: '2026-11-18' }];
+      w1.aus = [...(aus0 || []).filter(x => x.t !== 'lic'), ...dos.map(x => ({ t: 'lic', ...x, n: 0, f: '' }))]; ln.lic = dos; ln.psg = []; ln.dias = 26;
+      S.remE = { ...S.remE, pol: { ...T.POL_DEF, prev01: 'aviso' } }; const A1 = T.remArch('2026-11');
+      S.remE = { ...S.remE, pol: { ...T.POL_DEF, prev01: 'generar' } }; const A2 = T.remArch('2026-11'); w1.aus = aus0; Object.keys(ln).forEach(k => delete ln[k]); Object.assign(ln, ln0);
+      const extra = A2.P.filter(x => x.split(';')[13] === '01');
+      o.prev01 = [A2.P.length - A1.P.length, extra.length, extra[0] && extra[0].split(';')[14], extra[0] && extra[0].split(';').length, A1.W.some(w => w.p.some(x => /línea adicional/.test(x))), A2.W.some(w => w.p.some(x => /tipo 01/.test(x)))];
+      // DJ 1887: sin factores avisa; con factor, actualiza
+      const d0 = T.dj1887('2026'); T.TREM.fact1887['2026'] = { '11': 1.02 }; const d1 = T.dj1887('2026'), m1 = d1.W[0] && d1.W[0].M.find(x => x.m === '2026-11');
+      delete T.TREM.fact1887['2026'];
+      o.dj = [d0.W.length > 0, d0.fOk, d0.falta > 0, m1 && m1.fOk, m1 && m1.tribA === Math.round(m1.trib * 1.02)];
+    } finally { S.remE = remE0 }
+    return o;
+  });
+  prueba('Criterio colación y movilización: excluir, incluir y solo con causal 161', po.colmov.join() === 'false,true,true,false,true,true,true', po.colmov.join(' / '));
+  prueba('Criterio gratificación en el valor del feriado (art. 71)', po.vacGrat.join() === 'true,true,excluir', po.vacGrat.join(' / '));
+  prueba('Finiquito guardado: guarda los criterios y no cambia si después cambian', po.snap.join() === 'true,excluir,true,true,true', po.snap.join(' / '));
+  prueba('Criterios: rechaza opciones inválidas, usa la opción por defecto y «Datos de la empresa» no los borra', po.polBad && po.polOk && po.remESave && po.polDef, [po.polBad, po.polOk, po.remESave, po.polDef].join(' / '));
+  prueba('Licencia: tope de gratificación proporcional a los días trabajados', po.gratLic[0] === po.gratLic[1] && po.gratLic[0] > 0, po.gratLic.join(' / '));
+  prueba('Licencia: tope imponible proporcional (15 días = medio tope)', po.topeLic.join() === '1,0.5,true,true', po.topeLic.join(' / '));
+  prueba('Licencia: Ley 21.735 «todo» extiende cuenta individual, rentabilidad y expectativa de vida; el SIS no cambia', po.lic21735.every(Boolean), po.lic21735.join(' / '));
+  prueba('Asignación familiar: «sueldo base» ignora el promedio; el tramo fijo en la ficha manda', po.afModo.join() === '2,1,2', po.afModo.join(' / '));
+  prueba('Feriado adicional de la empresa resta un día hábil', po.ferX.join() === '5,4', po.ferX.join(' / '));
+  prueba('Previred: dos licencias en el mes generan una línea 01 de 105 campos solo si la empresa lo elige', po.prev01.join() === '1,1,3,105,true,true', po.prev01.join(' / '));
+  prueba('DJ 1887: sin factores avisa; con factor 1,02 la renta se actualiza', po.dj.join() === 'true,false,true,true,true', po.dj.join(' / '));
   // cuenta en línea: solo los administradores entran a remuneraciones y los sueldos nunca van en el JSON compartido
   const cu = await p.evaluate(() => {
     const T = window.__t, EQ = T.EQ, yo = EQ.yo, o = {}, piloto = v => /solo para administradores/.test(v.b || '');
