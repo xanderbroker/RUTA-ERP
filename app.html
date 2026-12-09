@@ -47,7 +47,7 @@ button{cursor:pointer}
 .nav a svg{flex:none;color:var(--mut)}
 .nav a:hover{background:var(--hov)}
 .nav a[aria-current]{background:var(--ink);color:var(--card);font-weight:700}
-.nav a[aria-current] svg{color:var(--org)}.nav a[aria-current] .cnt{background:var(--org);color:#fff}
+.nav a[aria-current] svg{color:var(--org)}.nav a[aria-current] .cnt{background:var(--org);color:#17191C}
 .nav .cnt{margin-left:auto;font-size:12px;font-weight:700;min-width:22px;height:22px;padding:0 7px;border-radius:11px;display:grid;place-items:center;background:var(--badb);color:var(--bad)}
 .nav .cnt.w{background:var(--warnb);color:var(--warn)}
 main{padding:26px clamp(14px,3vw,36px) 60px;max-width:1240px;width:100%;display:flex;flex-direction:column;gap:18px}
@@ -194,7 +194,15 @@ tr[data-go]{cursor:pointer}tr[data-go]:hover td{background:var(--hov)}
 .tag.empresa{background:var(--prib);color:var(--lnk)}
 #t-bal th{white-space:normal;vertical-align:bottom}#t-bal th,#t-bal td{padding:10px 8px;font-size:13.5px}#t-bal td:first-child{min-width:150px}
 .tag.corporativo{background:var(--ink);color:var(--card)}
-.nav a.off{color:var(--mut)}
+.nav a.off{color:var(--mut)}.nav a.off[aria-current]{color:var(--card)}
+.nav [hidden]{display:none!important}
+.nav .nl{min-width:0}.nav .tag{flex:none;white-space:nowrap}.nav .nlk{flex:none;margin-left:auto;color:var(--mut)}.nav .nlk+.tag{margin-left:6px}.nav a[aria-current] .nlk{color:var(--card)}
+.nav button.ns{all:unset;box-sizing:border-box;display:flex;align-items:center;gap:8px;width:100%;min-height:40px;padding:12px 12px 4px;margin-top:4px;cursor:pointer;border-radius:8px;color:var(--mut);font-size:11px;font-weight:600;letter-spacing:.08em;text-transform:uppercase}
+.nav button.ns:hover{color:var(--ink)}.nav button.ns:focus-visible{outline:3px solid var(--org);outline-offset:-2px}
+.nav button.ns .cnt{letter-spacing:0}.nav button.ns .chev{margin-left:auto;flex:none;transition:transform .15s}.nav button.ns .cnt+.chev{margin-left:8px}.nav button.ns[aria-expanded=false] .chev{transform:rotate(-90deg)}
+.nq{padding:0 2px 8px}.nq .in{font-size:16px;min-height:40px}
+.nav .nvac{color:var(--mut);font-size:14px;padding:8px 12px;margin:0}
+.vh{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 .nav a .cnt+.tag{margin-left:6px}
 .nf{margin:18px 4px 0;padding-top:14px;border-top:1px solid var(--line);display:flex;flex-direction:column;gap:10px}
 .nf .fl{font-size:12.5px;color:var(--mut)}
@@ -2281,8 +2289,19 @@ function abajoHTML(cur){const act=PARENT[cur]||cur,b=badges();
  const ven=allowed('pedidos')?'pedidos':allowed('despachos')?'despachos':null,nue=allowed('nuevo-pedido')?'nuevo-pedido':allowed('recibir')?'recibir':null,bod=allowed('stock')?'stock':null;
  const it=(k,t,ic)=>`<a href="#${k}" data-go="${k}"${k===act?' aria-current="page"':''}>${svg(ic||k)}<span>${t}</span>${b[k]?`<span class="cnt">${b[k]}</span>`:''}</a>`;
  return it('inicio','Hoy')+(ven?it(ven,'Ventas'):'')+(nue?`<a class="nv" href="#${nue}" data-go="${nue}" aria-label="${nue==='recibir'?'Recibir mercadería':'Nuevo pedido'}"><span class="pl">${svg('nuevo')}</span><small>Nuevo</small></a>`:'')+(bod?it(bod,'Bodega'):'')+`<button type="button" data-a="menuAbrir" aria-label="Abrir el menú completo">${svg('menu')}<span>Más</span></button>`}
-function navHTML(cur){const b=badges(),act=PARENT[cur]||cur,red=['stock','cobranza','vencimientos'];
- return NAV.map(([s,ks])=>{const items=ks.filter(allowed).map(k=>{const lock=FEAT[k]&&!has(k);return `<a href="#${k}" data-go="${k}"${k===act?' aria-current="page"':''}${lock?' class="off"':''}>${svg(k)}<span>${R[k][0]}</span>${!lock&&b[k]?`<span class="cnt${red.includes(k)?'':' w'}">${b[k]}</span>`:''}${FEAT[k]&&PLAN!=='empresa'?tag(k):''}</a>`}).join('');return items?(s?`<div class="ns">${s}</div>`:'')+items:''}).join('')+
+let NAVQ='';const NAVC=new Set((()=>{try{const v=JSON.parse(LS.get(PFX+'navc'));if(Array.isArray(v))return v}catch(e){}return['Gestión','Datos']})());
+const LKI='<svg class="nlk" width="14" height="14" viewBox="0 0 22 22" aria-hidden="true"><path d="M6.5 10V7.5a4.5 4.5 0 0 1 9 0V10M4.5 10h13v9h-13z" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"/></svg>';
+const CHV='<svg class="chev" width="14" height="14" viewBox="0 0 22 22" aria-hidden="true"><path d="M6 8.5l5 5 5-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+/* menú: secciones plegables (se recuerda cuáles cierras), buscador y candado en lo que pide otro plan */
+function navList(cur){const b=badges(),act=PARENT[cur]||cur,red=['stock','cobranza','vencimientos'],q=norm(NAVQ.trim()),hit=k=>!q||norm(R[k][0]).includes(q);let n=0;
+ const out=NAV.map(([s,ks])=>{const vis=ks.filter(allowed);if(!vis.length)return'';
+  const items=vis.map(k=>{const lock=FEAT[k]&&!has(k);if(hit(k))n++;return `<a href="#${k}" data-go="${k}"${k===act?' aria-current="page"':''}${lock?' class="off"':''}${hit(k)?'':' hidden'}>${svg(k)}<span class="nl">${R[k][0]}${lock?'<span class="vh"> (requiere un plan superior)</span>':''}</span>${lock?LKI:''}${!lock&&b[k]?`<span class="cnt${red.includes(k)?'':' w'}">${b[k]}</span>`:''}${FEAT[k]&&PLAN!=='empresa'?tag(k):''}</a>`}).join('');
+  if(!s)return items;
+  const open=!!q||!NAVC.has(s)||vis.includes(act),tot=vis.reduce((a,k)=>a+(FEAT[k]&&!has(k)?0:b[k]||0),0),id='ng-'+norm(s);
+  return `<button type="button" class="ns" data-a="navSec" data-v="${s}" aria-expanded="${open}" aria-controls="${id}"${vis.some(hit)?'':' hidden'}><span>${s}</span>${!open&&tot?`<span class="cnt w" aria-label="${tot} pendientes">${tot}</span>`:''}${CHV}</button><div class="ng" id="${id}"${open?'':' hidden'}>${items}</div>`}).join('');
+ return out+(q&&!n?`<p class="nvac">Nada en el menú se llama «${esc(NAVQ.trim())}». Prueba en el buscador de arriba: también encuentra productos y documentos.</p>`:'')}
+function navHTML(cur){const nItems=NAV.reduce((a,[,ks])=>a+ks.filter(allowed).length,0);
+ return (nItems>12?`<div class="nq"><input class="in" type="search" id="navq" value="${esc(NAVQ)}" placeholder="Buscar en el menú" aria-label="Buscar en el menú" autocomplete="off" enterkeyhint="go"></div>`:'')+`<div id="navl">${navList(cur)}</div>`+
  `<div class="nf">${CUENTA()?'':fl('Plan de la demo',gsel('plan',PLAN,PL.map(p=>[p,PLN[p]+' · '+PLP[p]+'/mes']),'Plan'))}${EQ.dueno?`<a href="#admin-ruta" data-go="admin-ruta">${svg('usuarios')}<span>Administración de Ruta</span></a>`:''}${CUENTA()&&EQ.empresas.length?(EQ.empresas.length>1||has('multi')?fl('Empresa',gsel('nemp',NEMP,[...EQ.empresas.map(e=>[e.id,e.nombre]),...(has('multi')?[['__nueva','+ Crear otra empresa']]:[])],'Empresa')):''):has('multi')?fl('Empresa',gsel('emp',EMP,EMPS,'Empresa')):''}${puedeVerComo()?fl('Ver como (solo administradores)',gsel('who',USR(),S.users.map(u=>[u.u,u.n+' · '+ROLN[u.r]]),'Usuario')):''}${CUENTA()?'':`<a href="#entrar" data-go="entrar">${svg('usuarios')}<span>Cambiar de usuario</span></a>`}<label class="nsap"><input type="checkbox" class="ck" id="sapOn"${SAPV?' checked':''}><span>Mostrar códigos SAP<small>Si vienes de SAP, cada pantalla muestra su código equivalente. En el buscador los códigos funcionan siempre.</small></span></label><a href="#planes" data-go="planes">${svg('planes')}<span>Comparar planes</span></a><a href="#inicio" data-a="verTour">${svg('inicio')}<span>Ver recorrido</span></a></div>`}
 function dlQ(){document.getElementById('dl-q').innerHTML=[...Object.keys(R).filter(k=>!PARENT[k]||k.startsWith('nuev')).map(k=>R[k][0]),...S.mats.map(x=>x.d),...Object.keys(SAPC)].map(v=>`<option value="${esc(v)}"></option>`).join('')}
 function buscar(raw){const v=raw.trim();if(!v)return;const U=v.toUpperCase().replace(/^\/[NO]/,'');
@@ -2598,7 +2617,7 @@ const TI={s:'<svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true">
  e:'<svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true"><circle cx="9" cy="9" r="8" fill="#e5483f"/><path d="M6.2 6.2l5.6 5.6M11.8 6.2l-5.6 5.6" stroke="#fff" stroke-width="2"/></svg>',i:'<svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true"><circle cx="9" cy="9" r="8" fill="#5b8cff"/><path d="M9 8v5M9 4.8v.9" stroke="#fff" stroke-width="2"/></svg>'};
 function toast(t,x,link){const w=document.getElementById('tw');x=String(x).replace(/\.\.(?!\.)/g,'.');clearTimeout(TT);w.innerHTML=`<div class="toast" role="${t==='e'?'alert':'status'}">${TI[t]}<span>${esc(x)}${link?' '+lnk(link[0],link[1],link[2],link[3]):''}</span><button class="x" data-a="tclose" aria-label="Cerrar">×</button></div>`;TT=setTimeout(()=>{w.innerHTML=''},t==='e'?12000:8000)}
 function route(){const h=decodeURIComponent(location.hash.slice(1));return R[h]?h:'inicio'}
-function go(r,sel){if(r==='_back'){history.back();return}if(!R[r])return;if(sel)for(const k in sel){if(PREP[k])PREP[k](sel[k]);else ui.sel[k]=sel[k]}navOpen(false);document.getElementById('tw').innerHTML='';
+function go(r,sel){if(r==='_back'){history.back();return}if(!R[r])return;NAVQ='';if(sel)for(const k in sel){if(PREP[k])PREP[k](sel[k]);else ui.sel[k]=sel[k]}navOpen(false);document.getElementById('tw').innerHTML='';
  const h='#'+r;if(location.hash!==h)location.hash=h;else render();window.scrollTo(0,0)}
 /* si se borró o no existe un producto, bodega, cliente o proveedor que un formulario tenía elegido, se elige otro válido */
 function fixUi(){const m0=S.mats[0]?S.mats[0].m:'',ks=Object.keys(ALM),a0=ks[0]||'0001';
@@ -2809,6 +2828,9 @@ ACT.invAdd=async()=>{if(!user||!EQ.yo||EQ.yo.rol!=='admin')return toast('e','Sol
 ACT.invDel=async el=>{const {error}=await sb.from('invitaciones').delete().eq('empresa_id',NEMP).eq('email',el.dataset.v);if(error)return toast('e',errEq(error));await cargarMiembros();toast('i','Invitación cancelada.')};
 ACT.miemDel=async el=>{const {data,error}=await sb.from('miembros').delete().eq('empresa_id',NEMP).eq('user_id',el.dataset.v).select('email');if(error)return toast('e',errEq(error));if(!data||!data.length)return toast('e','No se pudo quitar a esa persona.');
  log(`${el.dataset.t} ya no es parte de la empresa.`);save();await cargarMiembros();toast('w',`${el.dataset.t} ya no es parte de la empresa.`)};
+ACT.navSec=el=>{const s=el.dataset.v;if(NAVQ.trim())return;NAVC.has(s)?NAVC.delete(s):NAVC.add(s);LS.set(PFX+'navc',JSON.stringify([...NAVC]));document.getElementById('navl').innerHTML=navList(route());const b=document.querySelector(`#navl [data-a="navSec"][data-v="${s}"]`);if(b)b.focus()};
+document.addEventListener('input',e=>{if(e.target.id!=='navq')return;NAVQ=e.target.value;document.getElementById('navl').innerHTML=navList(route())});
+document.addEventListener('keydown',e=>{if(e.target.id!=='navq'||e.key!=='Enter')return;e.preventDefault();const a=document.querySelector('#navl a[data-go]:not([hidden])');if(a)a.click()});
 CONF.miemDel=el=>[`¿Quitar a ${el.dataset.t} de la empresa? Dejará de ver los datos al instante.`,'Sí, quitar'];
 ACT.miNombre=async()=>{const n=String(ui.minom.n||'').trim();if(n.length<2)return toast('e','Escribe tu nombre.');const {error}=await sb.rpc('mi_nombre',{p_nombre:n});if(error)return toast('e',msgES(error.message));await cargarMiembros();toast('s','Tu nombre quedó guardado.')};
 document.addEventListener('change',async e=>{const el=e.target;if(!el.dataset||!el.dataset.mrol)return;const {data,error}=await sb.from('miembros').update({rol:el.value}).eq('empresa_id',NEMP).eq('user_id',el.dataset.mrol).select('rol');
