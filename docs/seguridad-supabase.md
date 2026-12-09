@@ -32,6 +32,7 @@ No se encontraron accesos de una empresa a los datos de otra. La aislación entr
 ## Lo que hay que hacer antes de tener clientes reales
 
 1. **Pasar el proyecto al plan Pro** (la organización está en *Free*). En el plan gratuito, Supabase pausa los proyectos inactivos y no ofrece respaldos automáticos descargables ni recuperación a un punto en el tiempo. Para datos de clientes, ambas cosas importan. Revisa las condiciones vigentes en la página de precios de Supabase antes de decidir.
+   *Mientras se siga en el plan gratis:* el workflow `respaldo.yml` hace un respaldo diario cifrado que se guarda 30 días, y mantiene el proyecto activo para que no se pause (ver [respaldos.md](respaldos.md)). La idea es pasar a Pro cuando entre el primer cliente que pague.
 2. **Activar la protección de contraseñas filtradas** (punto anterior; requiere el plan Pro).
 3. **No desactivar nunca la confirmación de correo.** Si se desactiva, alguien podría registrarse con el correo de una persona invitada y entrar a esa empresa.
 4. **Dejar el esquema base en el repositorio.** `docs/migraciones` solo tiene los cambios posteriores (7 archivos con 3 de las 22 políticas). No está el esquema base: las tablas `empresas`, `miembros`, `datos` e `invitaciones`, sus políticas y funciones como `crear_empresa` e `iniciar_cuenta`. Conviene exportarlas para que la configuración pueda revisarse y reconstruirse. Se puede usar `supabase db dump --schema public,privado` o pedírmelo con acceso al proyecto.
@@ -41,3 +42,7 @@ No se encontraron accesos de una empresa a los datos de otra. La aislación entr
 - Cualquier usuario con sesión puede crear hasta 10 empresas, y cada una parte con su período de prueba. Si alguien abusa de esto, conviene limitarlo a 1 o 2.
 - La función `invitar` le dice a quien invita si el correo ya tenía cuenta en Ruta (`correo: "existente"`). Solo lo ve un administrador, pero cualquiera puede crear una empresa y ser administrador. El impacto es bajo: revela si un correo usa Ruta.
 - Todos los datos de una empresa se guardan en un solo documento (`datos.data`) con control de versión. Funciona bien para una pyme. Con muchas personas editando a la vez, aparecerán más avisos de «conflicto». Hay que observarlo en el piloto.
+
+## Mora (pago atrasado)
+
+Desde el 2026-12-09, `privado.empresa_activa` da **10 días de gracia** después de `pagado_hasta` (migración `docs/migraciones/2026-12-09-mora-10-dias.sql`). Pasado ese plazo, la cuenta queda en solo lectura. La función `sii` (timbrar) aplica la misma regla, y la app muestra un aviso a los usuarios de la empresa durante la gracia. La prueba gratis no tiene gracia.

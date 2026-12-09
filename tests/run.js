@@ -16,7 +16,7 @@ function copiaConGancho() {
   const s = fs.readFileSync(path.join(RAIZ, 'app.html'), 'utf8');
   const i = s.lastIndexOf('}\n\n</script>');
   if (i < 0) throw new Error('No encontré el cierre del script principal en app.html');
-  const gancho = 'window.__t={get S(){return S},set S(v){S=v},liqCalc,go,render,ui,R,remArch,remT,remGenMes,TREM,dteTimbrar,DTE,setSii:f=>{siiFn=f},setCert:c=>{CERT=c},setTok:t=>{TOKEN=t},recSubir,ACT_SII,rutN,finCalc,licMes,remDias,habiles,ferSin,afc11,recACxp,f29Mes,f29Rem,licBase,SCAN,EQ,vRemun,vLiq};\n';
+  const gancho = 'window.__t={get S(){return S},set S(v){S=v},liqCalc,go,render,ui,R,remArch,remT,remGenMes,TREM,dteTimbrar,DTE,setSii:f=>{siiFn=f},setCert:c=>{CERT=c},setTok:t=>{TOKEN=t},recSubir,ACT_SII,rutN,finCalc,licMes,remDias,habiles,ferSin,afc11,recACxp,f29Mes,f29Rem,licBase,SCAN,EQ,vRemun,vLiq,SUS,setNemp:v=>{NEMP=v}};\n';
   fs.writeFileSync(path.join(TMP, 'app.html'), s.slice(0, i) + gancho + s.slice(i));
 }
 
@@ -497,6 +497,18 @@ async function importar(b, base) {
     return { pr: x.pr, cost: x.cost, st: S.st[x.m][a0.a], n: S.mats.filter(m => m.d === 'Aceite maravilla 1 L').length, doc: JSON.stringify(d), log: S.log.some(l => /Productos actualizados desde Excel.*Aceite maravilla 1 L: precio \$24\.500 → \$25\.900/.test(l.t)) } }, ant);
   prueba('Importar: actualiza el precio sin tocar el costo ni duplicar el producto', des.pr === 25900 && des.cost === ant.cost && des.n === 1, JSON.stringify([des.pr, des.cost, des.n]));
   prueba('Importar: el ajuste de stock queda como movimiento y el cambio de precio en el historial', des.st === meta && (meta === ant.st || (/"702"/.test(des.doc) && /Ajuste desde Excel/.test(des.doc))) && des.log, des.st + ' · ' + des.doc.slice(0, 120) + ' · log ' + des.log);
+  // mora: 10 días de gracia después del vencimiento del pago (fecha fija del reloj de prueba: 2026-12-02)
+  const mora = await p.evaluate(() => {
+    const T = window.__t, d = x => new Date(Date.parse('2026-12-02T12:00:00') + x * 864e5).toISOString(), o = {};
+    localStorage.setItem('ruta-v4-auth', '1'); T.setNemp('E1'); const prev = T.EQ.empresas;
+    const caso = (pa, pr) => { T.EQ.empresas = [{ id: 'E1', nombre: 'X', rol: 'admin', plan: 'pro', prueba_hasta: pr, pagado_hasta: pa }]; const s = T.SUS(); return [s.pago, s.gracia, s.activa, s.diasGracia].join(',') };
+    o.pagado = caso(d(5), d(-30)); o.gracia = caso(d(-3), d(-30)); o.fin = caso(d(-11), d(-30)); o.prueba = caso(null, d(-1));
+    T.EQ.empresas = [{ id: 'E1', nombre: 'X', rol: 'admin', plan: 'pro', prueba_hasta: d(-30), pagado_hasta: d(-3) }]; T.render();
+    o.aviso = (document.querySelector('#main .alert.warn') || {}).textContent || '';
+    T.EQ.empresas = prev; localStorage.removeItem('ruta-v4-auth'); T.setNemp(''); T.render(); return o;
+  });
+  prueba('Mora: pago vigente, en gracia (10 días), vencido y prueba terminada', mora.pagado === 'true,false,true,0' && mora.gracia === 'false,true,true,7' && mora.fin === 'false,false,false,0' && mora.prueba === 'false,false,false,0', JSON.stringify(mora));
+  prueba('Mora: en gracia se avisa hasta cuándo se puede guardar', /venció el .*hasta el .*quedan 7 días/.test(mora.aviso), mora.aviso);
   // falta una obligatoria: se elige la columna en vez de rechazar el archivo
   await subir('lista.csv', 'Producto;Valor;Costo\nTallarines 5 kg;15.000;11.000\n');
   const al = await p.locator('.alert').first().innerText().catch(() => '');
