@@ -195,7 +195,7 @@ tr[data-go]{cursor:pointer}tr[data-go]:hover td{background:var(--hov)}
 .tag.corporativo{background:var(--ink);color:var(--card)}
 .nav a.off{color:var(--mut)}.nav a.off[aria-current]{color:var(--card)}
 .nav [hidden]{display:none!important}
-.nav .nl{min-width:0}.nav .tag{flex:none;white-space:nowrap}.nav .lk{flex:none;margin-left:auto;color:var(--mut)}.nav .lk+.tag{margin-left:6px}.nav a[aria-current] .lk{color:var(--card)}
+.nav .nl{min-width:0}.nav .tag{flex:none;white-space:nowrap}.nav .nlk{flex:none;margin-left:auto;color:var(--mut)}.nav .nlk+.tag{margin-left:6px}.nav a[aria-current] .nlk{color:var(--card)}
 .nav button.ns{all:unset;box-sizing:border-box;display:flex;align-items:center;gap:8px;width:100%;min-height:40px;padding:12px 12px 4px;margin-top:4px;cursor:pointer;border-radius:8px;color:var(--mut);font-size:11px;font-weight:600;letter-spacing:.08em;text-transform:uppercase}
 .nav button.ns:hover{color:var(--ink)}.nav button.ns:focus-visible{outline:3px solid var(--org);outline-offset:-2px}
 .nav button.ns .cnt{letter-spacing:0}.nav button.ns .chev{margin-left:auto;flex:none;transition:transform .15s}.nav button.ns .cnt+.chev{margin-left:8px}.nav button.ns[aria-expanded=false] .chev{transform:rotate(-90deg)}
@@ -2287,7 +2287,7 @@ function abajoHTML(cur){const act=PARENT[cur]||cur,b=badges();
  const it=(k,t,ic)=>`<a href="#${k}" data-go="${k}"${k===act?' aria-current="page"':''}>${svg(ic||k)}<span>${t}</span>${b[k]?`<span class="cnt">${b[k]}</span>`:''}</a>`;
  return it('inicio','Hoy')+(ven?it(ven,'Ventas'):'')+(nue?`<a class="nv" href="#${nue}" data-go="${nue}" aria-label="${nue==='recibir'?'Recibir mercadería':'Nuevo pedido'}"><span class="pl">${svg('nuevo')}</span><small>Nuevo</small></a>`:'')+(bod?it(bod,'Bodega'):'')+`<button type="button" data-a="menuAbrir" aria-label="Abrir el menú completo">${svg('menu')}<span>Más</span></button>`}
 let NAVQ='';const NAVC=new Set((()=>{try{const v=JSON.parse(LS.get(PFX+'navc'));if(Array.isArray(v))return v}catch(e){}return['Gestión','Datos']})());
-const LKI='<svg class="lk" width="14" height="14" viewBox="0 0 22 22" aria-hidden="true"><path d="M6.5 10V7.5a4.5 4.5 0 0 1 9 0V10M4.5 10h13v9h-13z" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"/></svg>';
+const LKI='<svg class="nlk" width="14" height="14" viewBox="0 0 22 22" aria-hidden="true"><path d="M6.5 10V7.5a4.5 4.5 0 0 1 9 0V10M4.5 10h13v9h-13z" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"/></svg>';
 const CHV='<svg class="chev" width="14" height="14" viewBox="0 0 22 22" aria-hidden="true"><path d="M6 8.5l5 5 5-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 /* menú: secciones plegables (se recuerda cuáles cierras), buscador y candado en lo que pide otro plan */
 function navList(cur){const b=badges(),act=PARENT[cur]||cur,red=['stock','cobranza','vencimientos'],q=norm(NAVQ.trim()),hit=k=>!q||norm(R[k][0]).includes(q);let n=0;
