@@ -246,6 +246,17 @@ tr[data-go]{cursor:pointer}tr[data-go]:hover td{background:var(--hov)}
 .camv p{color:#fff;margin:0;max-width:46ch;text-align:center;line-height:1.45}
 .camv label.b{cursor:pointer}
 .alert{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;margin:0 0 16px;padding:12px 14px;border-radius:12px;background:color-mix(in srgb,var(--bad) 12%,var(--card));border:1px solid color-mix(in srgb,var(--bad) 35%,transparent);line-height:1.45}
+.impdrop{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;min-height:128px;padding:18px;border:1.5px dashed var(--fld);border-radius:12px;background:var(--hov);text-align:center;cursor:pointer}
+.impdrop.on{border-color:var(--org);background:var(--prib)}
+.impdrop:focus-within{outline:3px solid var(--org);outline-offset:2px}
+.impdrop input{position:absolute;opacity:0;width:1px;height:1px}
+.impd{margin-top:14px}.impd>summary{cursor:pointer;font-weight:700;font-size:14px;padding:4px 0}
+.cb>.impd:first-child{margin-top:0}
+.impmap{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(240px,100%),1fr));gap:12px 16px;margin-top:12px}
+.impalr{display:grid;grid-template-columns:minmax(0,1fr) minmax(160px,240px);gap:6px 12px;align-items:center;padding:6px 0;border-top:1px solid var(--line)}
+.impfix{display:block;margin-top:8px;max-width:260px}
+@media(pointer:coarse){.nocoarse{display:none}}
+@media(max-width:600px){.impalr{grid-template-columns:1fr}}
 .alert.warn{background:color-mix(in srgb,var(--warn) 14%,var(--card));border-color:color-mix(in srgb,var(--warn) 40%,transparent)}
 .alert.inf{background:color-mix(in srgb,#5b8cff 12%,var(--card));border-color:color-mix(in srgb,#5b8cff 35%,transparent)}
 .cfm{background:var(--card);color:inherit;border-radius:14px;padding:20px;max-width:440px;width:100%;box-shadow:0 20px 60px rgba(0,0,0,.35)}
@@ -345,8 +356,10 @@ const CUENTA=()=>!!LS.get(PFX+'auth');
 /* equipo en línea: empresa activa, sus miembros e invitaciones (los llena el módulo de guardado en línea) */
 let NEMP=LS.get(PFX+'nemp')||'';const EQ={yo:null,miembros:[],inv:[],empresas:[],dueno:false,panel:null,pago:'',solic:[]};
 /* suscripción de la empresa activa (con cuenta): prueba gratis o pago vigente */
-const SUS=()=>{const e=CUENTA()&&EQ.empresas.find(x=>x.id===NEMP);if(!e)return null;const t=Date.now(),pr=e.prueba_hasta?Date.parse(e.prueba_hasta):0,pa=e.pagado_hasta?Date.parse(e.pagado_hasta):0;
- return{e,pago:pa>=t,prueba:pr>=t&&pa<t,activa:pr>=t||pa>=t,dias:Math.max(0,Math.ceil(((pa>=t?pa:pr)-t)/864e5)),hasta:pa>=t?e.pagado_hasta:e.prueba_hasta}};
+/* mora: si el pago vence, la cuenta sigue guardando GRACIA días más (lo mismo exige la base de datos); después queda en solo lectura */
+const GRACIA=10,finGracia=pa=>pa?pa+GRACIA*864e5:0;
+const SUS=()=>{const e=CUENTA()&&EQ.empresas.find(x=>x.id===NEMP);if(!e)return null;const t=Date.now(),pr=e.prueba_hasta?Date.parse(e.prueba_hasta):0,pa=e.pagado_hasta?Date.parse(e.pagado_hasta):0,fg=finGracia(pa),gracia=pa>0&&pa<t&&fg>=t&&pr<t;
+ return{e,pago:pa>=t,prueba:pr>=t&&pa<t,gracia,finGracia:gracia?new Date(fg).toISOString():'',diasGracia:gracia?Math.max(1,Math.ceil((fg-t)/864e5)):0,activa:pr>=t||pa>=t||gracia,dias:Math.max(0,Math.ceil(((pa>=t?pa:pr)-t)/864e5)),hasta:pa>=t?e.pagado_hasta:e.prueba_hasta}};
 const LKEY=()=>CUENTA()&&NEMP?NEMP:(has('multi')?EMP:'ej');
 /* tipo de movimiento: [signo, tipo que lo anula, nombre, grupo] — mismos códigos que SAP */
 const BW={'561':[1,'562','Saldo inicial','in'],'562':[-1,'','Anulación de saldo inicial','an'],'101':[1,'102','Entrada por orden de compra','in'],'102':[-1,'','Anulación de entrada','an'],
@@ -1375,6 +1388,8 @@ async function leerXlsx(buf){const get=await leerZip(buf),P=x=>new DOMParser().p
  const ws=P(await get('xl/'+tg)||'');const out=[];
  for(const row of ws.getElementsByTagName('row')){const r=[];let auto=0;for(const c of row.getElementsByTagName('c')){const ref=c.getAttribute('r')||'';let ci=auto;const m=ref.match(/^([A-Z]+)/);if(m){ci=0;for(const ch of m[1])ci=ci*26+ch.charCodeAt(0)-64;ci--}auto=ci+1;
   const t=c.getAttribute('t'),v=c.getElementsByTagName('v')[0];let val='';if(t==='s')val=ss[+(v&&v.textContent)]||'';else if(t==='inlineStr'){const is=c.getElementsByTagName('is')[0];val=is?is.textContent:''}else val=v?v.textContent:'';r[ci]=val}
+  /* las filas vacías no vienen en el archivo: se rellenan (hasta 50 seguidas) para que la numeración calce con Excel */
+  const rn=+row.getAttribute('r')||0;if(rn>out.length+1&&rn-out.length-1<=50)while(out.length<rn-1)out.push([]);
   out.push(Array.from(r,x=>x==null?'':String(x)))}
  return out}
 function leerCsv(t){t=t.replace(/^\uFEFF/,'');const l1=t.split(/\r?\n/)[0]||'',sep=[';','\t',','].sort((a,b)=>l1.split(b).length-l1.split(a).length)[0];const rows=[];let r=[],f='',q=false;
@@ -1392,36 +1407,129 @@ const RUBROS={abarrotes:['Abarrotes',[['Aceite maravilla 1 L','caja','12 botella
  limpieza:['Limpieza',[['Detergente líquido 3 L','caja','4 bidones','Limpieza',18900,14500,10,30],['Cloro gel 900 ml','caja','12 botellas','Limpieza',15900,11800,12,36],['Lavaloza 750 ml','caja','12 botellas','Limpieza',16900,12400,12,48],['Papel higiénico doble hoja 4 rollos','fardo','12 paquetes','Limpieza',21900,16800,10,40],['Toalla de papel 2 rollos','fardo','12 paquetes','Limpieza',19900,15200,8,24]]]};
 const impKey=h=>normT(h).replace(/[^A-Z0-9]/g,'');
 const numCL=v=>{v=String(v??'').trim().replace(/\$|\s/g,'');if(!v)return NaN;if(/^\d{1,3}(\.\d{3})+(,\d+)?$/.test(v))v=v.replace(/\./g,'').replace(',','.');else v=v.replace(',','.');return +v};
-function impValidar(tipo,rows){const T=IMPT[tipo],hd=(rows[0]||[]).map(impKey),idx={};
- for(const [k,l] of T.cols){const i=hd.indexOf(impKey(l));idx[k]=i>=0?i:hd.indexOf(impKey(k))}
- const falta=T.cols.filter(([k,,req])=>req&&idx[k]<0).map(c=>c[1]);if(falta.length)return{err:`Al archivo le faltan estas columnas: ${falta.join(', ')}. Usa la plantilla.`};
- const vistos=new Set(),out=[];
- for(let n=1;n<rows.length;n++){const r=rows[n];if(!r||r.every(x=>!String(x||'').trim()))continue;const g=k=>idx[k]>=0?String(r[idx[k]]??'').trim():'';const o={fila:n+1,v:{},e:''};
-  const nm=g('nombre');o.v.nombre=nm;if(nm.length<3)o.e='Falta el nombre.';
-  if(tipo==='productos'){o.v.ub=g('ubicacion').slice(0,20);const pr=numCL(g('precio')),co=numCL(g('costo')),mi=numCL(g('minimo')),st=numCL(g('stock')),ean=g('codigo').replace(/\s/g,''),um=normT(g('unidad')),gr=normT(g('grupo')),rp=g('rutprov');
-   const UM={CAJA:'CJ',CAJAS:'CJ',CJ:'CJ',FARDO:'FAR',FARDOS:'FAR',FAR:'FAR',PACK:'PAK',PACKS:'PAK',PAK:'PAK',UNIDAD:'UN',UNIDADES:'UN',UN:'UN',UND:'UN','':'UN'};const GRK=Object.entries(GR).find(([k,v])=>normT(v)===gr||k===gr);
-   Object.assign(o.v,{d:nm.slice(0,40),pr:Math.round(pr),cost:Math.round(co),min:isNaN(mi)?0:Math.max(0,Math.round(mi)),st:isNaN(st)?0:Math.max(0,Math.round(st)),ean,um:UM[um],cont:g('contenido').slice(0,30),gr:GRK?GRK[0]:(gr?null:'ABARR'),prov:''});
-   if(!o.e&&!(pr>0))o.e='El precio de venta debe ser mayor que cero.';else if(!o.e&&!(co>0))o.e='El costo debe ser mayor que cero.';else if(!o.e&&!o.v.um)o.e='Unidad no reconocida (usa caja, fardo, pack o unidad).';else if(!o.e&&!o.v.gr)o.e='Grupo no reconocido.';
-   else if(!o.e&&ean&&eanErr(ean,null))o.e=eanErr(ean,null);
-   if(!o.e&&rp){const rf=rutFmt(rp),k=Object.keys(PRV).find(k=>PRV[k][2]===rf);if(!rf)o.e='El RUT del proveedor no es válido.';else if(!k)o.e='No hay un proveedor con ese RUT. Impórtalo antes.';else o.v.prov=k}
-   const key='N'+normT(nm);if(!o.e&&(S.mats.some(x=>normT(x.d)===normT(o.v.d))||vistos.has(key)))o.e='Ya existe un producto con ese nombre.';if(!o.e&&ean&&(vistos.has('E'+ean)))o.e='Código de barras repetido en el archivo.';vistos.add(key);if(ean)vistos.add('E'+ean)}
+/* Lectura flexible: la planilla que la persona ya tiene. Cada encabezado se compara sin tildes, mayúsculas ni palabras de relleno
+   («Precio de venta» = «P. Venta» = PRECIOVENTA) contra el nombre de la plantilla y una lista de sinónimos. La persona confirma o cambia la asignación. */
+const IMPSTOP=new Set(['DE','DEL','EN','POR','EL','LA','LOS','LAS','Y','O','N','NRO','NO','X']);
+const impK=h=>normT(h??'').split(/[^A-Z0-9]+/).filter(w=>w&&!IMPSTOP.has(w)).join('');
+const IMPS={_:{codigo:['CODIGO','COD','EAN','EAN13','CODIGOBARRA','CODIGOBARRAS','CODBARRA','CODBARRAS','BARCODE','CODIGOEAN'],
+ unidad:['UNIDAD','UNIDADVENTA','UM','UNIDADMEDIDA','FORMATO','PRESENTACION','EMPAQUE'],
+ contenido:['CONTENIDO','UNIDADESCAJA','UXC','CONTENIDOCAJA','CANTIDADCAJA'],
+ grupo:['GRUPO','CATEGORIA','FAMILIA','RUBRO','LINEA','SECCION'],
+ precio:['PRECIO','PRECIOVENTA','PRECIOVENTANETO','PVENTA','PV','VENTA','PRECIONETO','PRECIOUNITARIO','PRECIOLISTA'],
+ costo:['COSTO','PRECIOCOMPRA','PCOMPRA','COMPRA','COSTOUNITARIO','COSTONETO','PRECIOCOSTO'],
+ minimo:['MINIMO','STOCKMINIMO','MIN','STOCKMIN','PUNTOREPOSICION','PUNTOPEDIDO'],
+ rutprov:['RUTPROVEEDOR','RUTPROV'],
+ stock:['STOCK','STOCKINICIAL','STOCKACTUAL','CANTIDAD','CANT','EXISTENCIA','EXISTENCIAS','SALDO','INVENTARIO'],
+ ubicacion:['UBICACION','UBICACIONBODEGA','PASILLO','POSICION'],
+ rut:['RUT','RUTCLIENTE','RUTEMPRESA'],
+ comuna:['COMUNA','CIUDAD','LOCALIDAD'],
+ direccion:['DIRECCION','DOMICILIO','DIRECCIONDESPACHO'],
+ giro:['GIRO','ACTIVIDAD','ACTIVIDADECONOMICA'],
+ limite:['LIMITE','LIMITECREDITO','CREDITO','CUPO','CUPOCREDITO','LINEACREDITO'],
+ descuento:['DESCUENTO','DCTO','DSCTO'],
+ tel:['WHATSAPP','TELEFONO','CELULAR','FONO','TEL','MOVIL','WSP']},
+ productos:{nombre:['NOMBRE','DESCRIPCION','PRODUCTO','NOMBREPRODUCTO','DESCRIPCIONPRODUCTO','ARTICULO','DETALLE','GLOSA','ITEM']},
+ clientes:{nombre:['NOMBRE','RAZONSOCIAL','CLIENTE','NOMBRECLIENTE','EMPRESA']},
+ proveedores:{nombre:['NOMBRE','RAZONSOCIAL','PROVEEDOR','NOMBREPROVEEDOR','EMPRESA'],rut:['RUT','RUTPROVEEDOR','RUTEMPRESA']}};
+const impSyn=(tipo,k)=>{const c=IMPT[tipo].cols.find(c=>c[0]===k);return[impK(c[1]),impK(k),...((IMPS[tipo]||{})[k]||IMPS._[k]||[])]};
+/* primero los nombres de la plantilla, después los sinónimos; cada columna de la planilla se usa una sola vez */
+function impAuto(tipo,hd){const K=hd.map(impK),m={},us=new Set();
+ for(const p of[0,1])for(const[k]of IMPT[tipo].cols){if(m[k]>=0)continue;const L=impSyn(tipo,k);for(const s of p?L:L.slice(0,2)){const i=K.findIndex((x,j)=>x&&x===s&&!us.has(j));if(i>=0){m[k]=i;us.add(i);break}}}
+ return m}
+/* los encabezados pueden no estar en la fila 1 (planillas con título): se toma, entre las 10 primeras, la que más columnas reconoce */
+function impCab(tipo,rows){let b=0,bn=-1;for(let i=0;i<Math.min(10,rows.length);i++){const n=Object.keys(impAuto(tipo,(rows[i]||[]).map(x=>String(x??'')))).length;if(n>bn){bn=n;b=i}}return b}
+const IMPUM={CAJA:'CJ',CAJAS:'CJ',CJ:'CJ',CJA:'CJ',FARDO:'FAR',FARDOS:'FAR',FAR:'FAR',PACK:'PAK',PACKS:'PAK',PAK:'PAK',PAQUETE:'PAK',PAQUETES:'PAK',PAQ:'PAK',UNIDAD:'UN',UNIDADES:'UN',UN:'UN',UND:'UN',UNID:'UN',U:'UN','':'UN'};
+/* idx: campo → número de columna; al: valores no reconocidos que la persona asignó (unidad y grupo); fx: correcciones por fila; off: filas antes de los encabezados */
+function impValidar(tipo,rows,idx,al={},fx={},off=0,stk=false){const T=IMPT[tipo],AU=al.um||{},AG=al.gr||{};
+ const falta=T.cols.filter(([k,,req])=>req&&!(idx[k]>=0)).map(c=>c[1]);if(falta.length)return{falta};
+ const vistos=new Map(),out=[];
+ for(let n=1;n<rows.length;n++){const r=rows[n];if(!r||r.every(x=>!String(x??'').trim()))continue;const fila=n+1+off,F=fx[fila]||{};
+  const g=k=>F[k]!=null?String(F[k]).trim():idx[k]>=0?String(r[idx[k]]??'').trim():'';const o={fila,n,v:{},e:'',k:'',qs:[]},E=(k,t)=>{if(!o.e){o.e=t;o.k=k}};
+  const nm=g('nombre');o.v.nombre=nm;
+  if(tipo==='productos'){
+   /* producto que ya existe (mismo nombre o mismo código de barras): se actualiza lo que trae la planilla; una celda vacía no cambia nada.
+      La unidad y el código no se cambian desde aquí, y el stock solo si se pidió, como ajuste por diferencia de conteo. */
+   const eanC=g('codigo').replace(/\s/g,''),ex=(nm.length>=3&&S.mats.find(x=>normT(x.d)===normT(nm.slice(0,40))))||(eanC&&S.mats.find(x=>x.ean===eanC));
+   if(ex){o.up=ex.m;o.v.d=ex.d;o.v.nombre=nm||ex.d;o.ch=[];const tiene=k=>idx[k]>=0&&g(k)!=='',ch=(k,t,de,a,f)=>{if(a!==undefined&&a!==de)o.ch.push({k,t,de,a,f})};
+    const num=(k,t,cero)=>{if(!tiene(k))return;const x=numCL(g(k));if(isNaN(x)||(cero?x<0:x<=0)){E(k,`${t} debe ser un número${cero?'':' mayor que cero'}.`);return}return Math.round(x)};
+    const kn='N'+normT(ex.d);if(vistos.has(kn))E('nombre',`Este producto se repite en la fila ${vistos.get(kn)}.`);else vistos.set(kn,fila);
+    ch('pr','Precio',ex.pr,num('precio','El precio de venta'),CLP);ch('cost','Costo',ex.cost,num('costo','El costo'),CLP);ch('min','Stock mínimo',ex.min||0,num('minimo','El stock mínimo',1),N);
+    if(tiene('contenido'))ch('cont','Contenido',ex.cont||'',g('contenido').slice(0,30));
+    if(tiene('ubicacion'))ch('ub','Ubicación',ex.ub||'',g('ubicacion').slice(0,20));
+    if(tiene('grupo')){const grR=g('grupo'),gr=normT(grR).trim();let k=(Object.entries(GR).find(([k,v])=>normT(v)===gr||k===gr)||[])[0];if(!k){o.qs.push({k:'gr',key:gr,raw:grR});k=AG[gr]}
+     if(!k)E('grupo',`Grupo «${grR}» no reconocido: elígelo arriba, en «Valores que Ruta no reconoce».`);else ch('gr','Grupo',ex.gr,k,x=>GR[x]||x)}
+    if(tiene('rutprov')){const rf=rutFmt(g('rutprov')),k=rf&&Object.keys(PRV).find(k=>PRV[k][2]===rf);if(!rf)E('rutprov','El RUT del proveedor no es válido.');else if(!k)E('rutprov','No hay un proveedor con ese RUT. Impórtalo antes o deja la celda vacía.');else ch('prov','Proveedor',ex.prov||'',k,x=>x&&PRV[x]?PRV[x][0]:'sin proveedor')}
+    if(stk&&tiene('stock')){const a0=Object.keys(ALM)[0],t=numCL(g('stock'));if(isNaN(t)||t<0)E('stock','El stock debe ser un número.');else if(ex.lot)o.nota='El stock no se ajusta aquí porque este producto controla lotes: usa Ajustar stock.';else ch('st',`Stock en ${ALM[a0]}`,(S.st[ex.m]||{})[a0]||0,Math.round(t),x=>qty(ex.m,x))}
+    if(!o.e&&!o.ch.length){o.e='Ya está en Ruta y no cambia nada.';o.dup=1}
+    out.push(o);continue}
+   if(nm.length<3)E('nombre','Falta el nombre.');
+   o.v.ub=g('ubicacion').slice(0,20);const pr=numCL(g('precio')),co=numCL(g('costo')),mi=numCL(g('minimo')),st=numCL(g('stock')),ean=g('codigo').replace(/\s/g,''),umR=g('unidad'),um=normT(umR).trim(),grR=g('grupo'),gr=normT(grR).trim(),rp=g('rutprov');
+   let umK=IMPUM[um];if(!umK){o.qs.push({k:'um',key:um,raw:umR});umK=AU[um]}
+   let grK=gr?(Object.entries(GR).find(([k,v])=>normT(v)===gr||k===gr)||[])[0]:'ABARR';if(!grK){o.qs.push({k:'gr',key:gr,raw:grR});grK=AG[gr]}
+   Object.assign(o.v,{d:nm.slice(0,40),pr:Math.round(pr),cost:Math.round(co),min:isNaN(mi)?0:Math.max(0,Math.round(mi)),st:isNaN(st)?0:Math.max(0,Math.round(st)),ean,um:umK,cont:g('contenido').slice(0,30),gr:grK||null,prov:''});
+   if(!(pr>0))E('precio',g('precio')?'El precio de venta debe ser un número mayor que cero.':'Falta el precio de venta.');
+   if(!(co>0))E('costo',g('costo')?'El costo debe ser un número mayor que cero.':'Falta el costo.');
+   if(!umK)E('unidad',`Unidad «${umR}» no reconocida: elígela arriba, en «Valores que Ruta no reconoce».`);
+   if(!grK)E('grupo',`Grupo «${grR}» no reconocido: elígelo arriba, en «Valores que Ruta no reconoce».`);
+   if(ean&&eanErr(ean,null))E('codigo',eanErr(ean,null));
+   if(rp){const rf=rutFmt(rp),k=Object.keys(PRV).find(k=>PRV[k][2]===rf);if(!rf)E('rutprov','El RUT del proveedor no es válido.');else if(!k)E('rutprov','No hay un proveedor con ese RUT. Impórtalo antes o deja la celda vacía.');else o.v.prov=k}
+   const key='N'+normT(nm);if(nm.length>=3&&vistos.has(key))E('nombre',`Este nombre se repite en la fila ${vistos.get(key)}.`);else vistos.set(key,fila);
+   if(ean){if(vistos.has('E'+ean))E('codigo',`Este código de barras se repite en la fila ${vistos.get('E'+ean)}.`);else vistos.set('E'+ean,fila)}}
   else{const rt=g('rut'),rut=rutFmt(rt),com=g('comuna');o.v.rut=rut;o.v.c=com.slice(0,30);o.v.tel=g('tel').slice(0,20);
-   if(!o.e&&!rt)o.e='Falta el RUT.';else if(!o.e&&!rut)o.e='El RUT no es válido.';else if(!o.e&&com.length<2)o.e='Falta la comuna.';
-   const existe=tipo==='clientes'?Object.values(S.cli).some(x=>x.rut===rut):Object.values(PRV).some(x=>x[2]===rut);if(!o.e&&(existe||vistos.has(rut)))o.e='Ya existe uno con ese RUT.';vistos.add(rut);
+   if(rut&&(tipo==='clientes'?Object.values(S.cli).some(x=>x.rut===rut):Object.values(PRV).some(x=>x[2]===rut))){o.e='Ya está en Ruta: se omite.';o.dup=1;out.push(o);continue}
+   if(nm.length<3)E('nombre','Falta el nombre.');
+   if(!rt)E('rut','Falta el RUT.');else if(!rut)E('rut','El RUT no es válido: revisa los números y el dígito verificador.');
+   if(com.length<2)E('comuna','Falta la comuna.');
+   if(rut){if(vistos.has(rut))E('rut',`Este RUT se repite en la fila ${vistos.get(rut)}.`);else vistos.set(rut,fila)}
    if(tipo==='clientes'){const li=numCL(g('limite')),de=numCL(g('descuento'));o.v.dir=g('direccion').slice(0,60);o.v.giro=g('giro').slice(0,40);o.v.lim=isNaN(li)?0:Math.max(0,Math.round(li));o.v.desc=isNaN(de)?0:Math.min(100,Math.max(0,Math.round(de)))}}
   out.push(o)}
  return{rows:out}}
-function vImportar(){const g=ui.imp=ui.imp||{tipo:'productos',file:'',res:null},T=IMPT[g.tipo],r=g.res,ok=r&&r.rows?r.rows.filter(x=>!x.e):[],bad=r&&r.rows?r.rows.filter(x=>x.e):[];
- const a0=ALM[Object.keys(ALM)[0]];
- return{t:'Importar desde Excel',d:'Carga de una vez tus productos, clientes y proveedores desde una planilla. Primero ves una revisión, y nada se guarda hasta que lo confirmes.',
- act:ok.length?prim('impGo',`Importar ${N(ok.length)} ${ok.length===1?'fila':'filas'}`):'',
- b:`<div class="chips" role="group" aria-label="Qué vas a importar">${Object.entries(IMPT).map(([k,v])=>`<button data-a="impTipo" data-v="${k}" aria-pressed="${g.tipo===k}">${v.t}</button>`).join('')}</div>`+
- card('1. Prepara la planilla',`<div class="cb"><p style="margin:0 0 10px">Columnas: ${T.cols.map(c=>c[2]?`<strong>${c[1]}</strong>`:c[1]).join(' · ')}. Las de negrita son obligatorias.</p>${T.nota?`<p class="note" style="margin:0 0 12px">${esc(T.nota)}${g.tipo==='productos'?esc(a0||'principal')+'.':''}</p>`:''}${g.tipo==='productos'?'<p class="note" style="margin:0 0 12px">Si un producto tiene proveedor, importa primero los proveedores.</p>':''}<div class="row"><button class="b s" data-a="impPlantilla">Descargar plantilla</button>${g.tipo==='productos'?Object.entries(RUBROS).map(([k,[n]])=>`<button class="b s" data-a="impRubro" data-v="${k}">Ejemplo de ${n.toLowerCase()}</button>`).join(''):''}</div>${g.tipo==='productos'?'<p class="note" style="margin:10px 0 0">¿Sin planilla todavía? Descarga un ejemplo de tu rubro, cambia lo que no calce y súbelo.</p>':''}</div>`)+
- card('2. Sube el archivo',`<div class="cb row" style="align-items:center"><label class="b" style="cursor:pointer">Elegir archivo (.xlsx o .csv)<input type="file" id="impIn" accept=".xlsx,.csv,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" style="position:absolute;opacity:0;width:1px;height:1px"></label>${g.file?`<span class="muted small">${esc(g.file)}</span>`:''}</div>`)+
- (r&&r.err?`<div class="alert">${esc(r.err)}</div>`:'')+
- (r&&r.rows?card(`3. Revisión: ${N(ok.length)} listas${bad.length?` · ${N(bad.length)} con problemas`:''}`,(bad.length?`<div class="cb" style="padding-bottom:0"><p class="note" style="margin:0">Las filas con problemas no se importan. Corrígelas en la planilla y vuelve a subirla.</p></div>`:'')+
-  tbl('imp',[{k:'fila',t:'Fila',n:1},{k:'nm',t:'Nombre',f:x=>esc(x.v.nombre)},{k:'det',t:'Detalle',f:x=>esc(g.tipo==='productos'?`${CLP(x.v.pr||0)} · costo ${CLP(x.v.cost||0)}${x.v.st?' · stock '+N(x.v.st):''}`:[x.v.rut,x.v.c].filter(Boolean).join(' · '))},{k:'e',t:'Estado',f:x=>x.e?`<span class="neg">${esc(x.e)}</span>`:chip('ok','Lista')}],r.rows.map(x=>({...x,nm:x.v.nombre}))),'')
-  :'')}}
+const impBtn=(n,u)=>n&&u?`Importar ${N(n)} y actualizar ${N(u)}`:u?`Actualizar ${N(u)} ${u===1?'producto':'productos'}`:`Importar ${N(n)} ${n===1?'fila':'filas'}`;
+function impRev(g){g.res=!g.raw||g.raw.length<2?{err:'La planilla no tiene filas con datos.'}:impValidar(g.tipo,g.raw,g.map,g.al,g.fix,g.off,!!g.stk)}
+function impPrep(g){const off=impCab(g.tipo,g.all);g.off=off;g.raw=g.all.slice(off);g.hd=(g.raw[0]||[]).map(x=>String(x??'').trim());g.map=impAuto(g.tipo,g.hd);g.al={um:{},gr:{}};g.fix={};g.stk=false;impRev(g)}
+async function impLeer(f){const g=ui.imp=ui.imp||{tipo:'productos'};if(f.size>10e6)return toast('e','El archivo pesa más de 10 MB. Divide la planilla en partes.');g.file=f.name;g.all=g.raw=null;
+ try{const buf=await f.arrayBuffer(),u=new Uint8Array(buf);/* un .xlsx empieza con «PK» (es un ZIP); si no, se lee como CSV */const rows=u[0]===0x50&&u[1]===0x4b?await leerXlsx(buf):leerCsv(new TextDecoder().decode(buf));
+  if(rows.length>5001)g.res={err:'La planilla tiene más de 5.000 filas. Divídela en partes.'};else{g.all=rows;impPrep(g)}}
+ catch(err){console.error(err);g.res={err:'No se pudo leer el archivo. Guárdalo como .xlsx o .csv desde Excel y vuelve a intentarlo.'}}
+ render()}
+function vImportar(){const g=ui.imp=ui.imp||{tipo:'productos'},T=IMPT[g.tipo],r=g.res,P=g.tipo==='productos';
+ const rows=r&&r.rows||[],ok=rows.filter(x=>!x.e),nue=ok.filter(x=>!x.up),upd=ok.filter(x=>x.up),dup=rows.filter(x=>x.dup),bad=rows.filter(x=>x.e&&!x.dup);
+ const a0=ALM[Object.keys(ALM)[0]],lab=k=>(T.cols.find(c=>c[0]===k)||[])[1]||k,acc='.xlsx,.csv,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+ const det=x=>x.up?'ya está en Ruta':P?`${CLP(x.v.pr||0)} · costo ${CLP(x.v.cost||0)}${x.v.st?' · stock '+N(x.v.st):''}`:[x.v.rut,x.v.c].filter(Boolean).join(' · ');
+ const nom=x=>`<strong>${esc(x.v.nombre||'(sin nombre)')}</strong><span class="sub">Fila ${N(x.fila)}${det(x)?' · '+esc(det(x)):''}</span>`;
+ const FIX=new Set(['nombre','precio','costo','rut','comuna','codigo','rutprov']);
+ const cur=x=>{const F=g.fix[x.fila]||{};return F[x.k]!=null?F[x.k]:g.map[x.k]>=0?String((g.raw[x.n]||[])[g.map[x.k]]??'').trim():''};
+ const fixIn=x=>FIX.has(x.k)?`<input class="in impfix" data-imfix="${x.fila}|${x.k}" value="${esc(cur(x))}" maxlength="60" aria-label="${esc(lab(x.k))} de la fila ${x.fila}" placeholder="${esc(lab(x.k))}"${/precio|costo/.test(x.k)?' inputmode="decimal"':''}>`:'';
+ const ayuda=`<p style="margin:0 0 10px">Columnas: ${T.cols.map(c=>c[2]?`<strong>${c[1]}</strong>`:c[1]).join(' · ')}. Las de negrita son obligatorias; los nombres no tienen que ser iguales a estos.</p>${T.nota?`<p class="note" style="margin:0 0 10px">${esc(T.nota)}${P?esc(a0||'principal')+'.':''}</p>`:''}${P?'<p class="note" style="margin:0">Si un producto tiene proveedor, importa primero los proveedores.</p>':''}`;
+ const partir=`<div class="row"><button class="b s" data-a="impPlantilla">Descargar plantilla</button>${P?Object.entries(RUBROS).map(([k,[n]])=>`<button class="b s" data-a="impRubro" data-v="${k}">Ejemplo de ${n.toLowerCase()}</button>`).join(''):''}</div>`;
+ const subir=card(g.raw?'1. Tu planilla':'1. Sube tu planilla',`<div class="cb"><label class="impdrop" id="impDrop"><input type="file" id="impIn" accept="${acc}"><span class="b${g.raw?'':' p'}" aria-hidden="true">${g.raw?'Cambiar archivo':'Elegir archivo'}</span>`+
+  (g.file?`<span class="small"><strong>${esc(g.file)}</strong>${r&&r.rows?` · ${N(rows.length)} ${rows.length===1?'fila':'filas'}`:''}</span>`:`<span class="small">Sirve la planilla que ya usas: Ruta reconoce las columnas y tú confirmas.</span>`)+
+  `<span class="small muted">Excel (.xlsx) o .csv, hasta 5.000 filas.<span class="nocoarse"> También puedes arrastrarla aquí.</span></span></label>`+
+  (g.raw?'':`<p class="note" style="margin:14px 0 8px">¿No tienes planilla? Parte de una de estas y cambia lo que no calce:</p>${partir}`)+
+  `<details class="impd" data-impd="ayuda"${g.d_ayuda?' open':''}><summary>Qué columnas lee Ruta</summary><div style="padding-top:6px">${ayuda}${g.raw?`<div style="margin-top:10px">${partir}</div>`:''}</div></details></div>`);
+ let mapa='';
+ if(g.raw&&!(r&&r.err)){const ej=g.raw[1]||[],cols=g.hd.map((h,i)=>[h,i]).filter(([h])=>h),us=new Set(Object.values(g.map).filter(i=>i>=0)),libres=cols.filter(([,i])=>!us.has(i)),falta=r&&r.falta,nf=T.cols.filter(([k])=>g.map[k]>=0).length;
+  const sel=([k,l,req])=>`<label class="fl"><span>${esc(l)}${req?' <span class="muted small" style="font-weight:400">(obligatoria)</span>':''}</span><select class="in" data-immap="${k}" aria-label="Columna de tu planilla para ${esc(l)}"><option value="-1">${req?'Elige una columna…':'No está en mi planilla'}</option>${cols.map(([h,i])=>{const e=String(ej[i]??'').trim();return`<option value="${i}"${g.map[k]===i?' selected':''}>${esc(h.slice(0,40))}${e?` (ej.: ${esc(e.slice(0,18))})`:''}</option>`}).join('')}</select></label>`;
+  mapa=card('2. Columnas',`<div class="cb">${falta?`<div class="alert" style="margin-bottom:12px"><span>Falta indicar qué columna de tu planilla es: <strong>${esc(falta.join(', '))}</strong>. Elígela abajo.</span></div>`:''}`+
+   `<details class="impd" data-impd="map"${falta||g.d_map?' open':''}><summary>${N(nf)} ${nf===1?'campo reconocido':'campos reconocidos'} en tu planilla${g.off?` (encabezados en la fila ${N(g.off+1)})`:''}${libres.length?` · sin usar: ${esc(libres.slice(0,4).map(([h])=>h).join(', '))}${libres.length>4?'…':''}`:''}</summary>`+
+   `<p class="note" style="margin:6px 0 0">Ruta asignó las columnas por su nombre. Si alguna no calza, cámbiala aquí.</p><div class="impmap">${T.cols.map(sel).join('')}</div></details></div>`)}
+ let rev='';
+ if(r&&r.rows){const qs={};for(const x of rows)for(const q of x.qs||[]){const id=q.k+'|'+q.key;(qs[id]=qs[id]||{...q,n:0}).n++}
+  const OPT={um:[['','Elige la unidad…'],['CJ','Caja'],['FAR','Fardo'],['PAK','Pack'],['UN','Unidad']],gr:[['','Elige el grupo…'],...Object.entries(GR)]},Q=Object.values(qs);
+  const alias=Q.length?`<div class="cb impal"><p class="small" style="margin:0 0 6px"><strong>Valores que Ruta no reconoce.</strong> Elige a qué corresponde cada uno y se aplica a todas sus filas.</p>${Q.map(q=>`<div class="impalr"><span>${q.k==='um'?'Unidad':'Grupo'} «${esc(q.raw)}» <span class="muted small">· ${N(q.n)} ${q.n===1?'fila':'filas'}</span></span><select class="in" data-imal="${q.k}|${esc(q.key)}" aria-label="${q.k==='um'?'Unidad':'Grupo'} para «${esc(q.raw)}»">${OPT[q.k].map(([k,t])=>`<option value="${k}"${((g.al||{})[q.k]||{})[q.key]===k?' selected':''}>${esc(t)}</option>`).join('')}</select></div>`).join('')}</div>`:'';
+  const tit='3. Revisión: '+[nue.length||!upd.length?`${N(nue.length)} ${nue.length===1?'nueva':'nuevas'}`:'',upd.length?`${N(upd.length)} para actualizar`:'',bad.length?`${N(bad.length)} con problemas`:'',dup.length?`${N(dup.length)} sin cambios`:''].filter(Boolean).join(' · ');
+  const conMatch=P&&g.map.stock>=0&&rows.some(x=>x.up),stkBox=conMatch?`<div class="cb" style="padding-bottom:0"><label style="display:grid;grid-template-columns:auto minmax(0,1fr);gap:10px;align-items:start;cursor:pointer"><input type="checkbox" class="ck" data-imstk${g.stk?' checked':''} style="margin-top:3px"><span><strong>Ajustar también el stock de los productos que ya existen</strong><span class="sub">La columna de stock se toma como lo que hay hoy en ${esc(a0||'la bodega principal')}. La diferencia se registra como ajuste por diferencia de conteo.</span></span></label></div>`:'';
+  const camb=x=>x.ch.map(c=>`${esc(c.t)}: ${esc(String(c.f?c.f(c.de):c.de||'—'))} → <strong>${esc(String(c.f?c.f(c.a):c.a||'—'))}</strong>`).join('<br>')+(x.nota?`<span class="sub">${esc(x.nota)}</span>`:'');
+  rev=card(tit,alias+stkBox+
+   (bad.length?`<div class="cb" style="padding-bottom:0"><div class="row" style="justify-content:space-between"><p class="note" style="margin:0;flex:1 1 260px">Las filas con problemas no se importan. Corrígelas aquí (Enter pasa a la siguiente) o en tu planilla.</p><button class="b s" data-a="impProb">Descargar filas con problemas</button></div></div>`+
+    tbl('impbad',[{k:'fila',t:P?'Producto':'Nombre',f:nom},{k:'e',t:'Problema',ns:1,f:x=>`<span class="neg">${esc(x.e)}</span>${fixIn(x)}`}],bad):
+    ok.length?`<div class="cb"><p style="margin:0">${chip('ok','Todo bien')} Todas las filas están listas. Presiona «${impBtn(nue.length,upd.length)}» para guardarlas.</p></div>`:'')+
+   (upd.length?`<div class="cb"><details class="impd" data-impd="upd"${(g.d_upd??upd.length<=8)?' open':''}><summary>Ver qué cambia en ${upd.length===1?'el producto que ya existe':`los ${N(upd.length)} productos que ya existen`}</summary>${tbl('impupd',[{k:'fila',t:'Producto',f:nom},{k:'c',t:'Cambia',ns:1,f:camb}],upd)}</details></div>`:'')+
+   (dup.length?`<div class="cb"><details class="impd" data-impd="dup"${g.d_dup?' open':''}><summary>${N(dup.length)} ${dup.length===1?'ya está en Ruta y no se importa':'ya están en Ruta y no se importan'}</summary><p class="note" style="margin:6px 0 0">${esc(dup.slice(0,60).map(x=>x.v.nombre).join(', '))}${dup.length>60?'…':''}</p></details></div>`:'')+
+   (nue.length?`<div class="cb"><details class="impd" data-impd="ok"${(g.d_ok??nue.length<=8)?' open':''}><summary>Ver ${nue.length===1?'la fila nueva lista':`las ${N(nue.length)} filas nuevas listas`}</summary>${tbl('impok',[{k:'fila',t:P?'Producto':'Nombre',f:nom},{k:'st',t:'Estado',ns:1,f:()=>chip('ok','Lista')}],nue)}</details></div>`:''))}
+ return{t:'Importar desde Excel',d:'Sube la planilla que ya usas. Ruta reconoce las columnas, te muestra lo que hay que corregir y nada se guarda hasta que lo confirmes.',
+ act:ok.length?prim('impGo',impBtn(nue.length,upd.length)):'',
+ b:`<div class="chips" role="group" aria-label="Qué vas a importar">${Object.entries(IMPT).map(([k,v])=>`<button data-a="impTipo" data-v="${k}" aria-pressed="${g.tipo===k}">${v.t}</button>`).join('')}</div>`+subir+(r&&r.err?`<div class="alert">${esc(r.err)}</div>`:'')+mapa+rev}}
 
 /* ---------- equipo (con cuenta en línea) ---------- */
 function equipoCard(){const admin=EQ.yo.rol==='admin',roles=has('roles'),n=EQ.miembros.length;ui.ninv=ui.ninv||{mail:'',r:'bodega'};ui.minom=ui.minom||{n:EQ.yo.nombre||''};
@@ -1438,7 +1546,7 @@ function equipoCard(){const admin=EQ.yo.rol==='admin',roles=has('roles'),n=EQ.mi
 function vAdminRuta(){if(!EQ.dueno)return{t:'Administración de Ruta',b:empty('Esta pantalla es solo para quien administra Ruta.')};
  if(!EQ.panel){setTimeout(()=>ACT.panelCargar&&ACT.panelCargar(),0);return{t:'Administración de Ruta',b:empty('Cargando empresas…')}}
  ui.adm=ui.adm||{};ui.pago=ui.pago==null?EQ.pago:ui.pago;const t=Date.now();
- const est=e=>{const pa=e.pagado_hasta&&Date.parse(e.pagado_hasta)>=t,pr=Date.parse(e.prueba_hasta)>=t;return pa?['ok','Pagado hasta '+fdn(e.pagado_hasta.slice(0,10))]:pr?['inf','Prueba hasta '+fdn(e.prueba_hasta.slice(0,10))]:['bad','Vencida']};
+ const est=e=>{const pa=e.pagado_hasta&&Date.parse(e.pagado_hasta)>=t,pr=Date.parse(e.prueba_hasta)>=t,fg=e.pagado_hasta?finGracia(Date.parse(e.pagado_hasta)):0;return pa?['ok','Pagado hasta '+fdn(e.pagado_hasta.slice(0,10))]:pr?['inf','Prueba hasta '+fdn(e.prueba_hasta.slice(0,10))]:fg>=t?['warn','Pago atrasado: guarda hasta el '+fdn(new Date(fg).toISOString().slice(0,10))]:['bad','Vencida']};
  const rows=EQ.panel.map(e=>{const g=ui.adm[e.id]=ui.adm[e.id]||{plan:e.solicitud||e.plan,meses:1},[c,tx]=est(e);return{...e,c,tx,g,mens:mensual(e.plan,+e.personas||1,e.creada)}});
  const pend=rows.filter(r=>r.solicitud).length,act=rows.filter(r=>r.c==='ok'),mrr=act.reduce((a,r)=>a+r.mens,0);
  return{t:'Administración de Ruta',d:'Las empresas que usan Ruta, su plan y su pago. Cuando alguien te transfiera, activa aquí su plan por los meses que pagó.',act:'<button class="b" data-a="panelCargar">Actualizar</button>',
@@ -2242,7 +2350,7 @@ function vPlanes(){const P=[['basico','Para ordenar la operación diaria',['Stoc
   ['pro','Para la distribuidora que crece',['Todo lo del Básico','Lotes y vencimientos, sale primero lo que vence antes','Sugerencia de compra automática','Crédito de clientes: límite y retención de pedidos','Listas de precios y descuentos por cliente','Escaneo avanzado: lote y vencimiento desde el código GS1-128, códigos de caja o pallet, despacho verificado por lote','Reportes: margen, ABC, productos sin movimiento','Vendedores con su cartera de clientes y comisión','Usuarios con permisos por rol','Hasta 5 bodegas']],
   ['empresa','Para varias sucursales y canales',['Todo lo del Pro','Portal para que tus clientes pidan solos','Reparto con firma en pantalla, hoja de ruta y mapa','Cuadrar pagos con la cartola del banco','Integraciones: tienda online, Mercado Libre, contador','Alertas por WhatsApp y pronóstico por temporada','Aprobaciones de compras grandes y auditoría','Varias empresas en una cuenta','Bodegas ilimitadas']],
   ['corporativo','Para la empresa que necesita finanzas completas',['Todo lo de Empresa','6 usuarios incluidos','Cuentas por pagar: facturas de proveedores, vencimientos y pagos','Contabilidad automática: cada venta, compra, despacho y pago genera su asiento','Libro diario, libro mayor, balance de 8 columnas y estado de resultados','Centros de costo y plan de cuentas propio','Asientos manuales con validación de cuadre','Remuneraciones (piloto, por ahora solo en la demo): fichas de trabajadores, liquidaciones de sueldo, libro de remuneraciones y su asiento contable']]];
- const su=SUS();return{t:'Planes',d:(su?(su.pago?`Tu empresa tiene el plan ${PLN[PLAN]} pagado hasta el ${fdn(su.hasta.slice(0,10))}. `:su.prueba?`Estás en la prueba gratis hasta el ${fdn(su.hasta.slice(0,10))}, con todo el plan Empresa. `:'Tu empresa no tiene un plan activo. '):'')+`Cuatro planes mensuales. Básico y Pro incluyen ${INCL.basico} usuarios, Empresa ${INCL.empresa} y Corporativo ${INCL.corporativo}. Cada usuario adicional cuesta ${usrTxt}. Los primeros ${DESC_MESES} meses cada plan tiene precio de lanzamiento.`,
+ const su=SUS();return{t:'Planes',d:(su?(su.pago?`Tu empresa tiene el plan ${PLN[PLAN]} pagado hasta el ${fdn(su.hasta.slice(0,10))}. `:su.prueba?`Estás en la prueba gratis hasta el ${fdn(su.hasta.slice(0,10))}, con todo el plan Empresa. `:su.gracia?`El pago de tu plan venció: puedes seguir guardando hasta el ${fdn(su.finGracia.slice(0,10))}. `:'Tu empresa no tiene un plan activo. '):'')+`Cuatro planes mensuales. Básico y Pro incluyen ${INCL.basico} usuarios, Empresa ${INCL.empresa} y Corporativo ${INCL.corporativo}. Cada usuario adicional cuesta ${usrTxt}. Los primeros ${DESC_MESES} meses cada plan tiene precio de lanzamiento.`,
  b:`<div class="plans">${P.map(([k,s,L])=>`<section class="plan${k===PLAN?' on':''}"><div class="row" style="justify-content:space-between"><h2>${PLN[k]}</h2>${k===PLAN?chip('inf','Plan actual'):''}</div><div class="pr">${PLP[k]} <small>/ mes + IVA</small></div><p class="small" style="margin:0"><strong>${CLP(PROMO[k])}</strong> los primeros ${DESC_MESES} meses · incluye ${INCL[k]} ${INCL[k]>1?'usuarios':'usuario'}<br><span class="muted">Usuario adicional: ${CLP(USR_EXTRA)} + IVA al mes; desde el mes ${USR_MESES+1}, ${CLP(USR_EXTRA2)}</span></p><p class="muted" style="margin:0">${s}</p><ul>${L.map(l=>`<li>${l}</li>`).join('')}</ul>${CUENTA()?(EQ.yo&&EQ.yo.rol==='admin'?(EQ.solic.some(x=>x.plan===k)?chip('inf','Solicitado'):`<button class="b${k===PLAN?' p':''}" data-a="pedirPlan" data-v="${k}">${SUS()&&SUS().pago&&k===PLAN?'Renovar':'Quiero este plan'}</button>`):''):k===PLAN?'':`<button class="b${PL.indexOf(k)>PL.indexOf(PLAN)?' p':''}" data-a="setPlan" data-v="${k}">Usar ${PLN[k]} en la demo</button>`}</section>`).join('')}</div>
  ${CUENTA()&&EQ.yo?card('Cómo pagar',`<div class="cb"><p style="margin:0 0 10px;white-space:pre-line">${esc(EQ.pago||'Escríbenos para coordinar el pago.')}</p><p class="note" style="margin:0">Al presionar «Quiero este plan» nos llega tu solicitud. Cuando se confirme el pago, el plan queda activo y te avisamos aquí mismo.</p></div>`):''}
  <p class="note">Precios en pesos, más IVA. Ejemplo: el plan Pro con 4 usuarios cuesta ${CLP(mensual('pro',4))} + IVA al mes (${CLP(mensual('pro',4)-PLV.pro+PROMO.pro)} los primeros ${DESC_MESES} meses).${CUENTA()?'':' Cambiar de plan aquí solo cambia lo que muestra la demo: los datos se mantienen.'}</p>`}}
@@ -2526,7 +2634,10 @@ const ACT={
   S.users=S.users.filter(x=>x!==u);if(WHO===u.u)WHO=SESU().u;done('w',`Usuario ${u.n} quitado.`)},
  verTour:()=>{navOpen(false);tour(0)},menuAbrir:()=>navOpen(!document.getElementById('nav').classList.contains('open')),
  kpiDias:el=>{ui.kpi={dias:+el.dataset.v};render()},
- impTipo:el=>{ui.imp={tipo:el.dataset.v,file:'',res:null};render()},
+ impTipo:el=>{const o=ui.imp||{},g=ui.imp={tipo:el.dataset.v,file:o.file||'',res:null};/* el mismo archivo se vuelve a leer como el tipo elegido */if(o.all){g.all=o.all;impPrep(g)}render()},
+ impProb:()=>{const g=ui.imp;if(!g||!g.raw||!g.res||!g.res.rows)return;const bad=g.res.rows.filter(x=>x.e&&!x.dup);if(!bad.length)return;const q=v=>{v=String(v??'');return/[;"\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v};
+  const txt='\uFEFF'+[[...g.raw[0],'Fila original','Problema'],...bad.map(x=>[...g.hd.map((h,i)=>(g.raw[x.n]||[])[i]??''),x.fila,x.e])].map(r=>r.map(q).join(';')).join('\r\n');
+  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([txt],{type:'text/csv;charset=utf-8'}));a.download=`problemas-${g.tipo}-ruta.csv`;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},500);toast('i',`${N(bad.length)} ${bad.length===1?'fila descargada':'filas descargadas'} con su problema en la última columna. Corrígelas y súbelas de nuevo.`)},
  impRubro:el=>{const R0=RUBROS[el.dataset.v],T=IMPT.productos,q=v=>/[;"\n]/.test(String(v))?'"'+String(v).replace(/"/g,'""')+'"':String(v);
   const txt='\uFEFF'+[T.cols.map(c=>c[1]),...R0[1].map(([n,um,co,gr,pr,cost,min,st])=>[n,'',um,co,gr,pr,cost,min,'',st])].map(r=>r.map(q).join(';')).join('\r\n');
   const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([txt],{type:'text/csv;charset=utf-8'}));a.download=`ejemplo-${el.dataset.v}-ruta.csv`;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},500);toast('i',`Ejemplo de ${R0[0].toLowerCase()} descargado. Ajusta precios y stock a los tuyos y súbelo aquí.`)},
@@ -2535,8 +2646,15 @@ const ACT={
  impGo:()=>{const g=ui.imp,ok=g.res&&g.res.rows?g.res.rows.filter(x=>!x.e):[];if(!ok.length)return;const n=ok.length;
   if(g.tipo==='clientes'){for(const {v} of ok)S.cli[String(S.seq.cli++)]={n:v.nombre.slice(0,60),c:v.c,rut:v.rut,tel:v.tel,lim:v.lim,desc:v.desc,...(v.dir?{dir:v.dir}:{}),...(v.giro?{giro:v.giro}:{})}}
   else if(g.tipo==='proveedores'){for(const {v} of ok){const k=String(S.seq.prv++);S.prov[k]=[v.nombre.slice(0,60),v.c,v.rut,v.tel];PRV[k]=S.prov[k]}}
-  else{const a=Object.keys(ALM)[0],ini=[];for(const {v} of ok){const m=String(S.seq.mat++);S.mats.push({m,d:v.d,um:v.um,cont:v.cont,gr:v.gr,min:v.min,cost:v.cost,pr:v.pr,prov:v.prov,lot:false,vida:30,ean:v.ean||ean13('78010'+m+'1'),...(v.ub?{ub:v.ub}:{})});S.st[m]=Object.fromEntries(Object.keys(ALM).map(k=>[k,0]));if(v.st>0)ini.push({bw:'561',m,a,q:v.st})}
-   if(ini.length){const res=contab(ini,'Carga inicial desde Excel');if(res.e){save();ui.imp={tipo:g.tipo,file:'',res:null};dlQ();render();return toast('w',`Se importaron ${N(n)} productos, pero el stock inicial no se pudo cargar: ${res.e}`)}}}
+  else{const a=Object.keys(ALM)[0],ini=[],aj=[],up=ok.filter(x=>x.up);
+   /* productos que ya existen: se cambian los datos; el stock, por movimientos de ajuste */
+   for(const x of up){const M=MAT(x.up);if(!M)continue;for(const c of x.ch){if(c.k==='st'){const d=c.a-((S.st[x.up]||{})[a]||0);if(d)aj.push({bw:d>0?'701':'702',m:x.up,a,q:Math.abs(d),...(d<0?{mot:'Diferencia de conteo'}:{})})}else M[c.k]=c.a}}
+   const det=up.map(x=>{const c=x.ch.filter(c=>c.k!=='st');return c.length?`${x.v.d}: ${c.map(c=>`${c.t.toLowerCase()} ${c.f?c.f(c.de):c.de||'—'} → ${c.f?c.f(c.a):c.a||'—'}`).join(', ')}`:''}).filter(Boolean);
+   if(det.length)log(('Productos actualizados desde Excel. '+det.join('; ')).slice(0,2000));
+   for(const {v} of ok.filter(x=>!x.up)){const m=String(S.seq.mat++);S.mats.push({m,d:v.d,um:v.um,cont:v.cont,gr:v.gr,min:v.min,cost:v.cost,pr:v.pr,prov:v.prov,lot:false,vida:30,ean:v.ean||ean13('78010'+m+'1'),...(v.ub?{ub:v.ub}:{})});S.st[m]=Object.fromEntries(Object.keys(ALM).map(k=>[k,0]));if(v.st>0)ini.push({bw:'561',m,a,q:v.st})}
+   if(ini.length){const res=contab(ini,'Carga inicial desde Excel');if(res.e){save();ui.imp={tipo:g.tipo,file:'',res:null};dlQ();render();return toast('w',`Se importaron ${N(n-up.length)} productos, pero el stock inicial no se pudo cargar: ${res.e}`)}}
+   if(aj.length){const res=contab(aj,'Ajuste desde Excel');if(res.e){save();ui.imp={tipo:g.tipo,file:'',res:null};dlQ();render();return toast('w',`Los datos se guardaron, pero el stock no se pudo ajustar: ${res.e}`)}}
+   if(up.length){const nn=n-up.length;ui.imp={tipo:g.tipo,file:'',res:null};dlQ();return done('s',`Listo: ${nn?`${N(nn)} ${nn===1?'producto nuevo':'productos nuevos'} y `:''}${N(up.length)} ${up.length===1?'producto actualizado':'productos actualizados'}${aj.length?`, con ${N(aj.length)} ${aj.length===1?'ajuste':'ajustes'} de stock`:''}.`,['stock','','','Ver stock'])}}
   ui.imp={tipo:g.tipo,file:'',res:null};dlQ();done('s',`Listo: se importaron ${N(n)} ${IMPT[g.tipo].t.toLowerCase()}.`,[g.tipo==='productos'?'stock':g.tipo,'','',`Ver ${IMPT[g.tipo].t.toLowerCase()}`])},
  chAdd:()=>{if(ROLE()!=='admin')return;const g=ui.chn||{},n=String(g.n||'').trim(),v=String(g.v||'').trim();if(n.length<3)return toast('e','Escribe el nombre del chofer.');const L=S.cfg.ch=S.cfg.ch||[];if(L.some(x=>normT(x.n)===normT(n)))return toast('e','Ya hay un chofer con ese nombre.');L.push({n:n.slice(0,40),v:v.slice(0,40)});ui.chn=null;if(ui.cfg)ui.cfg.ch=L;done('s',`Chofer ${n} agregado.`)},
  chDel:el=>{if(ROLE()!=='admin')return;const L=S.cfg.ch||[],i=+el.dataset.v,c=L[i];if(!c)return;L.splice(i,1);if(ui.cfg)ui.cfg.ch=L;done('i',`Chofer ${c.n} quitado. Sus entregas pasadas siguen registradas.`)},
@@ -2595,6 +2713,8 @@ const G={plan:v=>{if(!PL.includes(v))return;PLAN=v;LS.set(PFX+'plan',v);load();d
 
 /* ---------- confirmaciones ---------- */
 const CONF={
+ impGo:()=>{const g=ui.imp,ok=g&&g.res&&g.res.rows?g.res.rows.filter(x=>!x.e):[],up=ok.filter(x=>x.up);if(!up.length)return null;const n=ok.length-up.length,c={};for(const x of up)for(const y of x.ch)c[y.t.replace(/ en .*/,'')]=(c[y.t.replace(/ en .*/,'')]||0)+1;
+  return[`¿Actualizar ${N(up.length)} ${up.length===1?'producto que ya está':'productos que ya están'} en Ruta? Cambia: ${Object.entries(c).map(([t,k])=>`${t.toLowerCase()} en ${N(k)}`).join(', ')}.${c.Stock?' El stock se registra como ajuste por diferencia de conteo.':''}${n?` También se crean ${N(n)} ${n===1?'producto nuevo':'productos nuevos'}.`:''} Todo queda en el historial.`,'Sí, actualizar']},
  anular:()=>[`¿Anular el movimiento ${ui.sel.doc}? Se crea un movimiento inverso y el original queda a la vista como anulado.`,'Sí, anular'],
  cancelPed:()=>[`¿Cancelar el pedido ${ui.sel.va}? Lo reservado queda libre para otros pedidos. No se puede deshacer.`,'Sí, cancelar pedido'],
  cancelPedV:el=>[`¿Cancelar el pedido ${el.dataset.v}? Lo reservado queda libre para otros pedidos. No se puede deshacer.`,'Sí, cancelar pedido'],
@@ -2642,7 +2762,7 @@ function fixUi(){const m0=S.mats[0]?S.mats[0].m:'',ks=Object.keys(ALM),a0=ks[0]|
 function render(){fixUi();const c=route(),ae=document.activeElement,fa=ae&&ae.id&&ae.closest('main')?{id:ae.id,s:ae.selectionStart}:null;
  let r;try{r=!allowed(c)?vSinAcceso(c):FEAT[c]&&!has(c)?vUpsell(c):R[c][1]()}catch(err){console.error(err);r={t:'Algo salió mal',b:empty('No se pudo mostrar esta pantalla.',CUENTA()?`<a class="b" href="#inicio">Volver al inicio</a>`:`<button class="b" data-a="reset">Reiniciar datos de ejemplo</button>`)}}
  LIVE=r.live||null;
- const su=SUS(),aviso=(su&&!su.activa&&!EQ.dueno?`<div class="alert"><strong>${su.e.pagado_hasta?'Tu plan venció':'Tu prueba gratis terminó'}.</strong> Puedes ver tus datos, pero los cambios no se guardan en línea hasta que actives un plan. ${lnk('planes','','','Elegir plan')}</div>`:su&&su.prueba&&c!=='planes'?`<div class="alert inf">Prueba gratis con todo el plan Empresa: te ${su.dias===1?'queda 1 día':'quedan '+su.dias+' días'}. ${lnk('planes','','','Elegir plan')}</div>`:'')+(LOADERR?`<div class="alert">Los datos guardados en este navegador estaban dañados y no se pudieron leer: se cargaron los datos de ejemplo. Si tienes un respaldo, ${lnk('respaldo','','','restáuralo aquí')}.</div>`:'')+(SAVEERR&&c!=='respaldo'?`<div class="alert">El último cambio no se pudo guardar en este navegador. ${lnk('respaldo','','','Copia un respaldo')} para no perder tu trabajo.</div>`:'')+(USR()!==SESU().u?`<div class="alert inf">Estás viendo Ruta como ${esc(ME().n)} (${ROLN[ROLE()]}). Lo que hagas queda registrado a tu nombre. <button class="b s" data-a="verComoFin">Volver a ${esc(SESU().n)}</button></div>`:'');
+ const su=SUS(),aviso=(su&&!su.activa&&!EQ.dueno?`<div class="alert"><strong>${su.e.pagado_hasta?'Tu plan venció':'Tu prueba gratis terminó'}.</strong> Puedes ver tus datos, pero los cambios no se guardan en línea hasta que actives un plan. ${lnk('planes','','','Elegir plan')}</div>`:su&&su.gracia&&!EQ.dueno?`<div class="alert warn"><span><strong>El pago de tu plan venció el ${fdn(su.e.pagado_hasta.slice(0,10))}.</strong> Ruta sigue funcionando normalmente hasta el ${fdn(su.finGracia.slice(0,10))} (${su.diasGracia===1?'queda 1 día':'quedan '+su.diasGracia+' días'}). Después podrás ver tus datos, pero no guardar cambios hasta pagar.</span> ${lnk('planes','','','Ver cómo pagar')}</div>`:su&&su.prueba&&c!=='planes'?`<div class="alert inf">Prueba gratis con todo el plan Empresa: te ${su.dias===1?'queda 1 día':'quedan '+su.dias+' días'}. ${lnk('planes','','','Elegir plan')}</div>`:'')+(LOADERR?`<div class="alert">Los datos guardados en este navegador estaban dañados y no se pudieron leer: se cargaron los datos de ejemplo. Si tienes un respaldo, ${lnk('respaldo','','','restáuralo aquí')}.</div>`:'')+(SAVEERR&&c!=='respaldo'?`<div class="alert">El último cambio no se pudo guardar en este navegador. ${lnk('respaldo','','','Copia un respaldo')} para no perder tu trabajo.</div>`:'')+(USR()!==SESU().u?`<div class="alert inf">Estás viendo Ruta como ${esc(ME().n)} (${ROLN[ROLE()]}). Lo que hagas queda registrado a tu nombre. <button class="b s" data-a="verComoFin">Volver a ${esc(SESU().n)}</button></div>`:'');
  document.getElementById('main').innerHTML=aviso+`<header class="ph"><div>${r.back?`<button class="bk" ${goA(r.back[0])}>← ${r.back[1]}</button>`:''}<h1>${r.t||R[c][0]}</h1>${r.d?`<p class="pd">${r.d}</p>`:''}</div><div class="pa">${r.act||''}${r.sap&&SAPV?`<span class="sap" title="Pantalla equivalente en SAP">En SAP: ${r.sap}</span>`:''}</div></header>${r.b}`;
  document.getElementById('nav').innerHTML=navHTML(c);{const pr=document.querySelector('#main [data-primary]');if(pr)pr.classList.add('pfix');document.body.classList.toggle('conpfix',!!pr)}navInert();document.getElementById('abajo').innerHTML=abajoHTML(c);document.getElementById('meN').textContent=`${ME().n} · ${S.emp}`;document.getElementById('meA').textContent=ME().n.split(' ').map(w=>w[0]).join('').slice(0,2);
  document.getElementById('pp').textContent='Plan '+PLN[PLAN];document.title=(c==='inicio'?'':(r.t||R[c][0]).replace(/<[^>]+>/g,'')+' · ')+'Ruta ERP';
@@ -2698,13 +2818,24 @@ document.addEventListener('change',async e=>{const el=e.target;if(!['logoIn','im
   el.value='';if(r.err)return toast('e',r.err);const ya=new Set(S.bank.map(b=>b.f+'|'+b.g+'|'+b.m));let id=Math.max(0,...S.bank.map(b=>b.id)),n=0,rep=0;
   for(const x of r.rows){const k=x.f+'|'+x.g+'|'+x.m;if(ya.has(k)){rep++;continue}ya.add(k);S.bank.push({id:++id,f:x.f,g:x.g,m:x.m,match:null});n++}
   log(`Cartola subida: ${n} abonos nuevos.`);save();render();return toast(n?'s':'i',n?`${n} abonos nuevos de la cartola${rep?` (${rep} ya estaban)`:''}. Revisa los que calzan y cuádralos.`:'Esa cartola no trae abonos nuevos: ya estaban todos.')}
- if(el.id==='impIn'){if(f.size>10e6)return toast('e','El archivo pesa más de 10 MB. Divide la planilla en partes.');const g=ui.imp;g.file=f.name;
-  try{const buf=await f.arrayBuffer(),u=new Uint8Array(buf);/* un .xlsx empieza con «PK» (es un ZIP); si no, se lee como CSV */const rows=u[0]===0x50&&u[1]===0x4b?await leerXlsx(buf):leerCsv(new TextDecoder().decode(buf));if(rows.length>5001){g.res={err:'La planilla tiene más de 5.000 filas. Divídela en partes.'}}else g.res=rows.length<2?{err:'La planilla no tiene filas con datos.'}:impValidar(g.tipo,rows)}
-  catch(err){console.error(err);g.res={err:'No se pudo leer el archivo. Guárdalo como .xlsx o .csv desde Excel y vuelve a intentarlo.'}}render();return}
+ if(el.id==='impIn'){el.value='';await impLeer(f);return}
  if(!/^image\/(png|jpeg|webp)$/.test(f.type))return toast('e','El logo debe ser una imagen PNG, JPG o WEBP.');if(f.size>5e6)return toast('e','La imagen pesa más de 5 MB. Usa una más liviana.');
  const img=new Image();img.onload=()=>{const k=Math.min(1,400/img.width,160/img.height),c=document.createElement('canvas');c.width=Math.max(1,Math.round(img.width*k));c.height=Math.max(1,Math.round(img.height*k));c.getContext('2d').drawImage(img,0,0,c.width,c.height);URL.revokeObjectURL(img.src);
   const d=c.toDataURL('image/png');if(d.length>300000)return toast('e','No se pudo achicar el logo lo suficiente. Prueba con otra imagen.');if(!ui.cfg)ui.cfg=cfgNew();ui.cfg.logo=d;render();toast('i','Logo cargado. Presiona «Guardar datos» para dejarlo.')};
  img.onerror=()=>toast('e','No se pudo leer la imagen.');img.src=URL.createObjectURL(f)});
+/* importar: asignación de columnas, valores no reconocidos, correcciones por fila, arrastrar el archivo */
+document.addEventListener('change',e=>{const el=e.target,g=ui.imp,d=el.dataset;if(!g||!g.raw||!d)return;
+ if(d.immap!=null){const i=+el.value;for(const k in g.map)if(g.map[k]===i)delete g.map[k];if(i>=0)g.map[d.immap]=i;else delete g.map[d.immap];impRev(g);render();return}
+ if(d.imstk!=null){g.stk=el.checked;impRev(g);render();return}
+ if(d.imal!=null){const j=d.imal.indexOf('|'),k=d.imal.slice(0,j),key=d.imal.slice(j+1),A=g.al[k]=g.al[k]||{};if(el.value)A[key]=el.value;else delete A[key];impRev(g);render();return}
+ if(d.imfix!=null){const j=d.imfix.indexOf('|'),fila=d.imfix.slice(0,j),k=d.imfix.slice(j+1),L=[...document.querySelectorAll('[data-imfix]')],pos=L.indexOf(el);(g.fix[fila]=g.fix[fila]||{})[k]=el.value;impRev(g);render();
+  if(g.sig){g.sig=0;const M=[...document.querySelectorAll('[data-imfix]')],n=M.find(x=>x.dataset.imfix===d.imfix)?pos+1:pos;const t=M[Math.min(n,M.length-1)];if(t){t.focus();t.select()}}}});
+document.addEventListener('keydown',e=>{const el=e.target;if(e.key!=='Enter'||!el.dataset||el.dataset.imfix==null)return;e.preventDefault();ui.imp.sig=1;el.blur()});
+document.addEventListener('toggle',e=>{const d=e.target;if(d.dataset&&d.dataset.impd&&ui.imp)ui.imp['d_'+d.dataset.impd]=d.open},true);
+const impZona=e=>e.target&&e.target.closest?e.target.closest('#impDrop'):null;
+document.addEventListener('dragover',e=>{const z=impZona(e);if(!z)return;e.preventDefault();z.classList.add('on')});
+document.addEventListener('dragleave',e=>{const z=impZona(e);if(z&&!z.contains(e.relatedTarget))z.classList.remove('on')});
+document.addEventListener('drop',e=>{const z=impZona(e);if(!z)return;e.preventDefault();z.classList.remove('on');const f=e.dataTransfer&&e.dataTransfer.files[0];if(f)impLeer(f)});
 READY=true;prepRes();dlQ();render();
 /* app instalable y que abre sin internet (solo en el sitio publicado) */
 if('serviceWorker' in navigator&&location.protocol==='https:'&&!/claude|ruta\.test/.test(location.hostname))window.addEventListener('load',()=>navigator.serviceWorker.register('/sw.js').catch(()=>{}));
@@ -2882,6 +3013,7 @@ function login(modo){if(!sb){toast('e','No se pudo cargar el guardado en línea.
  <label class="fl">Correo<input class="in" type="email" name="e" autocomplete="email" required></label>
  <label class="fl">Contraseña${crear?' <small>Mínimo 8 caracteres</small>':''}<input class="in" type="password" name="p" minlength="8" autocomplete="${crear?'new-password':'current-password'}" required></label>
  <p class="er" role="alert"></p><p class="okm" role="status"></p>
+ ${crear?'<p class="small muted" style="margin:0">Al crear la cuenta aceptas los <a href="/terminos" target="_blank" rel="noopener">Términos y condiciones</a> y la <a href="/privacidad" target="_blank" rel="noopener">Política de privacidad</a>.</p>':''}
  <div class="row"><button class="b p" type="submit">${crear?'Crear cuenta':'Entrar'}</button></div>
  </form>
  <button class="lk" type="button" data-m="${crear?'entrar':'crear'}">${crear?'Ya tengo cuenta: entrar':'No tengo cuenta: crear una'}</button>
