@@ -1,0 +1,69 @@
+# Respaldo diario de la base de datos de Ruta (plan gratis de Supabase, que no trae respaldos).
+# Guarda una copia cifrada como artefacto de GitHub por 30 días. El repositorio es público:
+# cualquiera con cuenta de GitHub puede bajar el artefacto, por eso va cifrado con RESPALDO_CLAVE.
+# Además mantiene el proyecto activo (Supabase gratis se pausa tras una semana sin uso).
+# Cómo configurarlo, bajarlo y restaurarlo: docs/respaldos.md
+name: Respaldo diario
+
+on:
+  schedule:
+    - cron: "17 7 * * *" # todos los días, 07:17 UTC (madrugada en Chile)
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: respaldo
+  cancel-in-progress: false
+
+jobs:
+  respaldo:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+      RESPALDO_CLAVE: ${{ secrets.RESPALDO_CLAVE }}
+    steps:
+      - name: Revisar secretos
+        run: |
+          falta=0
+          [ -n "$SUPABASE_DB_URL" ] || { echo "::error::Falta el secreto SUPABASE_DB_URL (ver docs/respaldos.md)"; falta=1; }
+          [ -n "$RESPALDO_CLAVE" ] || { echo "::error::Falta el secreto RESPALDO_CLAVE (ver docs/respaldos.md)"; falta=1; }
+          [ ${#RESPALDO_CLAVE} -ge 20 ] || [ -z "$RESPALDO_CLAVE" ] || { echo "::error::RESPALDO_CLAVE debe tener al menos 20 caracteres"; falta=1; }
+          exit $falta
+
+      - name: Volcar la base de datos
+        run: |
+          set -euo pipefail
+          mkdir -p salida
+          f=ruta-$(date -u +%Y-%m-%dT%H%MZ)
+          echo "NOMBRE=$f" >> "$GITHUB_ENV"
+          # esquemas propios (estructura, permisos y datos) y las cuentas de usuario (solo datos)
+          docker run --rm -e PGURL="$SUPABASE_DB_URL" -v "$PWD/salida:/salida" postgres:17 bash -c '
+            set -euo pipefail
+            pg_dump "$PGURL" --schema=public --schema=privado --no-owner -f /salida/esquemas.sql
+            pg_dump "$PGURL" --data-only --table=auth.users --table=auth.identities -f /salida/auth.sql
+          '
+          # comprobar que trae lo esencial antes de guardarlo
+          grep -q "CREATE TABLE public.datos" salida/esquemas.sql || { echo "::error::El volcado no trae la tabla public.datos"; exit 1; }
+          grep -q "COPY auth.users" salida/auth.sql || { echo "::error::El volcado no trae auth.users"; exit 1; }
+          tar -czf "$f.tar.gz" -C salida .
+          gpg --batch --yes --symmetric --cipher-algo AES256 --passphrase-fd 0 -o "$f.tar.gz.gpg" "$f.tar.gz" <<< "$RESPALDO_CLAVE"
+          rm -rf salida "$f.tar.gz"
+          ls -l "$f.tar.gz.gpg"
+
+      - name: Guardar el respaldo cifrado (30 días)
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ env.NOMBRE }}
+          path: ${{ env.NOMBRE }}.tar.gz.gpg
+          retention-days: 30
+          if-no-files-found: error
+
+      - name: Mantener el proyecto activo
+        run: |
+          # la llave publicable es pública (está en app.html)
+          curl -fsS -o /dev/null -w "auth %{http_code}\n" \
+            -H "apikey: sb_publishable_3BtUzzhgX5-JvgmIiMLPZg_zlAoWQ6m" \
+            https://npqdbpltdwmtoojoomlx.supabase.co/auth/v1/health
