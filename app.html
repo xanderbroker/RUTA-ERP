@@ -2837,6 +2837,7 @@ function login(modo){if(!sb){toast('e','No se pudo cargar el guardado en línea.
  <label class="fl">Correo<input class="in" type="email" name="e" autocomplete="email" required></label>
  <label class="fl">Contraseña${crear?' <small>Mínimo 8 caracteres</small>':''}<input class="in" type="password" name="p" minlength="8" autocomplete="${crear?'new-password':'current-password'}" required></label>
  <p class="er" role="alert"></p><p class="okm" role="status"></p>
+ ${crear?'<p class="small muted" style="margin:0">Al crear la cuenta aceptas los <a href="/terminos" target="_blank" rel="noopener">Términos y condiciones</a> y la <a href="/privacidad" target="_blank" rel="noopener">Política de privacidad</a>.</p>':''}
  <div class="row"><button class="b p" type="submit">${crear?'Crear cuenta':'Entrar'}</button></div>
  </form>
  <button class="lk" type="button" data-m="${crear?'entrar':'crear'}">${crear?'Ya tengo cuenta: entrar':'No tengo cuenta: crear una'}</button>
