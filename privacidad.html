@@ -94,8 +94,9 @@ footer{padding:48px 0 56px;color:var(--mut);font-size:15px;border-top:1px solid 
 <div class="tbw"><table>
 <thead><tr><th scope="col">Proveedor</th><th scope="col">Para qué</th><th scope="col">Dónde</th></tr></thead>
 <tbody>
-<tr><td>Supabase</td><td>Base de datos, inicio de sesión y funciones del servidor (por ejemplo, la conexión con el SII y las invitaciones)</td><td><mark class="pend">[REGIÓN DEL PROYECTO DE SUPABASE]</mark></td></tr>
+<tr><td>Supabase</td><td>Base de datos, inicio de sesión y funciones del servidor (por ejemplo, la conexión con el SII y las invitaciones)</td><td>Brasil (São Paulo)</td></tr>
 <tr><td>Vercel</td><td>Publicar el sitio y la aplicación</td><td><mark class="pend">[REGIONES DE VERCEL]</mark></td></tr>
+<tr><td>GitHub</td><td>Guardar las copias de seguridad diarias de la base de datos durante 30 días. Van cifradas antes de salir de nuestro sistema: GitHub no puede leer su contenido</td><td>Estados Unidos</td></tr>
 <tr><td>jsDelivr</td><td>Entregar librerías de código que usa la aplicación (ve tu dirección IP, no tus datos)</td><td>Red global</td></tr>
 <tr><td>Google Fonts</td><td>Entregar las tipografías (ve tu dirección IP, no tus datos)</td><td>Red global</td></tr>
 <tr><td><mark class="pend">[PROVEEDOR DE CORREO]</mark></td><td>Enviar invitaciones y avisos de la cuenta</td><td><mark class="pend">[PAÍS]</mark></td></tr>
@@ -113,13 +114,14 @@ footer{padding:48px 0 56px;color:var(--mut);font-size:15px;border-top:1px solid 
 <ul>
 <li>Datos de tu cuenta y de tu empresa: mientras la cuenta esté activa y luego durante el plazo de descarga de los <a href="terminos#termino">términos</a>.</li>
 <li>Datos de facturación de la suscripción: el plazo que exige la ley tributaria.</li>
-<li>Copias de seguridad: <mark class="pend">[PLAZO DE LOS RESPALDOS]</mark>.</li>
+<li>Copias de seguridad: 30 días. Cada día se hace una nueva y se borra la más antigua.</li>
 </ul>
 
 <h2 id="seguridad">8. Cómo los protegemos</h2>
 <ul>
 <li>La conexión va cifrada (HTTPS).</li>
 <li>Los permisos se revisan en el servidor, no solo en la pantalla. Cada empresa ve solo sus datos, y dentro de ella cada rol ve solo lo que le corresponde. Por ejemplo, Remuneraciones es solo para administradores.</li>
+<li>Las copias de seguridad van cifradas (AES-256) y solo nosotros tenemos la clave para abrirlas.</li>
 <li>Las contraseñas se guardan transformadas de forma irreversible: ni nosotros podemos leerlas.</li>
 <li>El historial de auditoría no se puede modificar ni borrar desde la aplicación.</li>
 </ul>
