@@ -263,6 +263,21 @@ th{font-size:12px;font-weight:600;letter-spacing:.05em;text-transform:uppercase;
 .b.p:disabled{background:var(--soft);border-color:var(--line);color:var(--mut);opacity:1}
 td::before{font-family:var(--f-txt)}@media(max-width:600px){table.rt th .th{text-transform:none;letter-spacing:0;white-space:nowrap}}.brand{font-weight:800;letter-spacing:-.01em}
 @media (pointer:coarse){.ck{width:24px;height:24px}.bk{min-height:44px}.lk{min-height:24px;padding:2px 0}.th{display:inline-flex;align-items:center;min-height:24px;min-width:24px}}
+/* táctil: botones, cantidades, filtros y enlaces de tarea de al menos 44 px para trabajar en bodega */
+@media (pointer:coarse){.b,.b.s{min-height:44px}td .in{min-height:44px}.chips button{min-height:44px}.tasks .lk{min-height:44px;display:inline-flex;align-items:center}table.rt th .th{min-height:44px}}
+/* celular: la acción principal de la pantalla queda abajo, al alcance del pulgar; campos a 16 px para que el teléfono no haga zoom */
+@media(max-width:600px){
+ main [data-primary].pfix{position:fixed;left:12px;right:12px;bottom:calc(80px + env(safe-area-inset-bottom));z-index:21;width:auto;min-height:52px;font-size:17px;box-shadow:0 12px 28px -12px rgba(23,25,28,.5),0 2px 6px rgba(23,25,28,.12)}
+ body.conpfix main{padding-bottom:calc(156px + env(safe-area-inset-bottom))}
+ body.conpfix .toast{bottom:calc(144px + env(safe-area-inset-bottom))!important}
+ .in,#q{font-size:16px}.in.q{width:92px}
+ #t-stk tbody tr{display:grid;grid-template-columns:max-content max-content minmax(0,1fr);gap:2px 24px;padding:10px 14px}
+ #t-stk tbody td .chip,#t-stk tbody td .st{white-space:normal;max-width:100%}
+ #t-stk tbody td{padding:0;text-align:left;min-height:0}
+ #t-stk tbody td::before{position:static;display:block;width:auto;font-size:12px}
+ #t-stk tbody td:first-child,#t-stk tbody td[colspan]{grid-column:1/-1;padding-bottom:4px}
+ table.rt tr.tot td:empty{display:none}
+}
 </style>
 <style>
 .nb{flex:none;margin-left:auto;display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line);border-radius:999px;padding:4px 12px;font:inherit;font-weight:700;font-size:13px;background:var(--card);color:var(--ink);cursor:pointer}
@@ -283,7 +298,7 @@ td::before{font-family:var(--f-txt)}@media(max-width:600px){table.rt th .th{text
 <body>
 <header class="top">
   <button class="ib" id="menu" type="button" aria-label="Abrir menú" aria-expanded="false"><svg width="22" height="22" viewBox="0 0 22 22" aria-hidden="true"><path d="M3 6h16M3 11h16M3 16h16" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
-  <a class="brand" href="#inicio"><svg width="32" height="32" viewBox="0 0 40 40" aria-hidden="true"><circle cx="20" cy="20" r="20" fill="currentColor"/><path d="M9 25 C15 25 15 15 21 15 S27 25 31 25" stroke="#E8743B" stroke-width="3.4" fill="none" stroke-linecap="round"/></svg><span>Ruta</span></a>
+  <a class="brand" href="#inicio" aria-label="Ruta, ir a Inicio"><svg width="32" height="32" viewBox="0 0 40 40" aria-hidden="true"><circle cx="20" cy="20" r="20" fill="currentColor"/><path d="M9 25 C15 25 15 15 21 15 S27 25 31 25" stroke="#E8743B" stroke-width="3.4" fill="none" stroke-linecap="round"/></svg><span>Ruta</span></a>
   <form class="srch" id="srch" role="search"><svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true"><circle cx="8" cy="8" r="5.5" stroke="currentColor" stroke-width="2" fill="none" opacity=".6"/><path d="M12.5 12.5L16 16" stroke="currentColor" stroke-width="2" stroke-linecap="round" opacity=".6"/></svg><input id="q" list="dl-q" autocomplete="off" spellcheck="false" placeholder="Buscar producto, N° de documento o pantalla" aria-label="Buscar"><kbd>/</kbd></form>
   <span class="me"><a class="pp" id="pp" href="#planes" data-go="planes">Plan</a><span class="nm" id="meN"></span><span class="av" id="meA" aria-hidden="true">DM</span></span>
 </header>
@@ -2629,11 +2644,15 @@ function render(){fixUi();const c=route(),ae=document.activeElement,fa=ae&&ae.id
  LIVE=r.live||null;
  const su=SUS(),aviso=(su&&!su.activa&&!EQ.dueno?`<div class="alert"><strong>${su.e.pagado_hasta?'Tu plan venció':'Tu prueba gratis terminó'}.</strong> Puedes ver tus datos, pero los cambios no se guardan en línea hasta que actives un plan. ${lnk('planes','','','Elegir plan')}</div>`:su&&su.prueba&&c!=='planes'?`<div class="alert inf">Prueba gratis con todo el plan Empresa: te ${su.dias===1?'queda 1 día':'quedan '+su.dias+' días'}. ${lnk('planes','','','Elegir plan')}</div>`:'')+(LOADERR?`<div class="alert">Los datos guardados en este navegador estaban dañados y no se pudieron leer: se cargaron los datos de ejemplo. Si tienes un respaldo, ${lnk('respaldo','','','restáuralo aquí')}.</div>`:'')+(SAVEERR&&c!=='respaldo'?`<div class="alert">El último cambio no se pudo guardar en este navegador. ${lnk('respaldo','','','Copia un respaldo')} para no perder tu trabajo.</div>`:'')+(USR()!==SESU().u?`<div class="alert inf">Estás viendo Ruta como ${esc(ME().n)} (${ROLN[ROLE()]}). Lo que hagas queda registrado a tu nombre. <button class="b s" data-a="verComoFin">Volver a ${esc(SESU().n)}</button></div>`:'');
  document.getElementById('main').innerHTML=aviso+`<header class="ph"><div>${r.back?`<button class="bk" ${goA(r.back[0])}>← ${r.back[1]}</button>`:''}<h1>${r.t||R[c][0]}</h1>${r.d?`<p class="pd">${r.d}</p>`:''}</div><div class="pa">${r.act||''}${r.sap&&SAPV?`<span class="sap" title="Pantalla equivalente en SAP">En SAP: ${r.sap}</span>`:''}</div></header>${r.b}`;
- document.getElementById('nav').innerHTML=navHTML(c);document.getElementById('abajo').innerHTML=abajoHTML(c);document.getElementById('meN').textContent=`${ME().n} · ${S.emp}`;document.getElementById('meA').textContent=ME().n.split(' ').map(w=>w[0]).join('').slice(0,2);
+ document.getElementById('nav').innerHTML=navHTML(c);{const pr=document.querySelector('#main [data-primary]');if(pr)pr.classList.add('pfix');document.body.classList.toggle('conpfix',!!pr)}navInert();document.getElementById('abajo').innerHTML=abajoHTML(c);document.getElementById('meN').textContent=`${ME().n} · ${S.emp}`;document.getElementById('meA').textContent=ME().n.split(' ').map(w=>w[0]).join('').slice(0,2);
  document.getElementById('pp').textContent='Plan '+PLN[PLAN];document.title=(c==='inicio'?'':(r.t||R[c][0]).replace(/<[^>]+>/g,'')+' · ')+'Ruta ERP';
  if(LIVE)try{LIVE()}catch(err){}
  if(fa){const el=document.getElementById(fa.id);if(el){el.focus({preventScroll:true});try{if(fa.s!=null)el.setSelectionRange(fa.s,fa.s)}catch(e){}}}}
-function navOpen(o){const n=document.getElementById('nav');n.classList.toggle('open',o);document.getElementById('menu').setAttribute('aria-expanded',o)}
+function navOpen(o){const n=document.getElementById('nav');n.classList.toggle('open',o);document.getElementById('menu').setAttribute('aria-expanded',o);navInert()}
+/* en celular el menú cerrado queda fuera de pantalla: también fuera del teclado y del lector de pantalla */
+const NAVMQ=matchMedia('(max-width:900px)');
+function navInert(){const n=document.getElementById('nav');if(n)n.inert=NAVMQ.matches&&!n.classList.contains('open')}
+NAVMQ.addEventListener('change',navInert);
 
 document.getElementById('menu').onclick=()=>navOpen(!document.getElementById('nav').classList.contains('open'));
 document.getElementById('scrim').onclick=()=>navOpen(false);
