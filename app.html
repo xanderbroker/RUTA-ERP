@@ -1708,8 +1708,8 @@ function vFacturar(){const cand=S.en.filter(e=>e.sm&&!e.fac);if(!cand.length)ret
  const it=e.pos.map(p=>{const pr=v.pos.find(q=>q.p===p.vp).pr,q=p.q-(p.dev||0);return{m:p.m,q,dev:p.dev||0,pr,val:q*pr}}).filter(r=>r.q>0||r.dev);const neto=sum(it,'val');
  return{t:'Facturar',d:'Emite la factura de lo que ya salió de bodega. Se factura solo lo despachado, no lo que pidió el cliente.',sap:'VF01',act:prim('facPost','Emitir factura'),
  b:`<div class="picks">${cand.map(x=>{const vv=S.va.find(q=>q.n===x.va);return `<button class="pick${x.n===e.n?' on':''}" data-a="selEn" data-v="${x.n}" aria-pressed="${x.n===e.n}"><strong>${esc(cliN(vv.cli))}</strong><span class="muted small">Pedido ${x.va} · guía ${x.n}</span></button>`}).join('')}</div>`+
- card(`Factura para ${esc(cliN(v.cli))}`,tbl('fa',[{k:'m',t:'Producto',f:r=>prodCell(r.m)},{k:'q',t:'Cantidad',n:1,f:r=>N(r.q)+(r.dev?`<span class="sub">${N(r.dev)} devueltas antes de facturar</span>`:'')},{k:'pr',t:'Precio neto',n:1,f:r=>CLP(r.pr)},{k:'val',t:'Valor',n:1,f:r=>CLP(r.val)}],it)+sumas(neto)+'<div class="cb"><span class="muted">Vence en 30 días.</span></div>')+
- (siiOn()?(()=>{const fs=folioSig(33);return `<p class="note">${fs.e?esc(fs.e):`Se emite como factura electrónica N° ${fs.f}${S.sii.amb==='prod'?'':', en el ambiente de certificación del SII (de prueba)'}.`}</p>`})():`<p class="note">La factura queda registrada solo en Ruta: no se envía al SII. ${ROLE()==='admin'?lnk('sii','','','Activa la facturación electrónica'):'Un administrador puede activar la facturación electrónica.'}</p>`)}}
+ (siiOn()?(()=>{const fs=folioSig(33);return `<p class="note">${fs.e?esc(fs.e):`Se emite como factura electrónica N° ${fs.f}${S.sii.amb==='prod'?'':', en el ambiente de certificación del SII (de prueba)'}.`}</p>`})():`<p class="note">La factura queda registrada solo en Ruta: no se envía al SII. ${ROLE()==='admin'?lnk('sii','','','Activa la facturación electrónica'):'Un administrador puede activar la facturación electrónica.'}</p>`)+
+ card(`Factura para ${esc(cliN(v.cli))}`,tbl('fa',[{k:'m',t:'Producto',f:r=>prodCell(r.m)},{k:'q',t:'Cantidad',n:1,f:r=>N(r.q)+(r.dev?`<span class="sub">${N(r.dev)} devueltas antes de facturar</span>`:'')},{k:'pr',t:'Precio neto',n:1,f:r=>CLP(r.pr)},{k:'val',t:'Valor',n:1,f:r=>CLP(r.val)}],it)+sumas(neto)+'<div class="cb"><span class="muted">Vence en 30 días.</span></div>')}}
 
 /* ---------- DTE: documentos tributarios electrónicos del SII (Chile) ----------
    Genera el XML de cada documento, su timbre (TED) firmado con la llave del CAF,
@@ -1979,7 +1979,7 @@ function vSii(){const C=S.sii||{},g=ui.sii=ui.sii||{amb:C.amb||'cert',nro:C.nro?
  const cafs=(C.caf||[]).map((c,i)=>{const us=(S.dte||[]).filter(x=>x.td===c.td&&x.f>=c.d&&x.f<=c.h).length;return{...c,i,us,lib:c.h-c.d+1-us}});
  const docs=(S.dte||[]).slice().reverse(),pend=docs.filter(x=>x.est==='timbrado').length,envs=(S.dtenv||[]).slice().reverse();
  const listo=!faltaE&&(C.acteco||[]).length&&C.nro!=null&&C.nro!==''&&C.fch&&(C.caf||[]).length;
- return{t:'Facturación electrónica',d:'Ruta emite directo al SII, sin intermediarios: factura, guía de despacho, nota de crédito y nota de débito electrónicas. Firmas con tu certificado digital, que no sale de tu computador.',
+ return{t:'Facturación electrónica',d:'Ruta está en certificación ante el SII. Ya genera, timbra y firma factura, guía de despacho, nota de crédito y nota de débito electrónicas con tu certificado digital, que no sale de tu computador. Mientras termina la certificación, tus documentos salen en PDF.',
  act:siiOn()?`${chip(C.amb==='prod'?'ok':'warn',C.amb==='prod'?'Emitiendo en producción':'Emitiendo en certificación (pruebas)')} <button class="b s" data-a="siiOff">Pausar emisión</button>`:`<button class="b p" data-a="siiOn"${listo?'':' disabled'}>${listo?'Activar emisión electrónica':'Completa los pasos 1 a 3 para activar'}</button>`,
  b:(siiOn()&&C.amb!=='prod'?'<div class="alert inf">Estás en el ambiente de certificación del SII: los documentos son de prueba y no tienen validez tributaria. Cuando el SII apruebe tu certificación, cambia a producción.</div>':'')+
  card('1. Datos para el SII',`<div class="cb">${faltaE?`<div class="alert" style="margin:0 0 12px">Faltan datos de tu empresa (RUT, giro, dirección o comuna). ${lnk('empresa','','','Complétalos en Mi empresa')}.</div>`:`<p class="small" style="margin:0 0 12px"><strong>${esc(E.rs)}</strong> · RUT ${esc(E.rut)} · ${esc(E.giro)} · ${esc(E.dir)}, ${esc(E.cmna)} ${lnk('empresa','','','Editar')}</p>`}
@@ -2562,6 +2562,10 @@ const CONF={
  cancelPed:()=>[`¿Cancelar el pedido ${ui.sel.va}? Lo reservado queda libre para otros pedidos. No se puede deshacer.`,'Sí, cancelar pedido'],
  cancelPedV:el=>[`¿Cancelar el pedido ${el.dataset.v}? Lo reservado queda libre para otros pedidos. No se puede deshacer.`,'Sí, cancelar pedido'],
  ocRech:el=>[`¿Rechazar la orden de compra ${el.dataset.v}? Queda cerrada y no se podrá recibir.`,'Sí, rechazar'],
+ facPost:()=>{const e=S.en.find(x=>x.n===ui.sel.en&&x.sm&&!x.fac);if(!e)return null;const v=S.va.find(x=>x.n===e.va);if(!v)return null;
+  const neto=e.pos.reduce((a,p)=>{const q=p.q-(p.dev||0);return q>0?a+q*v.pos.find(x=>x.p===p.vp).pr:a},0);if(!neto||dteErr(33,v.cli))return null;
+  const fs=siiOn()?folioSig(33):null,dest=fs&&!fs.e?(S.sii.amb==='prod'?` Sale como factura electrónica N° ${fs.f} con validez tributaria: no se puede borrar, solo anular con una nota de crédito.`:` Sale como factura electrónica N° ${fs.f} en el ambiente de certificación del SII (de prueba).`):' Queda registrada solo en Ruta: no se envía al SII.';
+  return[`¿Emitir la factura a ${cliN(v.cli)} por ${CLP(Math.round(neto*(1+IVA)))} con IVA?${dest}`,'Sí, emitir factura']},
  pago:()=>{const sel=S.fac.filter(f=>!f.comp&&ui.cob.sel[f.n]);if(!sel.length||pagoErr(sel))return null;return[`¿Registrar el pago de ${sel.length} ${sel.length>1?'documentos':'documento'} por ${CLP(sum(sel,'m'))}?`,'Sí, registrar pago']},
  bancoOk:el=>{const b=S.bank.find(x=>x.id===+el.dataset.v);const fn=b&&((ui.bk||{})[b.id]||calce(b).f?.n);const f=fn&&S.fac.find(x=>x.n===fn);return f?[`¿Registrar ${CLP(b.m)} como pago de la factura ${f.n} de ${cliN(f.cli)}?`,'Sí, cuadrar']:null},
  bancoAll:()=>{const n=S.bank.filter(b=>!b.match&&!b.desc&&calce(b).f).length;return n?[`¿Registrar ${n} pagos con las facturas sugeridas?`,'Sí, cuadrar']:null},
@@ -2628,7 +2632,7 @@ document.addEventListener('change',e=>{const el=e.target;if(!el.dataset)return;
 document.addEventListener('keydown',e=>{
  if(e.key==='Enter'&&e.target.tagName==='TR'&&e.target.dataset.go){e.target.click();return}
  if(e.key==='/'&&!/INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName)){e.preventDefault();document.getElementById('q').focus();return}
- if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='s'){const b=document.querySelector('[data-primary]');if(b&&!b.disabled){e.preventDefault();b.click()}return}
+ if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='s'){const b=document.querySelector('[data-primary]');if(b&&!b.disabled&&!CONF[b.dataset.a]){e.preventDefault();b.click()}return}
  if(e.key==='Escape'){navOpen(false);ACT.tclose();camClose();cfmClose();PEND=null}});
 /* Un lector de códigos «escribe» muy rápido y termina con Enter. Si esa ráfaga cae en un campo que no es de códigos,
    se devuelve el campo a su valor anterior y el código va al escáner de la pantalla (o abre el producto). */
