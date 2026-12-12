@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /* Pruebas de navegador de Ruta ERP (Playwright, sin dependencias nuevas).
    Uso:  node tests/run.js            → todas
-         node tests/run.js humo       → solo las de un grupo (humo | tactil | sitio | remuneraciones | archivos | folios | proveedores)
+         node tests/run.js humo       → solo las de un grupo (humo | tactil | sitio | remuneraciones | archivos | folios | proveedores | importar)
    Sirve una copia de app.html con un gancho de prueba (window.__t) desde una carpeta temporal:
    el app.html del repositorio no se modifica. Sale con código 1 si alguna prueba falla. */
 const fs = require('fs'), os = require('os'), path = require('path'), http = require('http');
@@ -16,7 +16,7 @@ function copiaConGancho() {
   const s = fs.readFileSync(path.join(RAIZ, 'app.html'), 'utf8');
   const i = s.lastIndexOf('}\n\n</script>');
   if (i < 0) throw new Error('No encontré el cierre del script principal en app.html');
-  const gancho = 'window.__t={get S(){return S},set S(v){S=v},liqCalc,go,render,ui,R,remArch,remT,remGenMes,TREM,dteTimbrar,DTE,setSii:f=>{siiFn=f},setCert:c=>{CERT=c},setTok:t=>{TOKEN=t},recSubir,ACT_SII,rutN,finCalc,licMes,remDias,habiles,ferSin,afc11,recACxp,f29Mes,f29Rem,licBase,afIngreso,SCAN,EQ,vRemun,vLiq};\n';
+  const gancho = 'window.__t={get S(){return S},set S(v){S=v},liqCalc,go,render,ui,R,remArch,remT,remGenMes,TREM,dteTimbrar,DTE,setSii:f=>{siiFn=f},setCert:c=>{CERT=c},setTok:t=>{TOKEN=t},recSubir,ACT_SII,rutN,finCalc,licMes,remDias,habiles,ferSin,afc11,recACxp,f29Mes,f29Rem,licBase,afIngreso,polE,POL_DEF,afTr,dj1887,ACT,SCAN,EQ,vRemun,vLiq,SUS,setNemp:v=>{NEMP=v}};\n';
   fs.writeFileSync(path.join(TMP, 'app.html'), s.slice(0, i) + gancho + s.slice(i));
 }
 
@@ -278,6 +278,71 @@ async function remuneraciones(b, base) {
   prueba('Asignación familiar: tramo por el ingreso promedio de enero a junio (un mes con licencia se lleva a 30 días)', k.afIng.join() === '1121077,3,2026,,2,8764,1,27740', k.afIng.join(' / '));
   prueba('F29: remanente 19.000 reajustado por UTM 70.000 → 70.700 = 19.190; sin UTM del mes, avisa', k.f29[0] === 19000 && k.f29[1] === 19190 && !k.f29[2] && k.f29[3] === '2027-03', k.f29.join(' / '));
   prueba('Nota de crédito de proveedor resta en cuentas por pagar y en el IVA crédito', k.nc[0] === -1190 && k.nc[1] === -190 && k.nc[2] === -190, k.nc.join(' / '));
+  // criterios de la empresa (S.remE.pol): finiquito, licencias, asignación familiar, feriados adicionales, Previred tipo 01 y DJ 1887
+  const po = await p.evaluate(() => {
+    const T = window.__t, S = T.S, o = {}, remE0 = JSON.parse(JSON.stringify(S.remE || {}));
+    try {
+      const l0 = S.liq['2026-11'].L[0], wf = S.trab.find(x => x.id === l0.id), bak = JSON.parse(JSON.stringify(wf));
+      Object.assign(wf, { con: 'ind', fi: '2021-03-15', ft: '', base: 1200000, col: 50000, mov: 40000, fins: [] });
+      const fc = (causal, pol) => T.finCalc(wf, { ft: '2026-11-30', causal, aviso: true, pol: { ...T.POL_DEF, ...pol } });
+      const ex = fc('161', { colmov: 'excluir' }), inc = fc('161', { colmov: 'incluir' }), s161 = fc('161', { colmov: 'solo_161' }), s160 = fc('160', { colmov: 'solo_161' }), vg = fc('161', { vacGrat: 'excluir' });
+      o.colmov = [ex.cm, inc.cm, s161.cm, s160.cm, inc.tot > ex.tot, s161.tot === inc.tot, ex.rem === inc.rem - 90000];
+      o.vacGrat = [vg.remV === ex.remV - ex.grat, vg.fer < ex.fer, vg.pol.vacGrat];
+      // instantánea: el finiquito guardado no cambia si después cambian los criterios
+      S.remE = { ...S.remE, pol: { ...T.POL_DEF, colmov: 'excluir' } };
+      T.ui.fin = { id: wf.id, ft: '2026-11-30', causal: '161', aviso: true };
+      T.ACT.finGuardar(); const g = wf.fins[wf.fins.length - 1], tot0 = g && g.c.tot;
+      S.remE = { ...S.remE, pol: { ...T.POL_DEF, colmov: 'incluir' } };
+      o.snap = [!!g, g && g.c.pol.colmov, g && g.c.tot === ex.tot, T.finCalc(wf, T.ui.fin).tot > tot0, wf.fins[wf.fins.length - 1].c.tot === tot0];
+      Object.keys(wf).forEach(k => delete wf[k]); Object.assign(wf, bak); T.ui.fin = null;
+      // criterios inválidos no se guardan; los datos de la empresa no borran los criterios
+      S.remE = { ...S.remE, pol: { ...T.POL_DEF } }; T.ui.pol = { ...T.POL_DEF, colmov: 'otro' }; T.ACT.polSave();
+      o.polBad = S.remE.pol.colmov === 'excluir';
+      T.ui.pol = { ...T.POL_DEF, topeLic: 'proporcional' }; T.ACT.polSave(); o.polOk = T.polE().topeLic === 'proporcional';
+      T.ui.remE = { mut: '00', ccaf: '00', suc: '' }; T.ACT.remESave(); o.remESave = T.polE().topeLic === 'proporcional';
+      S.remE = { ...S.remE, pol: { colmov: 'raro' } }; o.polDef = T.polE().colmov === T.POL_DEF.colmov;
+      // liquidación: gratificación, topes y Ley 21.735 en meses con licencia
+      const t = JSON.parse(JSON.stringify(S.liq['2026-11'].t)), tp = pol => ({ ...t, pol: { ...T.POL_DEF, ...pol } });
+      const l = { cargas: 0, aft: 'A', dias: 15, base: 2000000, afp: 'habitat', sal: 'fonasa', con: 'ind', gra: true, fi: '2015-03-10' };
+      const g1 = T.liqCalc(l, tp({}), '2026-11'), g2 = T.liqCalc(l, tp({ gratLic: 'proporcional' }), '2026-11');
+      o.gratLic = [g1.imp - g2.imp, g1.topeG0 - Math.round(g1.topeG0 * 15 / 30)];
+      const hi = { ...l, base: 12000000, gra: false }, h1 = T.liqCalc(hi, tp({}), '2026-11'), h2 = T.liqCalc(hi, tp({ topeLic: 'proporcional' }), '2026-11');
+      o.topeLic = [h1.tp, h2.tp, h2.bA < h1.bA, Math.abs(h2.bA - h1.bA / 2) <= 1];
+      const ll = { ...l, base: 900000, gra: false, dias: 20, rlic: { d: 10, b: 900000, m: '2026-10' } };
+      const s1 = T.liqCalc(ll, tp({}), '2026-11'), s2 = T.liqCalc(ll, tp({ lic21735: 'todo' }), '2026-11');
+      o.lic21735 = [s2.cta > s1.cta, s2.rp >= s1.rp, s2.ev >= s1.ev, s2.sis === s1.sis];
+      // asignación familiar: «sueldo base» ignora el promedio guardado en la línea
+      const wa = { aft: 'auto', base: 900000, afIng: { v: 1121077, n: 6, y: 2026 } };
+      o.afModo = [T.afTr(tp({}), wa), T.afTr(tp({ afModo: 'base' }), wa), T.afTr(tp({ afModo: 'base' }), { ...wa, aft: 'C' })];
+      // feriados adicionales de la empresa
+      const h0 = T.habiles('2026-11-16', '2026-11-20'); S.remE = { ...S.remE, ferX: [{ d: '2026-11-16', n: 'Elección' }] };
+      o.ferX = [h0, T.habiles('2026-11-16', '2026-11-20')]; S.remE = { ...S.remE, ferX: [] };
+      // Previred: dos licencias en el mes → línea 01 adicional solo si la empresa lo elige
+      const w1 = S.trab.find(x => x.id === 1), aus0 = w1.aus, ln = S.liq['2026-11'].L.find(x => x.id === 1), ln0 = JSON.parse(JSON.stringify(ln));
+      const dos = [{ d: '2026-11-03', h: '2026-11-04' }, { d: '2026-11-17', h: '2026-11-18' }];
+      w1.aus = [...(aus0 || []).filter(x => x.t !== 'lic'), ...dos.map(x => ({ t: 'lic', ...x, n: 0, f: '' }))]; ln.lic = dos; ln.psg = []; ln.dias = 26;
+      S.remE = { ...S.remE, pol: { ...T.POL_DEF, prev01: 'aviso' } }; const A1 = T.remArch('2026-11');
+      S.remE = { ...S.remE, pol: { ...T.POL_DEF, prev01: 'generar' } }; const A2 = T.remArch('2026-11'); w1.aus = aus0; Object.keys(ln).forEach(k => delete ln[k]); Object.assign(ln, ln0);
+      const extra = A2.P.filter(x => x.split(';')[13] === '01');
+      o.prev01 = [A2.P.length - A1.P.length, extra.length, extra[0] && extra[0].split(';')[14], extra[0] && extra[0].split(';').length, A1.W.some(w => w.p.some(x => /línea adicional/.test(x))), A2.W.some(w => w.p.some(x => /tipo 01/.test(x)))];
+      // DJ 1887: sin factores avisa; con factor, actualiza
+      const d0 = T.dj1887('2026'); T.TREM.fact1887['2026'] = { '11': 1.02 }; const d1 = T.dj1887('2026'), m1 = d1.W[0] && d1.W[0].M.find(x => x.m === '2026-11');
+      delete T.TREM.fact1887['2026'];
+      o.dj = [d0.W.length > 0, d0.fOk, d0.falta > 0, m1 && m1.fOk, m1 && m1.tribA === Math.round(m1.trib * 1.02)];
+    } finally { S.remE = remE0 }
+    return o;
+  });
+  prueba('Criterio colación y movilización: excluir, incluir y solo con causal 161', po.colmov.join() === 'false,true,true,false,true,true,true', po.colmov.join(' / '));
+  prueba('Criterio gratificación en el valor del feriado (art. 71)', po.vacGrat.join() === 'true,true,excluir', po.vacGrat.join(' / '));
+  prueba('Finiquito guardado: guarda los criterios y no cambia si después cambian', po.snap.join() === 'true,excluir,true,true,true', po.snap.join(' / '));
+  prueba('Criterios: rechaza opciones inválidas, usa la opción por defecto y «Datos de la empresa» no los borra', po.polBad && po.polOk && po.remESave && po.polDef, [po.polBad, po.polOk, po.remESave, po.polDef].join(' / '));
+  prueba('Licencia: tope de gratificación proporcional a los días trabajados', po.gratLic[0] === po.gratLic[1] && po.gratLic[0] > 0, po.gratLic.join(' / '));
+  prueba('Licencia: tope imponible proporcional (15 días = medio tope)', po.topeLic.join() === '1,0.5,true,true', po.topeLic.join(' / '));
+  prueba('Licencia: Ley 21.735 «todo» extiende cuenta individual, rentabilidad y expectativa de vida; el SIS no cambia', po.lic21735.every(Boolean), po.lic21735.join(' / '));
+  prueba('Asignación familiar: «sueldo base» ignora el promedio; el tramo fijo en la ficha manda', po.afModo.join() === '2,1,2', po.afModo.join(' / '));
+  prueba('Feriado adicional de la empresa resta un día hábil', po.ferX.join() === '5,4', po.ferX.join(' / '));
+  prueba('Previred: dos licencias en el mes generan una línea 01 de 105 campos solo si la empresa lo elige', po.prev01.join() === '1,1,3,105,true,true', po.prev01.join(' / '));
+  prueba('DJ 1887: sin factores avisa; con factor 1,02 la renta se actualiza', po.dj.join() === 'true,false,true,true,true', po.dj.join(' / '));
   // cuenta en línea: solo los administradores entran a remuneraciones y los sueldos nunca van en el JSON compartido
   const cu = await p.evaluate(() => {
     const T = window.__t, EQ = T.EQ, yo = EQ.yo, o = {}, piloto = v => /solo para administradores/.test(v.b || '');
@@ -450,12 +515,98 @@ async function folios(b, base) {
   await ctx.close();
 }
 
+/* ---------- importar: planilla propia, columnas por sinónimo, valores no reconocidos y correcciones en pantalla ---------- */
+async function importar(b, base) {
+  const { p, ctx, errs } = await abrir(b, base, 1280, true);
+  await p.evaluate(() => window.__t.go('importar'));
+  const subir = async (nombre, txt) => { await p.setInputFiles('#impIn', { name: nombre, mimeType: 'text/csv', buffer: Buffer.from(txt, 'utf8') }); await p.waitForTimeout(300) };
+  const titulo = async () => (await p.locator('h2.ch', { hasText: 'Revisión' }).innerText().catch(() => '')).trim();
+  // planilla con título arriba y nombres de columna propios
+  await subir('precios.csv', 'Lista de precios diciembre;;;;;;\nDescripción;Código;Formato;Categoría;P. Venta;Precio compra;Cantidad\n' +
+    'Fideos corbata 400 g;;caja;Abarrotes;$12.900;9.600;30\nGalletas soda;;bolsa;Snacks;5.900;4.100;12\nJabón líquido 1 L;;bolsa;Limpieza;7.900;;10\nAceite maravilla 1 L;;caja;Abarrotes;24500;19800;5\n');
+  const mapa = await p.locator('details[data-impd=map] summary').innerText();
+  prueba('Importar: reconoce una planilla propia (otros nombres de columna y título arriba)', /7 campos reconocidos/.test(mapa) && /fila 2/.test(mapa), mapa);
+  const t1 = await titulo();
+  prueba('Importar: la revisión separa nuevas, con problemas y sin cambios', /1 nueva · 2 con problemas · 1 sin cambios/.test(t1), t1);
+  const filas = await p.locator('#t-impbad tbody tr').allInnerTexts();
+  prueba('Importar: los números de fila son los de Excel', /Fila 4/.test(filas[0] || '') && /Fila 5/.test(filas[1] || ''), filas.join(' | '));
+  // valores no reconocidos: se eligen una vez y se aplican a sus filas
+  await p.selectOption('[data-imal="um|BOLSA"]', 'UN'); await p.waitForTimeout(150);
+  await p.selectOption('[data-imal="gr|SNACKS"]', 'ABARR'); await p.waitForTimeout(150);
+  const t2 = await titulo();
+  prueba('Importar: elegir la unidad y el grupo no reconocidos arregla todas sus filas', /2 nuevas · 1 con problemas/.test(t2), t2);
+  // corrección en la misma pantalla
+  const fx = p.locator('[data-imfix="5|costo"]');
+  await fx.fill('5.500'); await fx.press('Enter'); await p.waitForTimeout(200);
+  const t3 = await titulo(), bot = (await p.locator('[data-a=impGo]').innerText()).trim();
+  prueba('Importar: corregir el costo en pantalla deja la fila lista', /3 nuevas/.test(t3) && !/problemas/.test(t3) && bot === 'Importar 3 filas', t3 + ' · ' + bot);
+  await p.locator('[data-a=impGo]').click(); await p.waitForTimeout(300);
+  const r = await p.evaluate(() => {
+    const S = window.__t.S, m = n => S.mats.find(x => x.d === n) || {}, a = Object.keys(S.st[m('Fideos corbata 400 g').m] || {})[0];
+    const fm = m('Fideos corbata 400 g').m, doc = S.docs.slice().reverse().find(d => /Carga inicial desde Excel/.test(JSON.stringify(d)));
+    return { mov: !!doc && JSON.stringify(doc).includes('"561"') && JSON.stringify(doc).includes('"' + fm + '"'), f: m('Fideos corbata 400 g'), g: m('Galletas soda'), j: m('Jabón líquido 1 L'), st: (S.st[m('Fideos corbata 400 g').m] || {})[a], aceites: S.mats.filter(x => x.d === 'Aceite maravilla 1 L').length };
+  });
+  prueba('Importar: guarda lo corregido (unidad, grupo, costo y precio con formato chileno)', r.f.pr === 12900 && r.f.cost === 9600 && r.g.um === 'UN' && r.g.gr === 'ABARR' && r.j.cost === 5500 && r.aceites === 1, JSON.stringify([r.f.pr, r.f.cost, r.g.um, r.g.gr, r.j.cost, r.aceites]));
+  prueba('Importar: el stock inicial entra por movimiento', r.st === 30 && r.mov, r.st + ' · movimiento: ' + r.mov);
+  // .xlsx real (hecho con Excel/openpyxl): título, fila vacía y encabezados en la fila 3
+  const XLSX = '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';
+  await p.setInputFiles('#impIn', { name: 'inventario.xlsx', mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', buffer: Buffer.from(XLSX, 'base64') }); await p.waitForTimeout(400);
+  const mx = await p.locator('details[data-impd=map] summary').innerText().catch(() => ''), ox = await p.locator('#t-impok').innerText().catch(() => '');
+  prueba('Importar: un .xlsx con filas vacías arriba conserva los números de fila de Excel', /fila 3/.test(mx) && /Fila 4/.test(ox) && /Fila 5/.test(ox) && /2 nuevas/.test(await titulo()), mx + ' · ' + ox.replace(/\n/g, ' '));
+  // producto que ya existe: se actualiza el precio; el stock solo si se marca la casilla, y con confirmación
+  const ant = await p.evaluate(() => { const S = window.__t.S, x = S.mats.find(m => m.d === 'Aceite maravilla 1 L'), a = Object.keys(S.st[x.m])[0]; return { m: x.m, pr: x.pr, cost: x.cost, st: S.st[x.m][a], a, docs: S.docs.length } });
+  const meta = Math.max(0, ant.st - 3);
+  await subir('precios-nuevos.csv', `Nombre;Precio venta neto;Costo;Stock inicial\nAceite maravilla 1 L;25.900;;${meta}\n`);
+  const u1 = await titulo(), cu1 = await p.locator('#t-impupd').innerText().catch(() => '');
+  prueba('Importar: un producto que ya existe aparece para actualizar con lo que cambia', /1 para actualizar/.test(u1) && /Precio: \$24\.500 → \$25\.900/.test(cu1) && !/Stock/.test(cu1) && !/Costo/.test(cu1), u1 + ' · ' + cu1.replace(/\n/g, ' '));
+  await p.locator('[data-imstk]').check(); await p.waitForTimeout(200);
+  const cu2 = await p.locator('#t-impupd').innerText().catch(() => '');
+  prueba('Importar: con la casilla, también propone ajustar el stock', /Stock en .*→/.test(cu2), cu2.replace(/\n/g, ' '));
+  await p.locator('[data-a=impGo]').click(); await p.waitForTimeout(200);
+  const dlg = await p.locator('#cfm').innerText().catch(() => '');
+  prueba('Importar: actualizar pide confirmación con el resumen', /Actualizar 1 producto que ya está en Ruta/.test(dlg) && /precio en 1/.test(dlg) && /stock en 1/.test(dlg), dlg.replace(/\n/g, ' | '));
+  await p.locator('[data-a=cfmOk]').click(); await p.waitForTimeout(300);
+  const des = await p.evaluate(a0 => { const S = window.__t.S, x = S.mats.find(m => m.d === 'Aceite maravilla 1 L'), d = S.docs[S.docs.length - 1];
+    return { pr: x.pr, cost: x.cost, st: S.st[x.m][a0.a], n: S.mats.filter(m => m.d === 'Aceite maravilla 1 L').length, doc: JSON.stringify(d), log: S.log.some(l => /Productos actualizados desde Excel.*Aceite maravilla 1 L: precio \$24\.500 → \$25\.900/.test(l.t)) } }, ant);
+  prueba('Importar: actualiza el precio sin tocar el costo ni duplicar el producto', des.pr === 25900 && des.cost === ant.cost && des.n === 1, JSON.stringify([des.pr, des.cost, des.n]));
+  prueba('Importar: el ajuste de stock queda como movimiento y el cambio de precio en el historial', des.st === meta && (meta === ant.st || (/"702"/.test(des.doc) && /Ajuste desde Excel/.test(des.doc))) && des.log, des.st + ' · ' + des.doc.slice(0, 120) + ' · log ' + des.log);
+  // mora: 10 días de gracia después del vencimiento del pago (fecha fija del reloj de prueba: 2026-12-02)
+  const mora = await p.evaluate(() => {
+    const T = window.__t, d = x => new Date(Date.parse('2026-12-02T12:00:00') + x * 864e5).toISOString(), o = {};
+    localStorage.setItem('ruta-v4-auth', '1'); T.setNemp('E1'); const prev = T.EQ.empresas;
+    const caso = (pa, pr) => { T.EQ.empresas = [{ id: 'E1', nombre: 'X', rol: 'admin', plan: 'pro', prueba_hasta: pr, pagado_hasta: pa }]; const s = T.SUS(); return [s.pago, s.gracia, s.activa, s.diasGracia].join(',') };
+    o.pagado = caso(d(5), d(-30)); o.gracia = caso(d(-3), d(-30)); o.fin = caso(d(-11), d(-30)); o.prueba = caso(null, d(-1));
+    T.EQ.empresas = [{ id: 'E1', nombre: 'X', rol: 'admin', plan: 'pro', prueba_hasta: d(-30), pagado_hasta: d(-3) }]; T.render();
+    o.aviso = (document.querySelector('#main .alert.warn') || {}).textContent || '';
+    T.EQ.empresas = prev; localStorage.removeItem('ruta-v4-auth'); T.setNemp(''); T.render(); return o;
+  });
+  prueba('Mora: pago vigente, en gracia (10 días), vencido y prueba terminada', mora.pagado === 'true,false,true,0' && mora.gracia === 'false,true,true,7' && mora.fin === 'false,false,false,0' && mora.prueba === 'false,false,false,0', JSON.stringify(mora));
+  prueba('Mora: en gracia se avisa hasta cuándo se puede guardar', /venció el .*hasta el .*quedan 7 días/.test(mora.aviso), mora.aviso);
+  // falta una obligatoria: se elige la columna en vez de rechazar el archivo
+  await subir('lista.csv', 'Producto;Valor;Costo\nTallarines 5 kg;15.000;11.000\n');
+  const al = await p.locator('.alert').first().innerText().catch(() => '');
+  prueba('Importar: si falta una columna obligatoria, pide elegirla', /Precio venta neto/.test(al), al);
+  await p.selectOption('[data-immap=precio]', '1'); await p.waitForTimeout(150);
+  prueba('Importar: al elegir la columna, la fila queda lista', /1 nueva/.test(await titulo()), await titulo());
+  // el mismo archivo sirve al cambiar de tipo
+  await subir('clientes.csv', 'Razón social;RUT;Comuna;Teléfono\nAlmacén Don Pato;76.123.456-0;Maipú;9 1234 5678\nKiosco Sin RUT;;Pudahuel;\n');
+  await p.locator('[data-a=impTipo][data-v=clientes]').click(); await p.waitForTimeout(200);
+  const t4 = await titulo();
+  prueba('Importar: cambiar a Clientes vuelve a leer el mismo archivo', /1 nueva · 1 con problemas/.test(t4), t4);
+  const [dl] = await Promise.all([p.waitForEvent('download'), p.locator('[data-a=impProb]').click()]);
+  const csv = fs.readFileSync(await dl.path(), 'utf8');
+  prueba('Importar: descarga las filas con problemas y su motivo', /Problema/.test(csv.split('\n')[0]) && /Kiosco Sin RUT.*Falta el RUT/.test(csv) && !/Don Pato/.test(csv), csv.slice(0, 160));
+  const js = errs.filter(e => !/Failed to load resource|ERR_TUNNEL|supabase/i.test(e));
+  prueba('Importar sin errores de JavaScript', !js.length, js.join(' | '));
+  await ctx.close();
+}
+
 (async () => {
   copiaConGancho();
   const srv = await servir(), base = 'http://127.0.0.1:' + srv.address().port;
   // el entorno puede tener un proxy de salida: el servidor local se pide directo
   const b = await chromium.launch({ args: ['--proxy-bypass-list=127.0.0.1;localhost'] });
-  const G = { humo, tactil, sitio, remuneraciones, archivos, folios, proveedores };
+  const G = { humo, tactil, sitio, remuneraciones, archivos, folios, proveedores, importar };
   try {
     for (const [k, f] of Object.entries(G)) if (!GRUPO || GRUPO === k) await f(b, base);
   } finally { await b.close(); srv.close(); fs.rmSync(TMP, { recursive: true, force: true }) }

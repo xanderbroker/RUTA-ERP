@@ -237,6 +237,17 @@ tr[data-go]{cursor:pointer}tr[data-go]:hover td{background:var(--hov)}
 .camv p{color:#fff;margin:0;max-width:46ch;text-align:center;line-height:1.45}
 .camv label.b{cursor:pointer}
 .alert{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;margin:0 0 16px;padding:12px 14px;border-radius:12px;background:color-mix(in srgb,var(--bad) 12%,var(--card));border:1px solid color-mix(in srgb,var(--bad) 35%,transparent);line-height:1.45}
+.impdrop{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;min-height:128px;padding:18px;border:1.5px dashed var(--fld);border-radius:12px;background:var(--hov);text-align:center;cursor:pointer}
+.impdrop.on{border-color:var(--org);background:var(--prib)}
+.impdrop:focus-within{outline:3px solid var(--org);outline-offset:2px}
+.impdrop input{position:absolute;opacity:0;width:1px;height:1px}
+.impd{margin-top:14px}.impd>summary{cursor:pointer;font-weight:700;font-size:14px;padding:4px 0}
+.cb>.impd:first-child{margin-top:0}
+.impmap{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(240px,100%),1fr));gap:12px 16px;margin-top:12px}
+.impalr{display:grid;grid-template-columns:minmax(0,1fr) minmax(160px,240px);gap:6px 12px;align-items:center;padding:6px 0;border-top:1px solid var(--line)}
+.impfix{display:block;margin-top:8px;max-width:260px}
+@media(pointer:coarse){.nocoarse{display:none}}
+@media(max-width:600px){.impalr{grid-template-columns:1fr}}
 .alert.warn{background:color-mix(in srgb,var(--warn) 14%,var(--card));border-color:color-mix(in srgb,var(--warn) 40%,transparent)}
 .alert.inf{background:color-mix(in srgb,#5b8cff 12%,var(--card));border-color:color-mix(in srgb,#5b8cff 35%,transparent)}
 .cfm{background:var(--card);color:inherit;border-radius:14px;padding:20px;max-width:440px;width:100%;box-shadow:0 20px 60px rgba(0,0,0,.35)}
@@ -321,8 +332,10 @@ const CUENTA=()=>!!LS.get(PFX+'auth');
 /* equipo en línea: empresa activa, sus miembros e invitaciones (los llena el módulo de guardado en línea) */
 let NEMP=LS.get(PFX+'nemp')||'';const EQ={yo:null,miembros:[],inv:[],empresas:[],dueno:false,panel:null,pago:'',solic:[]};
 /* suscripción de la empresa activa (con cuenta): prueba gratis o pago vigente */
-const SUS=()=>{const e=CUENTA()&&EQ.empresas.find(x=>x.id===NEMP);if(!e)return null;const t=Date.now(),pr=e.prueba_hasta?Date.parse(e.prueba_hasta):0,pa=e.pagado_hasta?Date.parse(e.pagado_hasta):0;
- return{e,pago:pa>=t,prueba:pr>=t&&pa<t,activa:pr>=t||pa>=t,dias:Math.max(0,Math.ceil(((pa>=t?pa:pr)-t)/864e5)),hasta:pa>=t?e.pagado_hasta:e.prueba_hasta}};
+/* mora: si el pago vence, la cuenta sigue guardando GRACIA días más (lo mismo exige la base de datos); después queda en solo lectura */
+const GRACIA=10,finGracia=pa=>pa?pa+GRACIA*864e5:0;
+const SUS=()=>{const e=CUENTA()&&EQ.empresas.find(x=>x.id===NEMP);if(!e)return null;const t=Date.now(),pr=e.prueba_hasta?Date.parse(e.prueba_hasta):0,pa=e.pagado_hasta?Date.parse(e.pagado_hasta):0,fg=finGracia(pa),gracia=pa>0&&pa<t&&fg>=t&&pr<t;
+ return{e,pago:pa>=t,prueba:pr>=t&&pa<t,gracia,finGracia:gracia?new Date(fg).toISOString():'',diasGracia:gracia?Math.max(1,Math.ceil((fg-t)/864e5)):0,activa:pr>=t||pa>=t||gracia,dias:Math.max(0,Math.ceil(((pa>=t?pa:pr)-t)/864e5)),hasta:pa>=t?e.pagado_hasta:e.prueba_hasta}};
 const LKEY=()=>CUENTA()&&NEMP?NEMP:(has('multi')?EMP:'ej');
 /* tipo de movimiento: [signo, tipo que lo anula, nombre, grupo] — mismos códigos que SAP */
 const BW={'561':[1,'562','Saldo inicial','in'],'562':[-1,'','Anulación de saldo inicial','an'],'101':[1,'102','Entrada por orden de compra','in'],'102':[-1,'','Anulación de entrada','an'],
@@ -667,6 +680,7 @@ const TREM={fecha:'2026-12-02',
  af:[[649039,22601],[947990,13870],[1478539,4382]],   /* asignación familiar desde 01-05-2026: [ingreso hasta, monto por carga] (tramos A, B, C; sobre eso, D = 0) */
  ss:{cta:0.1,rp:0.9,ev:0.71,sis:1.79},  /* reparto del 3,5 % del empleador: cuenta individual AFP, rentabilidad protegida, expectativa de vida y SIS (Previred, remuneraciones nov. 2026 a ene. 2027) */
  afp:{capital:1.44,cuprum:1.44,habitat:1.27,modelo:0.58,planvital:1.16,provida:1.45,uno:0.46},
+ fact1887:{},   /* factores de actualización del SII por año y mes, ej.: {'2026':{'01':1.034,…}}; vacío hasta que el SII los publique */
  iu:[[13.5,0,0],[30,4,0.54],[50,8,1.74],[70,13.5,4.49],[90,23,11.14],[120,30.4,17.8],[310,35,23.32],[0,40,38.82]]}; /* [hasta UTM (0 = y más), factor %, rebaja UTM] */
 /* fuente y estado de cada tasa: ok = coinciden fuentes o es ley; sec = solo fuentes secundarias, confirmar; pend = sin confirmar, no se usa o se usa un valor de referencia */
 const REMSRC=[
@@ -726,7 +740,7 @@ const fdG=(d,s)=>d?d.split('-').reverse().join(s):'';
 const nomP=v=>String(v||'').replace(/-/g,' ').replace(/['’.]/g,'').replace(/\s+/g,' ').trim();
 const nomOk=v=>/^[A-Za-zÁÉÍÓÚÜÑáéíóúüñ ]{2,30}$/.test(nomP(v));
 const decC=(v,n)=>Number(v).toFixed(n).replace('.',',');
-function remArch(mes){const q=S.liq[mes],E=S.remE||{},G={e:[],p:[]},W=[],P=[],L=[];let prev=0,iuT=0,reforma=0;if(!q)return{G,W,P,L,prev,iuT,reforma};
+function remArch(mes){const q=S.liq[mes],E=S.remE||{},POLE=polE(),G={e:[],p:[]},W=[],P=[],L=[];let prev=0,iuT=0,reforma=0;if(!q)return{G,W,P,L,prev,iuT,reforma};
  const per=mes.slice(5,7)+mes.slice(0,4),m0=mes+'-01',m1=remFin(mes),mutC=E.mut||'',ccC=E.ccaf||'',isl=mutC==='00',caja=ccC&&ccC!=='00',cr=rutPar((S.cfg||{}).rut);
  if(!MUTN.some(x=>x[0]===mutC))G.e.push('Elige la mutual de seguridad de la empresa (o ISL si nunca te afiliaste a una) en «Datos de la empresa para los archivos».');
  else if(!isl&&!/^\d{1,3}$/.test(String(E.suc||'')))G.e.push('Escribe el código de sucursal para el pago a la mutual: es el que tienes configurado en Previred en «Datos del empleador».');
@@ -749,13 +763,13 @@ function remArch(mes){const q=S.liq[mes],E=S.remE||{},G={e:[],p:[]},W=[],P=[],L=
   const dFic=Math.min(30,(w.aus||[]).filter(x=>(l.psg?AUS_DESC:['lic']).includes(x.t)).reduce((s,x)=>s+dMes(x.d,x.h,mes),0)),dLiq=l.psg?dLic:Math.min(30,lic.reduce((s,x)=>s+dMes(x.d,x.h,mes),0));
   if(l.lic&&dFic!==dLiq)e.push(`Las licencias y permisos sin goce de la ficha (${dFic} días en el mes) no coinciden con los de la liquidación (${dLiq} días): presiona «Recalcular» en Liquidaciones (si el mes ya está pagado, corrígelo en Previred)`);
   if(dLic&&c.dias>Math.max(0,Math.max(1,fin-ini+1)-dLic))e.push('La licencia médica o el permiso sin goce de la ficha no está descontado en los días de este mes: presiona «Recalcular» en Liquidaciones (si el mes ya está pagado, corrígelo en Previred)');
-  if(mv.length>1)p.push(`Tiene ${mv.length} movimientos de personal en el mes: el archivo informa el primero (código ${mv[0].c}). Agrega en Previred una línea adicional (tipo de línea 01, justo después de la principal) por cada uno de estos: ${mv.slice(1).map(x=>`código ${x.c}${x.d?' desde '+fdG(x.d,'-'):''}${x.h?' hasta '+fdG(x.h,'-'):''}`).join('; ')}`);
+  if(mv.length>1&&POLE.prev01!=='generar')p.push(`Tiene ${mv.length} movimientos de personal en el mes: el archivo informa el primero (código ${mv[0].c}). Agrega en Previred una línea adicional (tipo de línea 01, justo después de la principal) por cada uno de estos: ${mv.slice(1).map(x=>`código ${x.c}${x.d?' desde '+fdG(x.d,'-'):''}${x.h?' hasta '+fdG(x.h,'-'):''}`).join('; ')}`);
   const m=mv[0]||{c:'0',d:'',h:''};let rima=0;
   if(m.c==='3'){const [yy,mm]=mes.split('-').map(Number),ma=mm===1?(yy-1)+'-12':yy+'-'+pad(mm-1),la=S.liq[ma]&&S.liq[ma].L.find(x=>x.id===l.id),dl=fDias(m.d,m.h);
    if(la)rima=Math.round(liqCalc(la,S.liq[ma].t,ma).imp/30*dl);else e.push('Licencia médica: falta la liquidación del mes anterior para calcular la renta del mes anterior a la licencia (campo 92)');
    if(l.rlic)p.push(`Licencia médica en el mes: el SIS y el seguro de cesantía del empleador incluyen ${l.rlic.d} días de licencia sobre ${CLP(l.rlic.b)} (${l.rlic.m?'renta de '+mesN(l.rlic.m)+', último mes con 30 días':'sueldo del contrato: no hay un mes anterior con 30 días en Ruta'}). Ruta no calcula la expectativa de vida ni la rentabilidad protegida por esos días: confírmalo con Previred`);
    else p.push('Licencia médica en el mes: esta liquidación se generó antes de que Ruta calculara el SIS y el seguro de cesantía del empleador por los días de licencia. Presiona «Recalcular» en Liquidaciones si el mes no está pagado')}
-  {const uf=remVal(t.uf,mes)[0],tp=Math.round(t.topeAfp*uf*c.dias/30);if(c.dias<30&&c.imp>tp)p.push(`Mes con ${c.dias} días trabajados y renta imponible ${CLP(c.imp)} sobre el tope proporcional de ${CLP(tp)} (${fmtD(t.topeAfp)} UF × ${c.dias}/30): Ruta cotiza con el tope completo del mes. Confirma en Previred si corresponde proporcionarlo`)}
+  {const uf=remVal(t.uf,mes)[0],tp=Math.round(t.topeAfp*uf*c.dias/30);if(c.dias<30&&c.imp>tp&&c.tp===1)p.push(`Mes con ${c.dias} días trabajados y renta imponible ${CLP(c.imp)} sobre el tope proporcional de ${CLP(tp)} (${fmtD(t.topeAfp)} UF × ${c.dias}/30): Ruta cotiza con el tope completo del mes. Confirma en Previred si corresponde proporcionarlo`)}
   if(m.c!=='0'&&m.c!=='3'&&m.c!=='4')p.push('Con movimiento de personal Previred pide en el campo 100 la renta de un mes completo (o la del mes anterior): revisa ese monto en Previred');
   if(l.cargas&&(!l.aft||l.aft==='auto')&&!l.afIng)p.push(`Asignación familiar: el tramo ${'ABCD'[c.afi]} salió del sueldo base porque Ruta no tiene liquidaciones de enero a junio. La ley usa el ingreso promedio de esos meses: confírmalo y fíjalo en la ficha si es otro`);
   if(l.fi<'2002-10-02')p.push('Contratado antes de octubre 2002: confirma si está afiliado al seguro de cesantía');
@@ -768,7 +782,16 @@ function remArch(mes){const q=S.liq[mes],E=S.remE||{},G={e:[],p:[]},W=[],P=[],L=
    fon?'07':isa?isa[1]:'',fon?'':String(w.fun||'').slice(0,16),fon?0:c.bA,fon?'1':'2',fon?0:decC(l.plan,String(l.plan).split('.')[1]&&String(l.plan).split('.')[1].length>2?4:2),fon?0:c.s7,fon?0:c.sal-c.s7,0,
    ccC||'00',caja?c.bA:0,0,0,0,0,0,cc90,caja?af:0,rima,(w.jor||'101')==='201'?'2':'1',c.ev,c.rp,
    isl?'00':mutC,isl?0:c.bA,isl?0:c.mut,isl?0:String(E.suc||''),c.bC+c.bCl,c.afc,c.afcE,pag[0]||0,pag[1]||'',''];
-  P.push(f.map(String).join(';'));prev+=c.afp+c.cta+c.sis+sal70+(isl?c.mut:0)+(fon?0:c.sal)+cc90+c.ev+c.rp+(isl?0:c.mut)+c.afc+c.afcE-af;iuT+=c.iu;reforma+=c.cta+c.rp+c.ev;
+  P.push(f.map(String).join(';'));
+  /* línea adicional (tipo 01) por cada movimiento de personal después del primero, según «Especificación Líneas Especiales» del formato de 105 campos
+     (columna «Nuevo Mov de Personal»): repite los datos del trabajador (1-12), días 0, tipo de línea 01, el movimiento (15-17) y las rentas obligatorias
+     (64, 77, 84, 97) con los códigos de institución; todas las cotizaciones en 0. La especificación no aclara 29, 92, 94, 95 y 100: van en 0 */
+  if(mv.length>1&&POLE.prev01==='generar'){for(const x of mv.slice(1)){const g=f.slice(),z=n=>{g[n-1]=0},b=n=>{g[n-1]=''};
+    g[12]=0;g[13]='01';g[14]=x.c;g[15]=fdG(x.d,'-');g[16]=fdG(x.h,'-');b(18);[19,20,21,22,23,24].forEach(z);b(25);[27,28,29,30,31,33,39].forEach(z);
+    [65,66,69,70,71,72,73,74,76,78,79,80,81,82,85,86,87,88,89,90,91,92,94,95,98,100,101,102,103].forEach(z);b(104);
+    P.push(g.map(String).join(';'))}
+   p.push(`Se agregaron ${mv.length-1} ${mv.length===2?'línea adicional':'líneas adicionales'} tipo 01 (en prueba). Los campos 29, 92, 94, 95 y 100 van en 0 porque la especificación de Previred no los aclara: confírmalos al cargar`)}
+  prev+=c.afp+c.cta+c.sis+sal70+(isl?c.mut:0)+(fon?0:c.sal)+cc90+c.ev+c.rp+(isl?0:c.mut)+c.afc+c.afcE-af;iuT+=c.iu;reforma+=c.cta+c.rp+c.ev;
   const v={1101:rn+'-'+dv,1102:fdG(l.fi,'/'),1103:l.ft&&l.ft<=m1?fdG(l.ft,'/'):'',1104:l.ft&&l.ft<=m1?w.causa||'':'',1105:w.reg||'',1106:w.com||'',1170:1,1146:0,1107:w.jor||'101',1108:w.disc||'0',1109:0,1141:(AFPC[l.afp]||['',''])[1],1142:0,1143:fon?102:isa&&isa[2]!=null?isa[2]:'',1151:1,1110:+(ccC||0),1152:+(mutC||0),1111:l.cargas||'',1114:'ABCD'[c.afi],
    1115:c.dias,1116:lic.reduce((s,x)=>s+fDias(x.d,x.h),0)||'',1118:0,1155:0,1157:0,1131:0,2101:c.bs,2102:c.he||'',2106:c.gra||'',2113:c.bon||'',2301:c.col||'',2302:c.mov||'',2311:af||'',
    3141:c.afp,3143:fon?c.sal:c.s7,3144:fon?'':c.sal-c.s7||'',3151:c.afc,3161:c.iu,3188:c.ant||'',4151:c.afcE,4152:c.mut,4155:c.sis,
@@ -802,14 +825,14 @@ const remFin=mes=>{const [y,m]=mes.split('-').map(Number);return iso(new Date(y,
 function remVal(o,mes){const k=Object.keys(o||{}).filter(x=>x<=mes).sort().pop()||Object.keys(o||{}).sort()[0];return[k?o[k]:0,k||'',k===mes]}
 function liqCalc(l,t,mes){const r=Math.round,[uf,ufM,ufOk]=remVal(t.uf,mes),[utm,utmM,utmOk]=remVal(t.utm,mes);
  const dias=Math.min(30,Math.max(0,l.dias??30)),afi=afTr(t,l),af0=(l.cargas||0)*((t.af||TREM.af)[afi]||[0,0])[1],af=dias>=25||!t.afProp?af0:r(af0/30*dias),bs=r(l.base*dias/30),col=r((l.col||0)*dias/30),mov=r((l.mov||0)*dias/30);
- const vh=l.base/30*28/(t.jornada*4),he=r(vh*1.5*(l.he||0)),bon=r(l.bon||0),topeG=r(t.imm*t.gratTope/12);
+ const P=t.pol||POL_DEF,vh=l.base/30*28/(t.jornada*4),he=r(vh*1.5*(l.he||0)),bon=r(l.bon||0),topeG0=r(t.imm*t.gratTope/12),topeG=P.gratLic==='proporcional'&&dias<30?r(topeG0*dias/30):topeG0;
  const gra=l.gra?Math.min(r((bs+he+bon)*0.25),topeG):0,imp=bs+he+bon+gra,noimp=col+mov+af,hab=imp+noimp;
- const bA=Math.min(imp,r(t.topeAfp*uf)),bC=Math.min(imp,r(t.topeAfc*uf)),comi=t.afp[l.afp]||0,afp=r(bA*(t.oblig+comi)/100);
+ const tp=P.topeLic==='proporcional'&&dias<30?dias/30:1,bA=Math.min(imp,r(t.topeAfp*uf*tp)),bC=Math.min(imp,r(t.topeAfc*uf*tp)),comi=t.afp[l.afp]||0,afp=r(bA*(t.oblig+comi)/100);
  const s7=r(bA*t.salud/100),plan=l.sal==='isapre'?r((l.plan||0)*uf):0,sal=Math.max(s7,plan);
- const [ct,ce]=l.a11?[0,0.8]:t.afc[l.con]||[0,0],rl=l.rlic,bCl=rl?Math.min(r(t.topeAfc*uf)-bC,r(rl.b/30*rl.d)):0,bAl=rl?Math.max(0,Math.min(r(t.topeAfp*uf)-bA,r(rl.b/30*rl.d))):0,afc=r(bC*ct/100),afcE=r(bC*ce/100)+r(Math.max(0,bCl)*ce/100),ss=t.ss,ssOk=!!ss&&Math.abs(ss.cta+ss.rp+ss.ev+ss.sis-t.emp)<1e-6,[cta,rp,ev,sis]=ssOk?[r(bA*(t.oblig+comi+ss.cta)/100)-afp,r(bA*ss.rp/100),r(bA*ss.ev/100),r(bA*ss.sis/100)+r(bAl*ss.sis/100)]:[0,0,0,0],emp=ssOk?cta+rp+ev+sis:r(bA*t.emp/100),mt=t.mut?t.mut.bas+t.mut.sanna+t.mut.adic:0,mut=r(bA*mt/100);
+ const [ct,ce]=l.a11?[0,0.8]:t.afc[l.con]||[0,0],rl=l.rlic,lp=d=>P.topeLic==='proporcional'?d/30:1,bCl=rl?Math.min(r(t.topeAfc*uf)-bC,r(rl.b/30*rl.d),r(t.topeAfc*uf*lp(rl.d))):0,bAl=rl?Math.max(0,Math.min(r(t.topeAfp*uf)-bA,r(rl.b/30*rl.d),r(t.topeAfp*uf*lp(rl.d)))):0,l21=P.lic21735==='todo'?bAl:0,afc=r(bC*ct/100),afcE=r(bC*ce/100)+r(Math.max(0,bCl)*ce/100),ss=t.ss,ssOk=!!ss&&Math.abs(ss.cta+ss.rp+ss.ev+ss.sis-t.emp)<1e-6,[cta,rp,ev,sis]=ssOk?[r(bA*(t.oblig+comi+ss.cta)/100)-afp+r(l21*ss.cta/100),r(bA*ss.rp/100)+r(l21*ss.rp/100),r(bA*ss.ev/100)+r(l21*ss.ev/100),r(bA*ss.sis/100)+r(bAl*ss.sis/100)]:[0,0,0,0],emp=ssOk?cta+rp+ev+sis:r(bA*t.emp/100),mt=t.mut?t.mut.bas+t.mut.sanna+t.mut.adic:0,mut=r(bA*mt/100);
  const trib=Math.max(0,imp-afp-s7-afc);let tr=t.iu.length-1;for(let i=0;i<t.iu.length;i++)if(t.iu[i][0]&&trib<=t.iu[i][0]*utm){tr=i;break}
  const iu=Math.max(0,r(trib*t.iu[tr][1]/100-t.iu[tr][2]*utm)),leg=afp+sal+afc+iu,ant=Math.min(r(l.ant||0),Math.max(0,hab-leg));
- return{bCl:Math.max(0,bCl),bAl,af,afi,dias,bs,col,mov,vh,he,bon,gra,topeG,imp,noimp,hab,bA,bC,comi,afp,s7,plan,sal,afc,ct,ce,afcE,emp,cta,rp,ev,sis,ssOk,trib,tr,iu,leg,ant,desc:leg+ant,liq:hab-leg-ant,mt,mut,costo:hab+afcE+emp+mut,uf,ufM,ufOk,utm,utmM,utmOk}}
+ return{tp,topeG0,bCl:Math.max(0,bCl),bAl,af,afi,dias,bs,col,mov,vh,he,bon,gra,topeG,imp,noimp,hab,bA,bC,comi,afp,s7,plan,sal,afc,ct,ce,afcE,emp,cta,rp,ev,sis,ssOk,trib,tr,iu,leg,ant,desc:leg+ant,liq:hab-leg-ant,mt,mut,costo:hab+afcE+emp+mut,uf,ufM,ufOk,utm,utmM,utmOk}}
 /* días trabajados del mes (mes comercial de 30): desde el ingreso y hasta la fecha de término si caen en el mes */
 const remDias=(w,mes)=>{const ini=w.fi.slice(0,7)===mes?+w.fi.slice(8,10):1,fin=w.ft&&w.ft.slice(0,7)===mes?(w.ft===remFin(mes)?30:Math.min(30,+w.ft.slice(8,10))):30;return Math.max(0,Math.max(1,fin-ini+1)-licMes(w,mes))};
 /* vacaciones (feriado legal: 15 días hábiles por año, se acumulan 1,25 por mes completo) y licencias médicas: van dentro de la ficha (w.aus) */
@@ -821,7 +844,7 @@ const FERIADOS={2026:['01-01','04-03','04-04','05-01','05-21','06-21','06-29','0
  2028:['01-01','04-14','04-15','05-01','05-21','06-20','06-26','07-16','08-15','09-18','09-19','10-09','10-27','11-01','12-08','12-25']};
 const FER=new Set(Object.entries(FERIADOS).flatMap(([y,L])=>L.map(d=>y+'-'+d)));
 const ferSin=(a,b)=>{for(let y=+a.slice(0,4);y<=+b.slice(0,4);y++)if(!FERIADOS[y])return true;return false};
-const habil=d=>{const k=new Date(d+'T12:00').getDay();return k>0&&k<6&&!FER.has(d)};
+const ferX=d=>((S.remE&&S.remE.ferX)||[]).some(x=>x.d===d),habil=d=>{const k=new Date(d+'T12:00').getDay();return k>0&&k<6&&!FER.has(d)&&!ferX(d)};
 const habiles=(a,b)=>{let n=0;for(let d=a;d<=b;d=addD(d,1))if(habil(d))n++;return n};
 /* días de un periodo dentro del mes, en mes comercial de 30: si llega al último día del mes cuenta hasta el 30 (febrero completo = 30) */
 const dMes=(a,b,mes)=>{const m0=mes+'-01',m1=remFin(mes),x=a>m0?a:m0,y=b<m1?b:m1;if(x>y)return 0;return Math.max(0,(y===m1?30:Math.min(30,+y.slice(8,10)))-Math.min(30,+x.slice(8,10))+1)};
@@ -833,7 +856,7 @@ function vacSaldo(w,hasta){const f1=hasta||(w.ft&&w.ft<HOY?w.ft:HOY),f0=w.vf&&w.
 const remActivo=(w,mes)=>w.fi<=remFin(mes)&&(w.ft?w.ft>=mes+'-01':w.act!==false);
 /* tramo de asignación familiar: lo fija el ingreso mensual promedio de enero a junio anterior al periodo julio–junio en que se paga (Ley 18.987 art. 1).
    Ruta lo toma de sus liquidaciones de esos meses (afIng, guardado al generar el mes); sin ellas usa el sueldo base y Previred lo avisa */
-const afTr=(t,w)=>{const L=t.af||TREM.af;if(w.aft&&w.aft!=='auto')return'ABCD'.indexOf(w.aft);const ing=w.afIng?w.afIng.v:w.base,i=L.findIndex(x=>ing<=x[0]);return i<0?3:i};
+const afTr=(t,w)=>{const L=t.af||TREM.af;if(w.aft&&w.aft!=='auto')return'ABCD'.indexOf(w.aft);const ing=w.afIng&&!(t.pol&&t.pol.afModo==='base')?w.afIng.v:w.base,i=L.findIndex(x=>ing<=x[0]);return i<0?3:i};
 /* promedio de la renta imponible de enero a junio (de este año desde julio; del anterior hasta junio). Un mes con días de licencia se lleva a 30 días,
    porque el subsidio también es ingreso; los meses sin días trabajados no cuentan */
 function afIngreso(w,mes){const y=+mes.slice(0,4)-(mes.slice(5,7)<'07'?1:0),L=[];
@@ -847,7 +870,7 @@ const afc11=(w,mes)=>w.con==='ind'&&!!w.fi&&((+w.fi.slice(0,4)+11)+w.fi.slice(4,
 function licBase(w,mes){const d=Math.min(30,(w.aus||[]).filter(x=>x.t==='lic').reduce((s,x)=>s+dMes(x.d,x.h,mes),0));if(!d)return null;
  for(const m of Object.keys(S.liq).filter(m=>m<mes).sort().reverse()){const q=S.liq[m],l=q.L.find(x=>x.id===w.id);if(l&&(l.dias??30)>=30)return{d,b:liqCalc(l,q.t,m).imp,m}}
  return{d,b:w.base,m:''}}
-function remGenMes(mes){const q={f:remFin(mes),t:JSON.parse(JSON.stringify(remT())),L:S.trab.filter(w=>remActivo(w,mes)).map(w=>{const rl=licBase(w,mes),ai=w.cargas?afIngreso(w,mes):null;return{...remLinea(w),dias:remDias(w,mes),he:0,bon:0,ant:0,...(ai?{afIng:ai}:{}),...(afc11(w,mes)?{a11:1}:{}),...(rl?{rlic:rl}:{})}}),pag:null,imp:null};S.liq[mes]=q;return q}
+function remGenMes(mes){const q={f:remFin(mes),t:{...JSON.parse(JSON.stringify(remT())),pol:polE()},L:S.trab.filter(w=>remActivo(w,mes)).map(w=>{const rl=licBase(w,mes),ai=w.cargas&&polE().afModo==='promedio'?afIngreso(w,mes):null;return{...remLinea(w),dias:remDias(w,mes),he:0,bon:0,ant:0,...(ai?{afIng:ai}:{}),...(afc11(w,mes)?{a11:1}:{}),...(rl?{rlic:rl}:{})}}),pag:null,imp:null};S.liq[mes]=q;return q}
 function remPrep(){if(!S.seq.rs)S.seq.rs=1;if(!S.trab){S.trab=[];S.liq={};if(!CUENTA())seedRem()}if(!S.liq)S.liq={};if(!S.seq.tr)S.seq.tr=S.trab.length+1}
 /* datos de ejemplo: 3 trabajadores y las liquidaciones del mes pasado, con los sueldos ya pagados y las imposiciones pendientes */
 function seedRem(){const W=[['María José Fuentes Rojas',rutFmt(rutDv(15234567)),'Jefa de administración y finanzas','2021-03-01','ind',1450000,'habitat','fonasa','',0,'ADM',60000,40000],
@@ -875,7 +898,7 @@ const remPiloto=()=>({t:'Remuneraciones',d:'Fichas de trabajadores, liquidacione
 function vRemun(){if(remSoloAdm())return remPiloto();const g=ui.rem=ui.rem||{tab:'liq',mes:''},admin=ROLE()==='admin',mesH=HOY.slice(0,7);
  const dA=new Date(D0.getFullYear(),D0.getMonth()-1,1),mesA=dA.getFullYear()+'-'+pad(dA.getMonth()+1),meses=[...new Set([...Object.keys(S.liq),mesA,mesH])].sort().reverse();if(!meses.includes(g.mes))g.mes=Object.keys(S.liq).sort().pop()||mesH;
  const tabs=[['liq','Liquidaciones'],['libro','Libro de remuneraciones'],['cot','Cotizaciones del mes'],['trab','Trabajadores'],['fin','Finiquito (borrador)'],['anual','Resumen anual'],['tasas','Tasas legales']];
- const head=REMAV+`<div class="row" style="justify-content:space-between;align-items:flex-end"><div class="chips" role="group" aria-label="Secciones de remuneraciones">${tabs.map(([k,t])=>`<button type="button" data-a="remTab" data-v="${k}" aria-pressed="${g.tab===k}">${t}</button>`).join('')}</div>
+ const head=REMAV+remAvTasas()+`<div class="row" style="justify-content:space-between;align-items:flex-end"><div class="chips" role="group" aria-label="Secciones de remuneraciones">${tabs.map(([k,t])=>`<button type="button" data-a="remTab" data-v="${k}" aria-pressed="${g.tab===k}">${t}</button>`).join('')}</div>
   ${['liq','libro','cot'].includes(g.tab)?`<div style="width:min(240px,100%)">${fl('Mes',sl('rem.mes',g.mes,meses.map(m=>[m,remCap(mesN(m))+(S.liq[m]?'':' (sin generar)')]),{l:'Mes'}))}</div>`:''}</div>`;
  const q=S.liq[g.mes],mn=mesN(g.mes);let b='',act='';
  if(g.tab==='liq'||g.tab==='libro'||g.tab==='cot'){
@@ -917,7 +940,7 @@ function vRemun(){if(remSoloAdm())return remPiloto();const g=ui.rem=ui.rem||{tab
    {k:'vac',t:'Vacaciones',n:1,hs:1,f:r=>{const v=vacSaldo(r);return`${fmtD(v.saldo)} días<span class="sub">${fmtD(v.dev)} ganados · ${fmtD(v.tom)} tomados</span>`}},{k:'base',t:'Sueldo base',n:1,f:r=>CLP(r.base)+(r.base<remT().imm?'<span class="sub neg">Bajo el ingreso mínimo</span>':'')},{k:'act',t:'Estado',f:r=>r.ft&&r.ft<HOY?chip('neu','Terminó '+fdn(r.ft)):r.act===false?chip('neu','De baja'):r.ft?chip('warn','Termina '+fdn(r.ft)):chip('ok','Activo')},
    {k:'e',t:'',ns:1,f:r=>admin?`<button class="b s" data-a="trEd" data-v="${r.id}">Editar</button>`:''}],T,{none:'Todavía no registras trabajadores.'}))+formAus()+formTr()}
  else{const t=remT(),ed=admin,rt=ui.rt;
-  b=card('Tasas usadas y su fuente',tbl('rsrc',[{k:'a',t:'Tasa',f:r=>`<strong>${esc(r.a)}</strong>`},{k:'b',t:'Valor',ns:1,f:r=>esc(r.b)},{k:'c',t:'Fuente',ns:1,f:r=>`<span class="small" style="overflow-wrap:anywhere">${esc(r.c)}</span>`},{k:'d',t:'Estado',f:r=>r.d==='ok'?chip('ok','Confirmada'):r.d==='sec'?chip('warn','Por confirmar'):chip('bad','Pendiente')}],REMSRC.map(([a,b,c,d])=>({a,b,c,d})))+
+  b=vCriterios(ed)+card('Tasas usadas y su fuente',tbl('rsrc',[{k:'a',t:'Tasa',f:r=>`<strong>${esc(r.a)}</strong>`},{k:'b',t:'Valor',ns:1,f:r=>esc(r.b)},{k:'c',t:'Fuente',ns:1,f:r=>`<span class="small" style="overflow-wrap:anywhere">${esc(r.c)}</span>`},{k:'d',t:'Estado',f:r=>r.d==='ok'?chip('ok','Confirmada'):r.d==='sec'?chip('warn','Por confirmar'):chip('bad','Pendiente')}],REMSRC.map(([a,b,c,d])=>({a,b,c,d})))+
    `<div class="cb"><p class="note" style="margin:0">Revisadas el ${fdn(TREM.fecha)}.${S.remT?' <strong>Las tasas fueron modificadas por un administrador</strong>.':''} Las tasas por confirmar salen de fuentes secundarias: compáralas con Previred antes de pagar.</p></div>`)+
   (ed?card('Editar tasas',(()=>{const g2=ui.rt=ui.rt||remRt(t),F=(k,l,h)=>fl(l,inp('rt.'+k,k.split('.').reduce((o,x)=>o[x],g2),{l,max:12}),h);
    return`<div class="cb"><div class="form">${F('imm','Ingreso mínimo mensual ($)')}${F('gratTope','Tope gratificación (ingresos mínimos al año)')}${F('oblig','Cotización obligatoria AFP (%)')}${F('salud','Salud (%)')}${F('topeAfp','Tope imponible AFP y salud (UF)')}${F('topeAfc','Tope seguro de cesantía (UF)')}${F('emp','Aporte del empleador total, incluye SIS (%)')}${F('ss.cta','Aporte empleador: cuenta individual AFP (%)')}${F('ss.rp','Aporte empleador: rentabilidad protegida (%)')}${F('ss.ev','Aporte empleador: expectativa de vida (%)')}${F('ss.sis','Aporte empleador: SIS (%)','Las cuatro partes deben sumar el total. Previred publica el SIS y la expectativa de vida cada trimestre.')}${F('jornada','Jornada semanal (horas)')}${F('ccaf','Salud a la caja de compensación, de los 7 % de Fonasa (%)','Solo si la empresa está afiliada a una caja. Previred: 4,2 % a la caja y 2,8 % a Fonasa.')}
@@ -929,6 +952,21 @@ function vRemun(){if(remSoloAdm())return remPiloto();const g=ui.rem=ui.rem||{tab
     <div class="tbw"><table class="edit"><thead><tr><th scope="col">Tramo</th><th scope="col" class="n">Hasta (UTM)</th><th scope="col" class="n">Factor (%)</th><th scope="col" class="n">Rebaja (UTM)</th></tr></thead><tbody>${g2.iu.map((x,i)=>`<tr><td>${i+1}</td><td class="n">${i===g2.iu.length-1?'y más':inp(`rt.iu.${i}.0`,x[0],{l:`Hasta del tramo ${i+1}`,max:8})}</td><td class="n">${inp(`rt.iu.${i}.1`,x[1],{l:`Factor del tramo ${i+1}`,max:8})}</td><td class="n">${inp(`rt.iu.${i}.2`,x[2],{l:`Rebaja del tramo ${i+1}`,max:8})}</td></tr>`).join('')}</tbody></table></div>
     <div class="cb row"><button class="b p" data-a="rtSave">Guardar tasas</button>${S.remT?'<button class="b" data-a="rtReset">Volver a las tasas de Ruta</button>':''}<span class="muted small">Los meses ya generados mantienen sus tasas hasta que presiones «Recalcular» en ese mes (solo si los sueldos no están pagados).</span></div>`})()):'')}
  return{t:'Remuneraciones',d:'Fichas de tus trabajadores, liquidaciones de sueldo, libro de remuneraciones y su asiento contable.',sap:'PA30 · PC00_M99_CALC',act,b:head+b}}
+/* criterios de la empresa y feriados adicionales (elecciones u otros que fije una ley) */
+function vCriterios(ed){const P=polE(),g=ui.pol=ed?(ui.pol||{...P}):null,X=(S.remE&&S.remE.ferX)||[],fx=ui.ferx=ui.ferx||{d:'',n:''};
+ const cri=card('Criterios de la empresa',`<div class="cb"><p class="note" style="margin:0 0 10px">Donde la ley o la jurisprudencia admiten más de un criterio, la empresa elige el suyo. Revísalos con tu contador. Cada mes generado y cada finiquito guardado conservan el criterio con que se calcularon.</p>
+  ${ed?`<div class="form">${POL.map(([k,l,O,h])=>fl(l,sl('pol.'+k,g[k],O,{l}),h||'')).join('')}</div><div class="row" style="margin-top:10px"><button class="b p" data-a="polSave">Guardar criterios</button></div>`
+   :`<ul class="small" style="margin:0;padding-left:18px">${POL.map(([k,l])=>`<li><strong>${esc(l)}:</strong> ${esc(POLN(k,P[k]))}</li>`).join('')}</ul>`}</div>`);
+ const fer=card('Feriados adicionales',`<div class="cb"><p class="note" style="margin:0 0 8px">Ruta trae los feriados nacionales de ${Object.keys(FERIADOS).join(', ').replace(/, (\d+)$/,' y $1')}. Agrega aquí los que se fijen después, como los días de elecciones: no cuentan como hábiles en las vacaciones ni en el finiquito.</p>
+  ${X.length?`<ul class="small" style="margin:0 0 10px;padding-left:18px">${X.map(x=>`<li>${fdn(x.d)}: ${esc(x.n)}${ed?` <button class="lk" data-a="ferDel" data-v="${x.d}">Quitar</button>`:''}</li>`).join('')}</ul>`:'<p class="note" style="margin:0 0 10px">Sin feriados adicionales.</p>'}
+  ${ed?`<div class="form">${fl('Fecha',inp('ferx.d',fx.d,{type:'date',l:'Fecha del feriado'}))}${fl('Motivo',inp('ferx.n',fx.n,{l:'Motivo del feriado',max:60,ph:'Ej.: Elecciones municipales'}))}</div><div class="row" style="margin-top:10px"><button class="b" data-a="ferAdd">Agregar feriado</button></div>`:''}</div>`);
+ return cri+fer}
+/* avisos para el administrador: tasas del mes que faltan cargar */
+function remAvTasas(){if(ROLE()!=='admin')return'';const t=remT(),dA=new Date(D0.getFullYear(),D0.getMonth()-1,1),mA=dA.getFullYear()+'-'+pad(dA.getMonth()+1),mH=HOY.slice(0,7),dN=new Date(D0.getFullYear(),D0.getMonth()+1,1),mN=dN.getFullYear()+'-'+pad(dN.getMonth()+1),dia=+HOY.slice(8,10),L=[];
+ if(!t.uf[mA])L.push([mA,`la UF del último día de ${mesN(mA)}`]);if(!t.uf[mH]&&dia>=10)L.push([mH,`la UF del último día de ${mesN(mH)} (el Banco Central la publica cerca del día 9)`]);
+ if(!t.utm[mH])L.push([mH,`la UTM de ${mesN(mH)}`]);if(!t.utm[mN]&&dia>=25)L.push([mN,`la UTM de ${mesN(mN)} (la usa el F29 para reajustar el remanente)`]);
+ const mut=S.remE&&S.remE.mut&&S.remE.mut!=='00'&&!((t.mut||TREM.mut).adic>0);
+ if(!L.length&&!mut)return'';return`<div class="alert" role="note">${L.length?`<strong>Falta cargar en Tasas legales:</strong> ${L.map(([m,x])=>`${x} <button class="lk" data-a="rtIr" data-v="${m}">Cargar</button>`).join(' · ')}. Después presiona «Recalcular» en los meses sin pagar.`:''}${mut?`${L.length?'<br>':''}La tasa adicional de tu mutual está en 0 %: cárgala de su resolución en Tasas legales.`:''}</div>`}
 /* las tasas se editan como texto (con coma decimal) */
 function remRt(t){const m=v=>Array.isArray(v)?v.map(m):v&&typeof v==='object'?Object.fromEntries(Object.entries(v).map(([k,x])=>[k,m(x)])):fmtD(v);const o=m({imm:t.imm,gratTope:t.gratTope,oblig:t.oblig,salud:t.salud,topeAfp:t.topeAfp,topeAfc:t.topeAfc,emp:t.emp,ss:t.ss||TREM.ss,ccaf:t.ccaf??TREM.ccaf,jornada:t.jornada,afc:t.afc,mut:t.mut||TREM.mut,af:t.af||TREM.af,afp:t.afp,iu:t.iu,uf:t.uf,utm:t.utm});o._mes=HOY.slice(0,7);o._uf='';o._utm='';return o}
 function formTr(){if(ROLE()!=='admin')return'';const g=ui.ntr=ui.ntr||trNew(),ed=!!g.id;
@@ -957,18 +995,39 @@ function formAus(){const T=S.trab,A=[];for(const w of T)(w.aus||[]).forEach((x,i
   ${g.t==='vac'?fl('Días hábiles',inp('aus.n',g.n===''?nh:g.n,{l:'Días hábiles de vacaciones',max:4}),ferSin(g.d||HOY,g.h||HOY)?'Lunes a viernes. Ruta no tiene los feriados de ese año: réstalos tú.':'Lunes a viernes, sin feriados nacionales.'):g.t==='lic'?fl('Folio de la licencia',inp('aus.f',g.f||'',{l:'Folio de la licencia',max:20}),'Opcional. Los días de licencia se descuentan del sueldo del mes: los paga el subsidio de Fonasa o la Isapre.'):fl('Motivo',inp('aus.f',g.f||'',{l:'Motivo del permiso',max:20}),g.t==='psg'?'Opcional. Los días se descuentan del sueldo y se informan a Previred.':'Opcional. Se registra sin descontar del sueldo.')}</div>
   <div class="row" style="margin-top:12px"><button class="b" data-a="ausAdd">Registrar</button><span class="muted small">Si el mes ya está generado y sin pagar, presiona «Recalcular» en Liquidaciones.</span></div></div>`:''))}
 /* resumen anual por trabajador: base para el certificado de remuneraciones y la DJ 1887 (sin factores de actualización) */
+/* DJ 1887 y certificado de remuneraciones: datos por trabajador y mes (renta neta = imponible − cotizaciones del trabajador; impuesto único retenido),
+   actualizados con el factor del SII de cada mes. Los factores salen con el IPC de diciembre: mientras no estén en TREM.fact1887[año] se usa 1 y se marca.
+   Cuando el SII publique el formato del AT, solo falta mapear dj1887() a sus columnas */
+function dj1887(y){const F=(TREM.fact1887||{})[y]||{},W=[];let falta=0;
+ for(const w of S.trab){const M=[];for(let k=1;k<=12;k++){const m=y+'-'+pad(k),q=S.liq[m],l=q&&q.L.find(x=>x.id===w.id);if(!l)continue;const c=liqCalc(l,q.t,m),f=F[pad(k)];if(!f)falta++;
+   M.push({m,trib:c.trib,iu:c.iu,imp:c.imp,f:f||1,fOk:!!f,tribA:Math.round(c.trib*(f||1)),iuA:Math.round(c.iu*(f||1)),pag:!!q.pag})}
+  if(M.length)W.push({id:w.id,n:w.n,rut:w.rut,M,trib:sum(M,'trib'),iu:sum(M,'iu'),tribA:sum(M,'tribA'),iuA:sum(M,'iuA'),meses:M.map(x=>+x.m.slice(5)).join(' ')})}
+ return{y,W,falta,fOk:!falta}}
 function vAnual(){const T=S.trab;if(!T.length)return card('',empty('Primero agrega trabajadores.'));const ys=[...new Set([...Object.keys(S.liq).map(m=>m.slice(0,4)),HOY.slice(0,4)])].sort().reverse();
  const g=ui.anu=ui.anu||{id:T[0].id,y:ys[0]},w=T.find(x=>x.id===+g.id)||T[0];if(!ys.includes(g.y))g.y=ys[0];
- const R=Object.keys(S.liq).filter(m=>m.slice(0,4)===g.y).sort().map(m=>{const q=S.liq[m],l=q.L.find(x=>x.id===w.id);if(!l)return null;const c=liqCalc(l,q.t,m);return{m,imp:c.imp,cot:c.afp+c.sal+c.afc,trib:c.trib,iu:c.iu,liq:c.liq,pag:!!q.pag}}).filter(Boolean);
+ const dj=dj1887(g.y),dw=dj.W.find(x=>x.id===w.id),R=Object.keys(S.liq).filter(m=>m.slice(0,4)===g.y).sort().map(m=>{const q=S.liq[m],l=q.L.find(x=>x.id===w.id);if(!l)return null;const c=liqCalc(l,q.t,m);const d=dw&&dw.M.find(x=>x.m===m)||{f:1,fOk:false,tribA:c.trib,iuA:c.iu};return{m,imp:c.imp,cot:c.afp+c.sal+c.afc,trib:c.trib,iu:c.iu,liq:c.liq,pag:!!q.pag,f:d.f,fOk:d.fOk,tribA:d.tribA,iuA:d.iuA}}).filter(Boolean);
  return card('Trabajador y año',`<div class="cb"><div class="form">${fl('Trabajador',sl('anu.id',w.id,T.map(x=>[x.id,x.n]),{l:'Trabajador'}))}${fl('Año',sl('anu.y',g.y,ys.map(y=>[y,y]),{l:'Año'}))}</div></div>`)+
- card('Declaración Jurada 1887 y certificado de remuneraciones',`<div class="cb"><p class="note" style="margin:0 0 8px">${chip('bad','Pendiente')} Todavía no se preparan. Revisamos sii.cl el 02-12-2026: solo están publicadas las instrucciones de la DJ 1887 del año tributario 2026 (sueldos de 2025). Las del año tributario 2027, que corresponden a los sueldos de 2026, y los factores de actualización de todo 2026 (dependen del IPC de diciembre) todavía no salen. Armar el archivo con un formato o factores supuestos podría declarar montos equivocados.</p><p class="note" style="margin:0">Mientras tanto, la tabla de abajo sirve de base para revisar con tu contador. El SII arma una propuesta de la DJ 1887 con lo que declaras en el Libro de Remuneraciones Electrónico; tú la apruebas o corriges en sii.cl. Ruta nunca presenta declaraciones por ti.</p></div>`)+
- `<article class="paper">${docHead('Resumen anual de remuneraciones',g.y,null,'Año')}<div class="ph2"><div class="small"><strong>Trabajador:</strong> ${esc(w.n)}<br><strong>RUT:</strong> ${esc(w.rut)}</div><div class="small"><strong>Cargo:</strong> ${esc(w.cargo)}<br><strong>Meses con liquidación:</strong> ${R.length}</div></div>`+
- tbl('anu',[{k:'m',t:'Mes',f:r=>remCap(mesN(r.m))+(r.pag?'':' <span class="sub">sin pagar</span>')},{k:'imp',t:'Renta imponible',n:1,f:r=>CLP(r.imp),tf:CLP},{k:'cot',t:'Cotizaciones del trabajador',n:1,hs:1,f:r=>CLP(r.cot),tf:CLP},{k:'trib',t:'Renta tributable',n:1,f:r=>CLP(r.trib),tf:CLP},{k:'iu',t:'Impuesto retenido',n:1,f:r=>CLP(r.iu),tf:CLP}],R,{tot:['imp','cot','trib','iu'],none:'Sin liquidaciones de este trabajador en '+g.y+'.'})+
+ card('Declaración Jurada 1887 y certificado de remuneraciones',`<div class="cb"><p class="note" style="margin:0 0 8px">${dj.fOk?chip('ok','Factores cargados'):chip('bad','Formato y factores pendientes')} Ruta ya ordena los datos de cada trabajador por mes (renta neta e impuesto retenido, con el factor de actualización de cada mes) y descarga un borrador interno para tu contador. No es el archivo del SII: revisamos sii.cl el 02-12-2026 y solo están publicadas las instrucciones de la DJ 1887 del año tributario 2026 (sueldos de 2025). Las del año tributario 2027, que corresponden a los sueldos de 2026, y los factores de actualización de todo 2026 (dependen del IPC de diciembre) todavía no salen. Armar el archivo con un formato o factores supuestos podría declarar montos equivocados.</p><p class="note" style="margin:0">Mientras tanto, la tabla de abajo sirve de base para revisar con tu contador. El SII arma una propuesta de la DJ 1887 con lo que declaras en el Libro de Remuneraciones Electrónico; tú la apruebas o corriges en sii.cl. Ruta nunca presenta declaraciones por ti.</p>${dj.W.length&&ROLE()==='admin'?`<div class="row" style="margin-top:10px"><button class="b" data-a="dj1887">Borrador DJ 1887 ${g.y} (CSV)</button></div>`:''}</div>`)+
+ `<article class="paper">${docHead('Certificado de remuneraciones (borrador)',g.y,null,'Año')}<div class="ph2"><div class="small"><strong>Trabajador:</strong> ${esc(w.n)}<br><strong>RUT:</strong> ${esc(w.rut)}</div><div class="small"><strong>Cargo:</strong> ${esc(w.cargo)}<br><strong>Meses con liquidación:</strong> ${R.length}</div></div>`+
+ tbl('anu',[{k:'m',t:'Mes',f:r=>remCap(mesN(r.m))+(r.pag?'':' <span class="sub">sin pagar</span>')},{k:'imp',t:'Renta imponible',n:1,f:r=>CLP(r.imp),tf:CLP},{k:'cot',t:'Cotizaciones del trabajador',n:1,hs:1,f:r=>CLP(r.cot),tf:CLP},{k:'trib',t:'Renta tributable',n:1,f:r=>CLP(r.trib),tf:CLP},{k:'iu',t:'Impuesto retenido',n:1,f:r=>CLP(r.iu),tf:CLP},...(R.some(r=>r.fOk)?[{k:'tribA',t:'Renta actualizada',n:1,hs:1,f:r=>CLP(r.tribA)+(r.fOk?'':' <span class="sub">sin factor</span>'),tf:CLP},{k:'iuA',t:'Impuesto actualizado',n:1,hs:1,f:r=>CLP(r.iuA),tf:CLP}]:[])],R,{tot:['imp','cot','trib','iu',...(R.some(r=>r.fOk)?['tribA','iuA']:[])],none:'Sin liquidaciones de este trabajador en '+g.y+'.'})+
  `<p class="wm">Borrador en prueba: montos nominales, sin los factores de actualización del SII. Para el certificado de remuneraciones y la Declaración Jurada 1887, revísalo con tu contador y usa los formatos vigentes del SII.</p></article>`}
 /* finiquito asistido: Código del Trabajo arts. 161, 162, 163, 172 y 73. Solo un borrador para revisar. */
+/* criterios de cada empresa (S.remE.pol, solo los cambia un administrador). El primer valor de cada uno es el que usa Ruta si la empresa no elige otro.
+   Cada mes generado guarda una copia (S.liq[mes].t.pol) y cada finiquito guardado también: cambiar un criterio no altera lo ya calculado */
+const POL=[
+ ['colmov','Colación y movilización en la base del finiquito',[['excluir','No se incluyen'],['incluir','Se incluyen siempre'],['solo_161','Solo con causal 161 (necesidades de la empresa)']],'Hay fallos de la Corte Suprema que las incluyen cuando se pagan todos los meses.'],
+ ['vacGrat','Gratificación en el valor de las vacaciones del finiquito',[['incluir','Se incluye'],['excluir','Solo sueldo base (y colación y movilización si van en la base)']],'Art. 71: «remuneración íntegra».'],
+ ['gratLic','Tope de la gratificación en meses incompletos (licencia, ingreso o término)',[['completo','Tope mensual completo'],['proporcional','Tope proporcional a los días trabajados']],''],
+ ['lic21735','Aporte del empleador Ley 21.735 por los días de licencia',[['sis','Solo el SIS (criterio de Previred)'],['todo','SIS, cuenta individual, rentabilidad protegida y expectativa de vida']],''],
+ ['topeLic','Tope imponible en meses incompletos',[['aviso','Tope completo, con aviso en Previred'],['proporcional','Tope proporcional a los días trabajados']],''],
+ ['afModo','Tramo automático de la asignación familiar',[['promedio','Ingreso promedio de enero a junio (Ley 18.987)'],['base','Sueldo base']],'Si fijas el tramo en la ficha del trabajador, se usa ese.'],
+ ['prev01','Varios movimientos de personal en el mes (Previred)',[['aviso','Aviso para agregar la línea a mano en Previred'],['generar','Generar la línea adicional 01 (en prueba)']],'La línea generada deja en 0 los campos que la especificación de Previred no aclara (29, 92, 94, 95 y 100): confírmalos al cargar.']];
+const POL_DEF=Object.fromEntries(POL.map(x=>[x[0],x[2][0][0]])),polE=()=>{const o=(S.remE&&S.remE.pol)||{};return Object.fromEntries(POL.map(([k,,O])=>[k,O.some(x=>x[0]===o[k])?o[k]:POL_DEF[k]]))};
 const CAUS={'159':'Renuncia, mutuo acuerdo o fin del plazo (art. 159)','160':'Despido por causa del trabajador (art. 160)','161':'Necesidades de la empresa (art. 161)'};
 function finCalc(w,o){const t=remT(),[uf]=remVal(t.uf,o.ft.slice(0,7)),r=Math.round,grat=w.gra!==false?Math.min(r(w.base*0.25),r(t.imm*t.gratTope/12)):0;
- const rem=w.base+grat+(o.colmov?(w.col||0)+(w.mov||0):0),tope=r(90*uf),base=Math.min(rem,tope);
+ /* criterio de la empresa (o el guardado con el finiquito): colación y movilización en la base; gratificación en el valor de las vacaciones */
+ const pol={...POL_DEF,...(o.pol||polE())},cm=pol.colmov==='incluir'||(pol.colmov==='solo_161'&&o.causal==='161'),cmv=cm?(w.col||0)+(w.mov||0):0;
+ const rem=w.base+grat+cmv,remV=w.base+(pol.vacGrat==='incluir'?grat:0)+cmv,tope=r(90*uf),base=Math.min(rem,tope);
  const [y0,m0,d0]=w.fi.split('-').map(Number),[y1,m1,d1]=o.ft.split('-').map(Number);let mes=(y1-y0)*12+(m1-m0)-(d1<d0?1:0);mes=Math.max(0,mes);const anos=Math.floor(mes/12),resto=mes%12;
  const iasN=w.con==='ind'&&mes>=12?Math.min(11,anos+(resto>6?1:0)):0,ias=o.causal==='161'?iasN:0,aviso=o.causal==='161'&&!o.aviso?base:0;
  /* art. 13 Ley 19.728: con causal 161 el empleador puede descontar de la indemnización lo que aportó a la cuenta individual de cesantía (1,6 % de los 2,4 %).
@@ -980,22 +1039,31 @@ function finCalc(w,o){const t=remT(),[uf]=remVal(t.uf,o.ft.slice(0,7)),r=Math.ro
  const v=vacSaldo(w,o.ft),[ya,ma,da]=v.f0.split('-').map(Number),an=new Date(ya,ma-1+v.meses,da),ann=an.getFullYear()+'-'+pad(an.getMonth()+1)+'-'+pad(an.getDate());
  const dFr=Math.min(30,Math.max(0,ddif(o.ft,ann)+1)),frac=Math.round(dFr/30*1.25*100)/100,hab=Math.max(0,Math.round((v.saldo+frac)*100)/100);
  let cor=0,k=0,d=o.ft;while(k<Math.floor(hab)){d=addD(d,1);cor++;if(habil(d))k++}cor=Math.round((cor+hab-Math.floor(hab))*100)/100;
- const fer=r(rem/30*cor);return{uf,grat,rem,tope,base,mes,anos,resto,ias,mIas:ias*base,aviso,v,dFr,frac,hab,cor,fer,ferSin:ferSin(o.ft,d),ap13,m13,d13,rec168,tot:ias*base+aviso+fer-d13}}
-function vFiniquito(){const T=S.trab;if(!T.length)return card('',empty('Primero agrega trabajadores.'));const g=ui.fin=ui.fin||{id:T[0].id,ft:HOY,causal:'161',aviso:false,colmov:false},w=T.find(x=>x.id===+g.id)||T[0];
- if(!/^\d{4}-\d{2}-\d{2}$/.test(g.ft||'')||g.ft<w.fi)g.ft=w.ft||HOY;const c=finCalc(w,g),fila=(a,m,tot)=>`<tr${tot?' class="tot"':''}><td>${tot?'<strong>'+a+'</strong>':a}</td><td class="n">${tot?'<strong>'+CLP(m)+'</strong>':CLP(m)}</td></tr>`;
- return card('Datos del término',`<div class="cb"><div class="form">${fl('Trabajador',sl('fin.id',w.id,T.map(x=>[x.id,x.n]),{l:'Trabajador'}))}${fl('Fecha de término',inp('fin.ft',g.ft,{type:'date',l:'Fecha de término',lr:1}))}${fl('Causal',sl('fin.causal',g.causal,Object.entries(CAUS),{l:'Causal de término'}))}</div>
-  <div class="row" style="margin-top:12px"><label class="cl">${chk('fin.aviso',g.aviso,'Se avisó con 30 días de anticipación')} Se avisó con 30 días de anticipación</label><label class="cl">${chk('fin.colmov',g.colmov,'Incluir colación y movilización en la base')} Incluir colación y movilización en la base</label>${g.causal==='161'&&c.ias?`<label class="cl">${chk('fin.d13',g.d13,'Descontar el aporte del empleador al seguro de cesantía')} Descontar el aporte del empleador al seguro de cesantía (art. 13 Ley 19.728)</label>`:''}</div></div>`)+
- `<article class="paper">${docHead('Borrador de finiquito',fdn(g.ft),null,'Término')}<div class="ph2"><div class="small"><strong>Trabajador:</strong> ${esc(w.n)}<br><strong>RUT:</strong> ${esc(w.rut)}<br><strong>Cargo:</strong> ${esc(w.cargo)}</div><div class="small"><strong>Ingreso:</strong> ${fdn(w.fi)} · <strong>Término:</strong> ${fdn(g.ft)}<br><strong>Contrato:</strong> ${CONTN[w.con]}<br><strong>Causal:</strong> ${CAUS[g.causal]}</div></div>
+ const fer=r(remV/30*cor);return{pol,cm,remV,uf,grat,rem,tope,base,mes,anos,resto,ias,mIas:ias*base,aviso,v,dFr,frac,hab,cor,fer,ferSin:ferSin(o.ft,d),ap13,m13,d13,rec168,tot:ias*base+aviso+fer-d13}}
+/* el documento del finiquito, igual para el borrador y para uno guardado (que muestra sus propios montos y criterios) */
+const POLN=(k,v)=>((POL.find(x=>x[0]===k)||[,,[]])[2].find(x=>x[0]===v)||[,v])[1];
+function finPaper(w,g,c){const fila=(a,m,tot)=>`<tr${tot?' class="tot"':''}><td>${tot?'<strong>'+a+'</strong>':a}</td><td class="n">${tot?'<strong>'+CLP(m)+'</strong>':CLP(m)}</td></tr>`;return `<article class="paper">${docHead('Borrador de finiquito',fdn(g.ft),null,'Término')}<div class="ph2"><div class="small"><strong>Trabajador:</strong> ${esc(w.n)}<br><strong>RUT:</strong> ${esc(w.rut)}<br><strong>Cargo:</strong> ${esc(w.cargo)}</div><div class="small"><strong>Ingreso:</strong> ${fdn(w.fi)} · <strong>Término:</strong> ${fdn(g.ft)}<br><strong>Contrato:</strong> ${CONTN[w.con]}<br><strong>Causal:</strong> ${CAUS[g.causal]}</div></div>
  <div class="tbw"><table><thead><tr><th scope="col">Concepto</th><th scope="col" class="n">Monto</th></tr></thead><tbody>
   ${fila(`Indemnización por años de servicio: ${c.ias} ${c.ias===1?'año':'años'} × ${CLP(c.base)}${c.ias?'':` <span class="sub">${g.causal!=='161'?'No corresponde por esta causal.':w.con!=='ind'?'No corresponde en contratos a plazo fijo, obra o faena.':'Menos de un año de servicio.'}</span>`}`,c.mIas)}
   ${fila(`Indemnización sustitutiva del aviso previo${c.aviso?'':` <span class="sub">${g.causal!=='161'?'No corresponde por esta causal.':'Se avisó con 30 días.'}</span>`}`,c.aviso)}
-  ${fila(`Vacaciones pendientes: ${fmtD(c.hab)} días hábiles = ${fmtD(c.cor)} días corridos × ${CLP(Math.round(c.rem/30))}<span class="sub">Saldo ${fmtD(c.v.saldo)} + ${fmtD(c.frac)} del último mes (${c.dFr} ${c.dFr===1?'día':'días'} desde el último mes completo).</span>`,c.fer)}
+  ${fila(`Vacaciones pendientes: ${fmtD(c.hab)} días hábiles = ${fmtD(c.cor)} días corridos × ${CLP(Math.round(c.remV/30))}<span class="sub">Saldo ${fmtD(c.v.saldo)} + ${fmtD(c.frac)} del último mes (${c.dFr} ${c.dFr===1?'día':'días'} desde el último mes completo).</span>`,c.fer)}
   ${c.d13?fila(`Descuento art. 13 Ley 19.728: aporte del empleador a la cuenta individual de cesantía<span class="sub">Estimado con ${c.m13} ${c.m13===1?'liquidación':'liquidaciones'} en Ruta (1,6 % de la base), sin rentabilidad. Pide el monto exacto a la AFC. Si un juez declara injustificado el despido, el descuento se devuelve.</span>`,-c.d13):''}
   ${fila('Total del borrador',c.tot,1)}</tbody></table></div>
  ${c.rec168?`<p class="small" style="margin-top:10px"><strong>Si un juez declara injustificado el término (art. 168):</strong> indemnización por años de servicio ${CLP(c.rec168.ias)} + recargo de ${c.rec168.p} %${g.causal==='160'?' (hasta 100 % por las causales del n.º 1, 5 y 6)':''} = ${CLP(Math.round(c.rec168.ias*(1+c.rec168.p/100)))}${c.rec168.aviso?`, más el aviso previo de ${CLP(c.rec168.aviso)}`:''}. Es solo una referencia: no se suma al borrador.</p>`:''}
- <p class="small" style="margin-top:14px">Servicio: ${Math.floor(c.mes/12)} años y ${c.resto} meses. Última remuneración mensual: ${CLP(c.rem)} (sueldo base${c.grat?' + gratificación':''}${g.colmov?' + colación y movilización':''}); para las indemnizaciones se usa con tope de 90 UF (${CLP(c.tope)}). Tope de 11 años; la fracción de más de 6 meses cuenta como año.<br>
+ <p class="small" style="margin-top:14px">Servicio: ${Math.floor(c.mes/12)} años y ${c.resto} meses. Última remuneración mensual: ${CLP(c.rem)} (sueldo base${c.grat?' + gratificación':''}${c.cm?' + colación y movilización':''}); para las indemnizaciones se usa con tope de 90 UF (${CLP(c.tope)}). Tope de 11 años; la fracción de más de 6 meses cuenta como año.<br>
  <span class="muted">No incluye el sueldo de los días trabajados del último mes (va en su liquidación), recargos por despido injustificado ni descuentos legales que correspondan a la compensación de vacaciones. Para pasar las vacaciones a días corridos se cuentan como hábiles los días de lunes a viernes que no son feriado nacional${c.ferSin?'; Ruta no tiene los feriados de ese año: revísalos a mano':''}.</span></p>
- <p class="wm">Borrador en prueba: revísalo con tu contador o abogado. El finiquito se firma y ratifica ante un ministro de fe (notario, inspección del trabajo o en línea en la Dirección del Trabajo).</p></article>`}
+ <p class="wm">Borrador en prueba: revísalo con tu contador o abogado. El finiquito se firma y ratifica ante un ministro de fe (notario, inspección del trabajo o en línea en la Dirección del Trabajo).</p></article>`+`<p class="small">Criterios de la empresa usados: colación y movilización: ${esc(POLN('colmov',c.pol.colmov))}; gratificación en vacaciones: ${esc(POLN('vacGrat',c.pol.vacGrat))}.</p>`}
+function vFiniquito(){const T=S.trab;if(!T.length)return card('',empty('Primero agrega trabajadores.'));const g=ui.fin=ui.fin||{id:T[0].id,ft:HOY,causal:'161',aviso:false},w=T.find(x=>x.id===+g.id)||T[0],admin=ROLE()==='admin';
+ if(!/^\d{4}-\d{2}-\d{2}$/.test(g.ft||'')||g.ft<w.fi)g.ft=w.ft||HOY;const F=w.fins||[],vg=g.ver&&F.find(x=>x.n===+g.ver);
+ if(vg)return card('Finiquito guardado',`<div class="cb row">${chip('inf',`Guardado el ${fdn(vg.f)}`)}<span class="muted small">Se muestra con los montos y criterios con que se guardó: no cambia si después cambian las fichas, las tasas o los criterios de la empresa.</span><span style="flex:1"></span><button class="b s" data-a="finVer" data-v="">Volver al borrador</button></div>`)+finPaper(w,vg,vg.c);
+ const c=finCalc(w,g),pol=c.pol,alt=(k,v)=>finCalc(w,{...g,pol:{...pol,[k]:v}}).tot-c.tot,
+  dCm=(w.col||0)+(w.mov||0)?alt('colmov',c.cm?'excluir':'incluir'):0,dVg=c.grat?alt('vacGrat',pol.vacGrat==='incluir'?'excluir':'incluir'):0,sg=v=>(v>0?'+':'−')+CLP(Math.abs(v));
+ return card('Datos del término',`<div class="cb"><div class="form">${fl('Trabajador',sl('fin.id',w.id,T.map(x=>[x.id,x.n]),{l:'Trabajador'}))}${fl('Fecha de término',inp('fin.ft',g.ft,{type:'date',l:'Fecha de término',lr:1}))}${fl('Causal',sl('fin.causal',g.causal,Object.entries(CAUS),{l:'Causal de término'}))}</div>
+  <div class="row" style="margin-top:12px"><label class="cl">${chk('fin.aviso',g.aviso,'Se avisó con 30 días de anticipación')} Se avisó con 30 días de anticipación</label>${g.causal==='161'&&c.ias?`<label class="cl">${chk('fin.d13',g.d13,'Descontar el aporte del empleador al seguro de cesantía')} Descontar el aporte del empleador al seguro de cesantía (art. 13 Ley 19.728)</label>`:''}</div>
+  <p class="note" style="margin:12px 0 0"><strong>Criterios de la empresa</strong> (se cambian en Tasas legales): colación y movilización ${c.cm?'van':'no van'} en la base${dCm?` (con el otro criterio, el total cambia en ${sg(dCm)})`:''}; la gratificación ${pol.vacGrat==='incluir'?'se incluye':'no se incluye'} en el valor de las vacaciones${dVg?` (con el otro criterio, ${sg(dVg)})`:''}.</p>
+  ${admin?`<div class="row" style="margin-top:12px"><button class="b" data-a="finGuardar">Guardar este finiquito</button><span class="muted small">Queda en la ficha del trabajador con sus montos y criterios de hoy.</span></div>`:''}</div>`)+
+ (F.length?card('Finiquitos guardados de '+esc(w.n),tbl('fins',[{k:'f',t:'Guardado',f:r=>fdn(r.f)},{k:'ft',t:'Término',f:r=>fdn(r.ft)},{k:'causal',t:'Causal',hs:1,f:r=>'Art. '+r.causal},{k:'cm',t:'Colación y movilización',hs:1,f:r=>r.c.cm?'Incluidas':'No incluidas'},{k:'tot',t:'Total',n:1,f:r=>CLP(r.c.tot)},{k:'v',t:'',ns:1,f:r=>`<button class="b s" data-a="finVer" data-v="${r.n}">Ver</button>`}],F.slice().reverse())):'')+
+ finPaper(w,g,c)}
 const trNew=()=>({id:0,n:'',rut:'',cargo:'',fi:HOY,ft:'',con:'ind',base:'',afp:'habitat',sal:'fonasa',isa:'',plan:'',cc:'',col:'',mov:'',gra:true,act:true,nom:'',ap1:'',ap2:'',sexo:'',nac:'',tipT:'0',jor:'101',disc:'0',reg:'',com:'',fun:'',causa:''});
 function vLiq(){if(remSoloAdm())return remPiloto();const [mes,i]=String(ui.sel.liq||'').split('|'),q=S.liq[mes],l=q&&q.L[+i];if(!l)return{t:'Liquidación',back:['remuneraciones','Remuneraciones'],b:empty('Liquidación no encontrada.')};
  const c=liqCalc(l,q.t,mes),t=q.t,pct=v=>fmtD(Math.round(v*100)/100)+' %',mn=remCap(mesN(mes));
@@ -1016,6 +1084,20 @@ function vLiq(){if(remSoloAdm())return remPiloto();const [mes,i]=String(ui.sel.l
  <p class="wm">En prueba: verifica los cálculos con tu contador antes de pagar sueldos. Generado con Ruta ERP.</p></article>`}}
 const ACT_REM={
  remTab:el=>{ui.rem.tab=el.dataset.v;render()},
+ /* finiquito: se guarda en la ficha (S.trab, que va a la tabla privada de remuneraciones) con sus montos y criterios */
+ finGuardar:()=>{if(ROLE()!=='admin'||remSoloAdm())return;const g=ui.fin,w=g&&S.trab.find(x=>x.id===+g.id);if(!w)return;
+  const c=JSON.parse(JSON.stringify(finCalc(w,g))),F=w.fins=w.fins||[],n=F.reduce((m,x)=>Math.max(m,x.n),0)+1;
+  F.push({n,f:HOY,ft:g.ft,causal:g.causal,aviso:!!g.aviso,d13:!!g.d13,c});doneP('s',`Finiquito guardado en la ficha de ${w.n}: ${CLP(c.tot)}.`,'se guardó un finiquito.')},
+ finVer:el=>{if(ui.fin){ui.fin.ver=el.dataset.v||'';render()}},
+ /* criterios de la empresa y feriados adicionales: van en S.remE (la base solo deja que un administrador los cambie) */
+ polSave:()=>{if(ROLE()!=='admin'||remSoloAdm())return;const g=ui.pol||{},pol={};for(const [k,,O] of POL){if(!O.some(x=>x[0]===g[k]))return toast('e','Elige una opción en cada criterio.');pol[k]=g[k]}
+  S.remE={...(S.remE||{}),pol};ui.pol=null;done('s','Criterios guardados. Se aplican a los meses que generes o recalcules y a los finiquitos nuevos; lo ya calculado o guardado no cambia.')},
+ ferAdd:()=>{if(ROLE()!=='admin'||remSoloAdm())return;const g=ui.ferx||{},d=String(g.d||''),n=String(g.n||'').trim().slice(0,60);
+  if(!/^\d{4}-\d{2}-\d{2}$/.test(d))return toast('e','Elige la fecha del feriado.');if(n.length<3)return toast('e','Escribe el motivo, por ejemplo «Elecciones municipales».');
+  const L=((S.remE&&S.remE.ferX)||[]).filter(x=>x.d!==d);if(FER.has(d))return toast('e','Esa fecha ya es feriado nacional en Ruta.');
+  S.remE={...(S.remE||{}),ferX:[...L,{d,n}].sort((a,b)=>a.d<b.d?-1:1)};ui.ferx=null;done('s',`Feriado del ${fdn(d)} agregado.`)},
+ ferDel:el=>{if(ROLE()!=='admin'||remSoloAdm())return;const d=el.dataset.v;S.remE={...(S.remE||{}),ferX:((S.remE&&S.remE.ferX)||[]).filter(x=>x.d!==d)};done('w',`Feriado del ${fdn(d)} quitado.`)},
+ rtIr:el=>{if(ROLE()!=='admin'||remSoloAdm())return;ui.rem.tab='tasas';ui.rt=remRt(remT());ui.rt._mes=el.dataset.v;render()},
  remGen:()=>{if(ROLE()!=='admin'||remSoloAdm())return;if(cerrado(ui.rem.mes))return toast('e',cerrErr(ui.rem.mes));const mes=ui.rem.mes;if(S.liq[mes])return;const q=remGenMes(mes);if(!q.L.length){delete S.liq[mes];return toast('e',`No hay trabajadores activos con ingreso antes del fin de ${mesN(mes)}.`)}
   done('s',`Liquidaciones de ${mesN(mes)} generadas: ${q.L.length} ${q.L.length===1?'trabajador':'trabajadores'}. El asiento quedó en la contabilidad.`)},
  remRecalc:()=>{if(ROLE()!=='admin'||remSoloAdm())return;if(cerrado(ui.rem.mes))return toast('e',cerrErr(ui.rem.mes));const mes=ui.rem.mes,q=S.liq[mes];if(!q||q.pag)return;const V=Object.fromEntries(q.L.map(l=>[l.id,{he:l.he,bon:l.bon,ant:l.ant}]));remGenMes(mes);
@@ -1027,9 +1109,13 @@ const ACT_REM={
  trEd:el=>{const w=S.trab.find(x=>x.id===+el.dataset.v);if(!w)return;if(ui.rem)ui.rem.tab='trab';ui.ntr={...w,cargas:w.cargas?String(w.cargas):'',base:String(w.base),plan:fmtD(w.plan||''),col:String(w.col||''),mov:String(w.mov||''),act:w.act!==false};render();const f=document.getElementById(fid('ntr.n'));if(f)f.scrollIntoView({block:'center'})},
  trNo:()=>{ui.ntr=null;render()},
  remESave:()=>{if(ROLE()!=='admin'||remSoloAdm())return;const g=ui.remE||{};if(!MUTN.some(x=>x[0]===g.mut))return toast('e','Elige la mutual de seguridad (o ISL).');if(!CCAFN.some(x=>x[0]===g.ccaf))return toast('e','Indica la caja de compensación (o «Sin caja de compensación»).');
-  S.remE={mut:g.mut,suc:g.mut==='00'?'':String(g.suc||'').replace(/\D/g,'').slice(0,3),ccaf:g.ccaf};ui.remE=null;done('s','Datos de la empresa para los archivos guardados.')},
+  S.remE={...(S.remE||{}),mut:g.mut,suc:g.mut==='00'?'':String(g.suc||'').replace(/\D/g,'').slice(0,3),ccaf:g.ccaf};ui.remE=null;done('s','Datos de la empresa para los archivos guardados.')},
  remPrev:()=>{if(ROLE()!=='admin'||remSoloAdm())return;const A=remArch(ui.rem.mes);if(A.G.e.length||A.W.some(w=>w.e.length))return toast('e','Faltan datos: revisa la lista antes de descargar.');
-  bajar(new Blob([ansi(A.P.join('\r\n')+'\r\n')],{type:'text/plain'}),A.nP);toast('w',`Archivo para Previred de ${mesN(ui.rem.mes)} descargado (${A.P.length} ${A.P.length===1?'trabajador':'trabajadores'}). En prueba: revísalo con tu contador antes de cargarlo.`)},
+  bajar(new Blob([ansi(A.P.join('\r\n')+'\r\n')],{type:'text/plain'}),A.nP);toast('w',`Archivo para Previred de ${mesN(ui.rem.mes)} descargado (${A.W.length} ${A.W.length===1?'trabajador':'trabajadores'}${A.P.length>A.W.length?` y ${A.P.length-A.W.length} ${A.P.length-A.W.length===1?'línea adicional':'líneas adicionales'}`:''}). En prueba: revísalo con tu contador antes de cargarlo.`)},
+ dj1887:()=>{if(ROLE()!=='admin'||remSoloAdm())return;const y=(ui.anu||{}).y||HOY.slice(0,4),d=dj1887(y);if(!d.W.length)return toast('e','No hay liquidaciones de ese año.');
+  const H=['RUT','Nombre','Meses con remuneracion','Renta neta nominal','Impuesto unico nominal','Renta neta actualizada','Impuesto unico actualizado','Factores'],q=v=>'"'+String(v).replace(/"/g,'""')+'"';
+  const rows=d.W.map(w=>[w.rut,w.n,w.meses,w.trib,w.iu,w.tribA,w.iuA,d.fOk?'SII':'sin publicar (factor 1)'].map(q).join(';'));
+  bajar(new Blob([ansi(H.join(';')+'\r\n'+rows.join('\r\n')+'\r\n')],{type:'text/csv'}),`borrador_dj1887_${y}.csv`);toast('w',`Borrador de la DJ 1887 de ${y} descargado. No es el formato del SII: es para revisar con tu contador.`)},
  remLre:()=>{if(ROLE()!=='admin'||remSoloAdm())return;const A=remArch(ui.rem.mes);if(A.G.e.length||A.W.some(w=>w.e.length))return toast('e','Faltan datos: revisa la lista antes de descargar.');
   bajar(new Blob([ansi(A.hdr+'\r\n'+A.L.join('\r\n')+'\r\n')],{type:'text/csv'}),A.nL);toast('w',`Libro de Remuneraciones Electrónico de ${mesN(ui.rem.mes)} descargado. En prueba: revísalo con tu contador antes de cargarlo en Mi DT.`)},
  ausAdd:()=>{if(ROLE()!=='admin'||remSoloAdm())return;const g=ui.aus||{},w=S.trab.find(x=>x.id===+g.id);if(!w)return toast('e','Elige el trabajador.');
@@ -1359,6 +1445,8 @@ async function leerXlsx(buf){const get=await leerZip(buf),P=x=>new DOMParser().p
  const ws=P(await get('xl/'+tg)||'');const out=[];
  for(const row of ws.getElementsByTagName('row')){const r=[];let auto=0;for(const c of row.getElementsByTagName('c')){const ref=c.getAttribute('r')||'';let ci=auto;const m=ref.match(/^([A-Z]+)/);if(m){ci=0;for(const ch of m[1])ci=ci*26+ch.charCodeAt(0)-64;ci--}auto=ci+1;
   const t=c.getAttribute('t'),v=c.getElementsByTagName('v')[0];let val='';if(t==='s')val=ss[+(v&&v.textContent)]||'';else if(t==='inlineStr'){const is=c.getElementsByTagName('is')[0];val=is?is.textContent:''}else val=v?v.textContent:'';r[ci]=val}
+  /* las filas vacías no vienen en el archivo: se rellenan (hasta 50 seguidas) para que la numeración calce con Excel */
+  const rn=+row.getAttribute('r')||0;if(rn>out.length+1&&rn-out.length-1<=50)while(out.length<rn-1)out.push([]);
   out.push(Array.from(r,x=>x==null?'':String(x)))}
  return out}
 function leerCsv(t){t=t.replace(/^\uFEFF/,'');const l1=t.split(/\r?\n/)[0]||'',sep=[';','\t',','].sort((a,b)=>l1.split(b).length-l1.split(a).length)[0];const rows=[];let r=[],f='',q=false;
@@ -1376,36 +1464,129 @@ const RUBROS={abarrotes:['Abarrotes',[['Aceite maravilla 1 L','caja','12 botella
  limpieza:['Limpieza',[['Detergente líquido 3 L','caja','4 bidones','Limpieza',18900,14500,10,30],['Cloro gel 900 ml','caja','12 botellas','Limpieza',15900,11800,12,36],['Lavaloza 750 ml','caja','12 botellas','Limpieza',16900,12400,12,48],['Papel higiénico doble hoja 4 rollos','fardo','12 paquetes','Limpieza',21900,16800,10,40],['Toalla de papel 2 rollos','fardo','12 paquetes','Limpieza',19900,15200,8,24]]]};
 const impKey=h=>normT(h).replace(/[^A-Z0-9]/g,'');
 const numCL=v=>{v=String(v??'').trim().replace(/\$|\s/g,'');if(!v)return NaN;if(/^\d{1,3}(\.\d{3})+(,\d+)?$/.test(v))v=v.replace(/\./g,'').replace(',','.');else v=v.replace(',','.');return +v};
-function impValidar(tipo,rows){const T=IMPT[tipo],hd=(rows[0]||[]).map(impKey),idx={};
- for(const [k,l] of T.cols){const i=hd.indexOf(impKey(l));idx[k]=i>=0?i:hd.indexOf(impKey(k))}
- const falta=T.cols.filter(([k,,req])=>req&&idx[k]<0).map(c=>c[1]);if(falta.length)return{err:`Al archivo le faltan estas columnas: ${falta.join(', ')}. Usa la plantilla.`};
- const vistos=new Set(),out=[];
- for(let n=1;n<rows.length;n++){const r=rows[n];if(!r||r.every(x=>!String(x||'').trim()))continue;const g=k=>idx[k]>=0?String(r[idx[k]]??'').trim():'';const o={fila:n+1,v:{},e:''};
-  const nm=g('nombre');o.v.nombre=nm;if(nm.length<3)o.e='Falta el nombre.';
-  if(tipo==='productos'){o.v.ub=g('ubicacion').slice(0,20);const pr=numCL(g('precio')),co=numCL(g('costo')),mi=numCL(g('minimo')),st=numCL(g('stock')),ean=g('codigo').replace(/\s/g,''),um=normT(g('unidad')),gr=normT(g('grupo')),rp=g('rutprov');
-   const UM={CAJA:'CJ',CAJAS:'CJ',CJ:'CJ',FARDO:'FAR',FARDOS:'FAR',FAR:'FAR',PACK:'PAK',PACKS:'PAK',PAK:'PAK',UNIDAD:'UN',UNIDADES:'UN',UN:'UN',UND:'UN','':'UN'};const GRK=Object.entries(GR).find(([k,v])=>normT(v)===gr||k===gr);
-   Object.assign(o.v,{d:nm.slice(0,40),pr:Math.round(pr),cost:Math.round(co),min:isNaN(mi)?0:Math.max(0,Math.round(mi)),st:isNaN(st)?0:Math.max(0,Math.round(st)),ean,um:UM[um],cont:g('contenido').slice(0,30),gr:GRK?GRK[0]:(gr?null:'ABARR'),prov:''});
-   if(!o.e&&!(pr>0))o.e='El precio de venta debe ser mayor que cero.';else if(!o.e&&!(co>0))o.e='El costo debe ser mayor que cero.';else if(!o.e&&!o.v.um)o.e='Unidad no reconocida (usa caja, fardo, pack o unidad).';else if(!o.e&&!o.v.gr)o.e='Grupo no reconocido.';
-   else if(!o.e&&ean&&eanErr(ean,null))o.e=eanErr(ean,null);
-   if(!o.e&&rp){const rf=rutFmt(rp),k=Object.keys(PRV).find(k=>PRV[k][2]===rf);if(!rf)o.e='El RUT del proveedor no es válido.';else if(!k)o.e='No hay un proveedor con ese RUT. Impórtalo antes.';else o.v.prov=k}
-   const key='N'+normT(nm);if(!o.e&&(S.mats.some(x=>normT(x.d)===normT(o.v.d))||vistos.has(key)))o.e='Ya existe un producto con ese nombre.';if(!o.e&&ean&&(vistos.has('E'+ean)))o.e='Código de barras repetido en el archivo.';vistos.add(key);if(ean)vistos.add('E'+ean)}
+/* Lectura flexible: la planilla que la persona ya tiene. Cada encabezado se compara sin tildes, mayúsculas ni palabras de relleno
+   («Precio de venta» = «P. Venta» = PRECIOVENTA) contra el nombre de la plantilla y una lista de sinónimos. La persona confirma o cambia la asignación. */
+const IMPSTOP=new Set(['DE','DEL','EN','POR','EL','LA','LOS','LAS','Y','O','N','NRO','NO','X']);
+const impK=h=>normT(h??'').split(/[^A-Z0-9]+/).filter(w=>w&&!IMPSTOP.has(w)).join('');
+const IMPS={_:{codigo:['CODIGO','COD','EAN','EAN13','CODIGOBARRA','CODIGOBARRAS','CODBARRA','CODBARRAS','BARCODE','CODIGOEAN'],
+ unidad:['UNIDAD','UNIDADVENTA','UM','UNIDADMEDIDA','FORMATO','PRESENTACION','EMPAQUE'],
+ contenido:['CONTENIDO','UNIDADESCAJA','UXC','CONTENIDOCAJA','CANTIDADCAJA'],
+ grupo:['GRUPO','CATEGORIA','FAMILIA','RUBRO','LINEA','SECCION'],
+ precio:['PRECIO','PRECIOVENTA','PRECIOVENTANETO','PVENTA','PV','VENTA','PRECIONETO','PRECIOUNITARIO','PRECIOLISTA'],
+ costo:['COSTO','PRECIOCOMPRA','PCOMPRA','COMPRA','COSTOUNITARIO','COSTONETO','PRECIOCOSTO'],
+ minimo:['MINIMO','STOCKMINIMO','MIN','STOCKMIN','PUNTOREPOSICION','PUNTOPEDIDO'],
+ rutprov:['RUTPROVEEDOR','RUTPROV'],
+ stock:['STOCK','STOCKINICIAL','STOCKACTUAL','CANTIDAD','CANT','EXISTENCIA','EXISTENCIAS','SALDO','INVENTARIO'],
+ ubicacion:['UBICACION','UBICACIONBODEGA','PASILLO','POSICION'],
+ rut:['RUT','RUTCLIENTE','RUTEMPRESA'],
+ comuna:['COMUNA','CIUDAD','LOCALIDAD'],
+ direccion:['DIRECCION','DOMICILIO','DIRECCIONDESPACHO'],
+ giro:['GIRO','ACTIVIDAD','ACTIVIDADECONOMICA'],
+ limite:['LIMITE','LIMITECREDITO','CREDITO','CUPO','CUPOCREDITO','LINEACREDITO'],
+ descuento:['DESCUENTO','DCTO','DSCTO'],
+ tel:['WHATSAPP','TELEFONO','CELULAR','FONO','TEL','MOVIL','WSP']},
+ productos:{nombre:['NOMBRE','DESCRIPCION','PRODUCTO','NOMBREPRODUCTO','DESCRIPCIONPRODUCTO','ARTICULO','DETALLE','GLOSA','ITEM']},
+ clientes:{nombre:['NOMBRE','RAZONSOCIAL','CLIENTE','NOMBRECLIENTE','EMPRESA']},
+ proveedores:{nombre:['NOMBRE','RAZONSOCIAL','PROVEEDOR','NOMBREPROVEEDOR','EMPRESA'],rut:['RUT','RUTPROVEEDOR','RUTEMPRESA']}};
+const impSyn=(tipo,k)=>{const c=IMPT[tipo].cols.find(c=>c[0]===k);return[impK(c[1]),impK(k),...((IMPS[tipo]||{})[k]||IMPS._[k]||[])]};
+/* primero los nombres de la plantilla, después los sinónimos; cada columna de la planilla se usa una sola vez */
+function impAuto(tipo,hd){const K=hd.map(impK),m={},us=new Set();
+ for(const p of[0,1])for(const[k]of IMPT[tipo].cols){if(m[k]>=0)continue;const L=impSyn(tipo,k);for(const s of p?L:L.slice(0,2)){const i=K.findIndex((x,j)=>x&&x===s&&!us.has(j));if(i>=0){m[k]=i;us.add(i);break}}}
+ return m}
+/* los encabezados pueden no estar en la fila 1 (planillas con título): se toma, entre las 10 primeras, la que más columnas reconoce */
+function impCab(tipo,rows){let b=0,bn=-1;for(let i=0;i<Math.min(10,rows.length);i++){const n=Object.keys(impAuto(tipo,(rows[i]||[]).map(x=>String(x??'')))).length;if(n>bn){bn=n;b=i}}return b}
+const IMPUM={CAJA:'CJ',CAJAS:'CJ',CJ:'CJ',CJA:'CJ',FARDO:'FAR',FARDOS:'FAR',FAR:'FAR',PACK:'PAK',PACKS:'PAK',PAK:'PAK',PAQUETE:'PAK',PAQUETES:'PAK',PAQ:'PAK',UNIDAD:'UN',UNIDADES:'UN',UN:'UN',UND:'UN',UNID:'UN',U:'UN','':'UN'};
+/* idx: campo → número de columna; al: valores no reconocidos que la persona asignó (unidad y grupo); fx: correcciones por fila; off: filas antes de los encabezados */
+function impValidar(tipo,rows,idx,al={},fx={},off=0,stk=false){const T=IMPT[tipo],AU=al.um||{},AG=al.gr||{};
+ const falta=T.cols.filter(([k,,req])=>req&&!(idx[k]>=0)).map(c=>c[1]);if(falta.length)return{falta};
+ const vistos=new Map(),out=[];
+ for(let n=1;n<rows.length;n++){const r=rows[n];if(!r||r.every(x=>!String(x??'').trim()))continue;const fila=n+1+off,F=fx[fila]||{};
+  const g=k=>F[k]!=null?String(F[k]).trim():idx[k]>=0?String(r[idx[k]]??'').trim():'';const o={fila,n,v:{},e:'',k:'',qs:[]},E=(k,t)=>{if(!o.e){o.e=t;o.k=k}};
+  const nm=g('nombre');o.v.nombre=nm;
+  if(tipo==='productos'){
+   /* producto que ya existe (mismo nombre o mismo código de barras): se actualiza lo que trae la planilla; una celda vacía no cambia nada.
+      La unidad y el código no se cambian desde aquí, y el stock solo si se pidió, como ajuste por diferencia de conteo. */
+   const eanC=g('codigo').replace(/\s/g,''),ex=(nm.length>=3&&S.mats.find(x=>normT(x.d)===normT(nm.slice(0,40))))||(eanC&&S.mats.find(x=>x.ean===eanC));
+   if(ex){o.up=ex.m;o.v.d=ex.d;o.v.nombre=nm||ex.d;o.ch=[];const tiene=k=>idx[k]>=0&&g(k)!=='',ch=(k,t,de,a,f)=>{if(a!==undefined&&a!==de)o.ch.push({k,t,de,a,f})};
+    const num=(k,t,cero)=>{if(!tiene(k))return;const x=numCL(g(k));if(isNaN(x)||(cero?x<0:x<=0)){E(k,`${t} debe ser un número${cero?'':' mayor que cero'}.`);return}return Math.round(x)};
+    const kn='N'+normT(ex.d);if(vistos.has(kn))E('nombre',`Este producto se repite en la fila ${vistos.get(kn)}.`);else vistos.set(kn,fila);
+    ch('pr','Precio',ex.pr,num('precio','El precio de venta'),CLP);ch('cost','Costo',ex.cost,num('costo','El costo'),CLP);ch('min','Stock mínimo',ex.min||0,num('minimo','El stock mínimo',1),N);
+    if(tiene('contenido'))ch('cont','Contenido',ex.cont||'',g('contenido').slice(0,30));
+    if(tiene('ubicacion'))ch('ub','Ubicación',ex.ub||'',g('ubicacion').slice(0,20));
+    if(tiene('grupo')){const grR=g('grupo'),gr=normT(grR).trim();let k=(Object.entries(GR).find(([k,v])=>normT(v)===gr||k===gr)||[])[0];if(!k){o.qs.push({k:'gr',key:gr,raw:grR});k=AG[gr]}
+     if(!k)E('grupo',`Grupo «${grR}» no reconocido: elígelo arriba, en «Valores que Ruta no reconoce».`);else ch('gr','Grupo',ex.gr,k,x=>GR[x]||x)}
+    if(tiene('rutprov')){const rf=rutFmt(g('rutprov')),k=rf&&Object.keys(PRV).find(k=>PRV[k][2]===rf);if(!rf)E('rutprov','El RUT del proveedor no es válido.');else if(!k)E('rutprov','No hay un proveedor con ese RUT. Impórtalo antes o deja la celda vacía.');else ch('prov','Proveedor',ex.prov||'',k,x=>x&&PRV[x]?PRV[x][0]:'sin proveedor')}
+    if(stk&&tiene('stock')){const a0=Object.keys(ALM)[0],t=numCL(g('stock'));if(isNaN(t)||t<0)E('stock','El stock debe ser un número.');else if(ex.lot)o.nota='El stock no se ajusta aquí porque este producto controla lotes: usa Ajustar stock.';else ch('st',`Stock en ${ALM[a0]}`,(S.st[ex.m]||{})[a0]||0,Math.round(t),x=>qty(ex.m,x))}
+    if(!o.e&&!o.ch.length){o.e='Ya está en Ruta y no cambia nada.';o.dup=1}
+    out.push(o);continue}
+   if(nm.length<3)E('nombre','Falta el nombre.');
+   o.v.ub=g('ubicacion').slice(0,20);const pr=numCL(g('precio')),co=numCL(g('costo')),mi=numCL(g('minimo')),st=numCL(g('stock')),ean=g('codigo').replace(/\s/g,''),umR=g('unidad'),um=normT(umR).trim(),grR=g('grupo'),gr=normT(grR).trim(),rp=g('rutprov');
+   let umK=IMPUM[um];if(!umK){o.qs.push({k:'um',key:um,raw:umR});umK=AU[um]}
+   let grK=gr?(Object.entries(GR).find(([k,v])=>normT(v)===gr||k===gr)||[])[0]:'ABARR';if(!grK){o.qs.push({k:'gr',key:gr,raw:grR});grK=AG[gr]}
+   Object.assign(o.v,{d:nm.slice(0,40),pr:Math.round(pr),cost:Math.round(co),min:isNaN(mi)?0:Math.max(0,Math.round(mi)),st:isNaN(st)?0:Math.max(0,Math.round(st)),ean,um:umK,cont:g('contenido').slice(0,30),gr:grK||null,prov:''});
+   if(!(pr>0))E('precio',g('precio')?'El precio de venta debe ser un número mayor que cero.':'Falta el precio de venta.');
+   if(!(co>0))E('costo',g('costo')?'El costo debe ser un número mayor que cero.':'Falta el costo.');
+   if(!umK)E('unidad',`Unidad «${umR}» no reconocida: elígela arriba, en «Valores que Ruta no reconoce».`);
+   if(!grK)E('grupo',`Grupo «${grR}» no reconocido: elígelo arriba, en «Valores que Ruta no reconoce».`);
+   if(ean&&eanErr(ean,null))E('codigo',eanErr(ean,null));
+   if(rp){const rf=rutFmt(rp),k=Object.keys(PRV).find(k=>PRV[k][2]===rf);if(!rf)E('rutprov','El RUT del proveedor no es válido.');else if(!k)E('rutprov','No hay un proveedor con ese RUT. Impórtalo antes o deja la celda vacía.');else o.v.prov=k}
+   const key='N'+normT(nm);if(nm.length>=3&&vistos.has(key))E('nombre',`Este nombre se repite en la fila ${vistos.get(key)}.`);else vistos.set(key,fila);
+   if(ean){if(vistos.has('E'+ean))E('codigo',`Este código de barras se repite en la fila ${vistos.get('E'+ean)}.`);else vistos.set('E'+ean,fila)}}
   else{const rt=g('rut'),rut=rutFmt(rt),com=g('comuna');o.v.rut=rut;o.v.c=com.slice(0,30);o.v.tel=g('tel').slice(0,20);
-   if(!o.e&&!rt)o.e='Falta el RUT.';else if(!o.e&&!rut)o.e='El RUT no es válido.';else if(!o.e&&com.length<2)o.e='Falta la comuna.';
-   const existe=tipo==='clientes'?Object.values(S.cli).some(x=>x.rut===rut):Object.values(PRV).some(x=>x[2]===rut);if(!o.e&&(existe||vistos.has(rut)))o.e='Ya existe uno con ese RUT.';vistos.add(rut);
+   if(rut&&(tipo==='clientes'?Object.values(S.cli).some(x=>x.rut===rut):Object.values(PRV).some(x=>x[2]===rut))){o.e='Ya está en Ruta: se omite.';o.dup=1;out.push(o);continue}
+   if(nm.length<3)E('nombre','Falta el nombre.');
+   if(!rt)E('rut','Falta el RUT.');else if(!rut)E('rut','El RUT no es válido: revisa los números y el dígito verificador.');
+   if(com.length<2)E('comuna','Falta la comuna.');
+   if(rut){if(vistos.has(rut))E('rut',`Este RUT se repite en la fila ${vistos.get(rut)}.`);else vistos.set(rut,fila)}
    if(tipo==='clientes'){const li=numCL(g('limite')),de=numCL(g('descuento'));o.v.dir=g('direccion').slice(0,60);o.v.giro=g('giro').slice(0,40);o.v.lim=isNaN(li)?0:Math.max(0,Math.round(li));o.v.desc=isNaN(de)?0:Math.min(100,Math.max(0,Math.round(de)))}}
   out.push(o)}
  return{rows:out}}
-function vImportar(){const g=ui.imp=ui.imp||{tipo:'productos',file:'',res:null},T=IMPT[g.tipo],r=g.res,ok=r&&r.rows?r.rows.filter(x=>!x.e):[],bad=r&&r.rows?r.rows.filter(x=>x.e):[];
- const a0=ALM[Object.keys(ALM)[0]];
- return{t:'Importar desde Excel',d:'Carga de una vez tus productos, clientes y proveedores desde una planilla. Primero ves una revisión, y nada se guarda hasta que lo confirmes.',
- act:ok.length?prim('impGo',`Importar ${N(ok.length)} ${ok.length===1?'fila':'filas'}`):'',
- b:`<div class="chips" role="group" aria-label="Qué vas a importar">${Object.entries(IMPT).map(([k,v])=>`<button data-a="impTipo" data-v="${k}" aria-pressed="${g.tipo===k}">${v.t}</button>`).join('')}</div>`+
- card('1. Prepara la planilla',`<div class="cb"><p style="margin:0 0 10px">Columnas: ${T.cols.map(c=>c[2]?`<strong>${c[1]}</strong>`:c[1]).join(' · ')}. Las de negrita son obligatorias.</p>${T.nota?`<p class="note" style="margin:0 0 12px">${esc(T.nota)}${g.tipo==='productos'?esc(a0||'principal')+'.':''}</p>`:''}${g.tipo==='productos'?'<p class="note" style="margin:0 0 12px">Si un producto tiene proveedor, importa primero los proveedores.</p>':''}<div class="row"><button class="b s" data-a="impPlantilla">Descargar plantilla</button>${g.tipo==='productos'?Object.entries(RUBROS).map(([k,[n]])=>`<button class="b s" data-a="impRubro" data-v="${k}">Ejemplo de ${n.toLowerCase()}</button>`).join(''):''}</div>${g.tipo==='productos'?'<p class="note" style="margin:10px 0 0">¿Sin planilla todavía? Descarga un ejemplo de tu rubro, cambia lo que no calce y súbelo.</p>':''}</div>`)+
- card('2. Sube el archivo',`<div class="cb row" style="align-items:center"><label class="b" style="cursor:pointer">Elegir archivo (.xlsx o .csv)<input type="file" id="impIn" accept=".xlsx,.csv,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" style="position:absolute;opacity:0;width:1px;height:1px"></label>${g.file?`<span class="muted small">${esc(g.file)}</span>`:''}</div>`)+
- (r&&r.err?`<div class="alert">${esc(r.err)}</div>`:'')+
- (r&&r.rows?card(`3. Revisión: ${N(ok.length)} listas${bad.length?` · ${N(bad.length)} con problemas`:''}`,(bad.length?`<div class="cb" style="padding-bottom:0"><p class="note" style="margin:0">Las filas con problemas no se importan. Corrígelas en la planilla y vuelve a subirla.</p></div>`:'')+
-  tbl('imp',[{k:'fila',t:'Fila',n:1},{k:'nm',t:'Nombre',f:x=>esc(x.v.nombre)},{k:'det',t:'Detalle',f:x=>esc(g.tipo==='productos'?`${CLP(x.v.pr||0)} · costo ${CLP(x.v.cost||0)}${x.v.st?' · stock '+N(x.v.st):''}`:[x.v.rut,x.v.c].filter(Boolean).join(' · '))},{k:'e',t:'Estado',f:x=>x.e?`<span class="neg">${esc(x.e)}</span>`:chip('ok','Lista')}],r.rows.map(x=>({...x,nm:x.v.nombre}))),'')
-  :'')}}
+const impBtn=(n,u)=>n&&u?`Importar ${N(n)} y actualizar ${N(u)}`:u?`Actualizar ${N(u)} ${u===1?'producto':'productos'}`:`Importar ${N(n)} ${n===1?'fila':'filas'}`;
+function impRev(g){g.res=!g.raw||g.raw.length<2?{err:'La planilla no tiene filas con datos.'}:impValidar(g.tipo,g.raw,g.map,g.al,g.fix,g.off,!!g.stk)}
+function impPrep(g){const off=impCab(g.tipo,g.all);g.off=off;g.raw=g.all.slice(off);g.hd=(g.raw[0]||[]).map(x=>String(x??'').trim());g.map=impAuto(g.tipo,g.hd);g.al={um:{},gr:{}};g.fix={};g.stk=false;impRev(g)}
+async function impLeer(f){const g=ui.imp=ui.imp||{tipo:'productos'};if(f.size>10e6)return toast('e','El archivo pesa más de 10 MB. Divide la planilla en partes.');g.file=f.name;g.all=g.raw=null;
+ try{const buf=await f.arrayBuffer(),u=new Uint8Array(buf);/* un .xlsx empieza con «PK» (es un ZIP); si no, se lee como CSV */const rows=u[0]===0x50&&u[1]===0x4b?await leerXlsx(buf):leerCsv(new TextDecoder().decode(buf));
+  if(rows.length>5001)g.res={err:'La planilla tiene más de 5.000 filas. Divídela en partes.'};else{g.all=rows;impPrep(g)}}
+ catch(err){console.error(err);g.res={err:'No se pudo leer el archivo. Guárdalo como .xlsx o .csv desde Excel y vuelve a intentarlo.'}}
+ render()}
+function vImportar(){const g=ui.imp=ui.imp||{tipo:'productos'},T=IMPT[g.tipo],r=g.res,P=g.tipo==='productos';
+ const rows=r&&r.rows||[],ok=rows.filter(x=>!x.e),nue=ok.filter(x=>!x.up),upd=ok.filter(x=>x.up),dup=rows.filter(x=>x.dup),bad=rows.filter(x=>x.e&&!x.dup);
+ const a0=ALM[Object.keys(ALM)[0]],lab=k=>(T.cols.find(c=>c[0]===k)||[])[1]||k,acc='.xlsx,.csv,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+ const det=x=>x.up?'ya está en Ruta':P?`${CLP(x.v.pr||0)} · costo ${CLP(x.v.cost||0)}${x.v.st?' · stock '+N(x.v.st):''}`:[x.v.rut,x.v.c].filter(Boolean).join(' · ');
+ const nom=x=>`<strong>${esc(x.v.nombre||'(sin nombre)')}</strong><span class="sub">Fila ${N(x.fila)}${det(x)?' · '+esc(det(x)):''}</span>`;
+ const FIX=new Set(['nombre','precio','costo','rut','comuna','codigo','rutprov']);
+ const cur=x=>{const F=g.fix[x.fila]||{};return F[x.k]!=null?F[x.k]:g.map[x.k]>=0?String((g.raw[x.n]||[])[g.map[x.k]]??'').trim():''};
+ const fixIn=x=>FIX.has(x.k)?`<input class="in impfix" data-imfix="${x.fila}|${x.k}" value="${esc(cur(x))}" maxlength="60" aria-label="${esc(lab(x.k))} de la fila ${x.fila}" placeholder="${esc(lab(x.k))}"${/precio|costo/.test(x.k)?' inputmode="decimal"':''}>`:'';
+ const ayuda=`<p style="margin:0 0 10px">Columnas: ${T.cols.map(c=>c[2]?`<strong>${c[1]}</strong>`:c[1]).join(' · ')}. Las de negrita son obligatorias; los nombres no tienen que ser iguales a estos.</p>${T.nota?`<p class="note" style="margin:0 0 10px">${esc(T.nota)}${P?esc(a0||'principal')+'.':''}</p>`:''}${P?'<p class="note" style="margin:0">Si un producto tiene proveedor, importa primero los proveedores.</p>':''}`;
+ const partir=`<div class="row"><button class="b s" data-a="impPlantilla">Descargar plantilla</button>${P?Object.entries(RUBROS).map(([k,[n]])=>`<button class="b s" data-a="impRubro" data-v="${k}">Ejemplo de ${n.toLowerCase()}</button>`).join(''):''}</div>`;
+ const subir=card(g.raw?'1. Tu planilla':'1. Sube tu planilla',`<div class="cb"><label class="impdrop" id="impDrop"><input type="file" id="impIn" accept="${acc}"><span class="b${g.raw?'':' p'}" aria-hidden="true">${g.raw?'Cambiar archivo':'Elegir archivo'}</span>`+
+  (g.file?`<span class="small"><strong>${esc(g.file)}</strong>${r&&r.rows?` · ${N(rows.length)} ${rows.length===1?'fila':'filas'}`:''}</span>`:`<span class="small">Sirve la planilla que ya usas: Ruta reconoce las columnas y tú confirmas.</span>`)+
+  `<span class="small muted">Excel (.xlsx) o .csv, hasta 5.000 filas.<span class="nocoarse"> También puedes arrastrarla aquí.</span></span></label>`+
+  (g.raw?'':`<p class="note" style="margin:14px 0 8px">¿No tienes planilla? Parte de una de estas y cambia lo que no calce:</p>${partir}`)+
+  `<details class="impd" data-impd="ayuda"${g.d_ayuda?' open':''}><summary>Qué columnas lee Ruta</summary><div style="padding-top:6px">${ayuda}${g.raw?`<div style="margin-top:10px">${partir}</div>`:''}</div></details></div>`);
+ let mapa='';
+ if(g.raw&&!(r&&r.err)){const ej=g.raw[1]||[],cols=g.hd.map((h,i)=>[h,i]).filter(([h])=>h),us=new Set(Object.values(g.map).filter(i=>i>=0)),libres=cols.filter(([,i])=>!us.has(i)),falta=r&&r.falta,nf=T.cols.filter(([k])=>g.map[k]>=0).length;
+  const sel=([k,l,req])=>`<label class="fl"><span>${esc(l)}${req?' <span class="muted small" style="font-weight:400">(obligatoria)</span>':''}</span><select class="in" data-immap="${k}" aria-label="Columna de tu planilla para ${esc(l)}"><option value="-1">${req?'Elige una columna…':'No está en mi planilla'}</option>${cols.map(([h,i])=>{const e=String(ej[i]??'').trim();return`<option value="${i}"${g.map[k]===i?' selected':''}>${esc(h.slice(0,40))}${e?` (ej.: ${esc(e.slice(0,18))})`:''}</option>`}).join('')}</select></label>`;
+  mapa=card('2. Columnas',`<div class="cb">${falta?`<div class="alert" style="margin-bottom:12px"><span>Falta indicar qué columna de tu planilla es: <strong>${esc(falta.join(', '))}</strong>. Elígela abajo.</span></div>`:''}`+
+   `<details class="impd" data-impd="map"${falta||g.d_map?' open':''}><summary>${N(nf)} ${nf===1?'campo reconocido':'campos reconocidos'} en tu planilla${g.off?` (encabezados en la fila ${N(g.off+1)})`:''}${libres.length?` · sin usar: ${esc(libres.slice(0,4).map(([h])=>h).join(', '))}${libres.length>4?'…':''}`:''}</summary>`+
+   `<p class="note" style="margin:6px 0 0">Ruta asignó las columnas por su nombre. Si alguna no calza, cámbiala aquí.</p><div class="impmap">${T.cols.map(sel).join('')}</div></details></div>`)}
+ let rev='';
+ if(r&&r.rows){const qs={};for(const x of rows)for(const q of x.qs||[]){const id=q.k+'|'+q.key;(qs[id]=qs[id]||{...q,n:0}).n++}
+  const OPT={um:[['','Elige la unidad…'],['CJ','Caja'],['FAR','Fardo'],['PAK','Pack'],['UN','Unidad']],gr:[['','Elige el grupo…'],...Object.entries(GR)]},Q=Object.values(qs);
+  const alias=Q.length?`<div class="cb impal"><p class="small" style="margin:0 0 6px"><strong>Valores que Ruta no reconoce.</strong> Elige a qué corresponde cada uno y se aplica a todas sus filas.</p>${Q.map(q=>`<div class="impalr"><span>${q.k==='um'?'Unidad':'Grupo'} «${esc(q.raw)}» <span class="muted small">· ${N(q.n)} ${q.n===1?'fila':'filas'}</span></span><select class="in" data-imal="${q.k}|${esc(q.key)}" aria-label="${q.k==='um'?'Unidad':'Grupo'} para «${esc(q.raw)}»">${OPT[q.k].map(([k,t])=>`<option value="${k}"${((g.al||{})[q.k]||{})[q.key]===k?' selected':''}>${esc(t)}</option>`).join('')}</select></div>`).join('')}</div>`:'';
+  const tit='3. Revisión: '+[nue.length||!upd.length?`${N(nue.length)} ${nue.length===1?'nueva':'nuevas'}`:'',upd.length?`${N(upd.length)} para actualizar`:'',bad.length?`${N(bad.length)} con problemas`:'',dup.length?`${N(dup.length)} sin cambios`:''].filter(Boolean).join(' · ');
+  const conMatch=P&&g.map.stock>=0&&rows.some(x=>x.up),stkBox=conMatch?`<div class="cb" style="padding-bottom:0"><label style="display:grid;grid-template-columns:auto minmax(0,1fr);gap:10px;align-items:start;cursor:pointer"><input type="checkbox" class="ck" data-imstk${g.stk?' checked':''} style="margin-top:3px"><span><strong>Ajustar también el stock de los productos que ya existen</strong><span class="sub">La columna de stock se toma como lo que hay hoy en ${esc(a0||'la bodega principal')}. La diferencia se registra como ajuste por diferencia de conteo.</span></span></label></div>`:'';
+  const camb=x=>x.ch.map(c=>`${esc(c.t)}: ${esc(String(c.f?c.f(c.de):c.de||'—'))} → <strong>${esc(String(c.f?c.f(c.a):c.a||'—'))}</strong>`).join('<br>')+(x.nota?`<span class="sub">${esc(x.nota)}</span>`:'');
+  rev=card(tit,alias+stkBox+
+   (bad.length?`<div class="cb" style="padding-bottom:0"><div class="row" style="justify-content:space-between"><p class="note" style="margin:0;flex:1 1 260px">Las filas con problemas no se importan. Corrígelas aquí (Enter pasa a la siguiente) o en tu planilla.</p><button class="b s" data-a="impProb">Descargar filas con problemas</button></div></div>`+
+    tbl('impbad',[{k:'fila',t:P?'Producto':'Nombre',f:nom},{k:'e',t:'Problema',ns:1,f:x=>`<span class="neg">${esc(x.e)}</span>${fixIn(x)}`}],bad):
+    ok.length?`<div class="cb"><p style="margin:0">${chip('ok','Todo bien')} Todas las filas están listas. Presiona «${impBtn(nue.length,upd.length)}» para guardarlas.</p></div>`:'')+
+   (upd.length?`<div class="cb"><details class="impd" data-impd="upd"${(g.d_upd??upd.length<=8)?' open':''}><summary>Ver qué cambia en ${upd.length===1?'el producto que ya existe':`los ${N(upd.length)} productos que ya existen`}</summary>${tbl('impupd',[{k:'fila',t:'Producto',f:nom},{k:'c',t:'Cambia',ns:1,f:camb}],upd)}</details></div>`:'')+
+   (dup.length?`<div class="cb"><details class="impd" data-impd="dup"${g.d_dup?' open':''}><summary>${N(dup.length)} ${dup.length===1?'ya está en Ruta y no se importa':'ya están en Ruta y no se importan'}</summary><p class="note" style="margin:6px 0 0">${esc(dup.slice(0,60).map(x=>x.v.nombre).join(', '))}${dup.length>60?'…':''}</p></details></div>`:'')+
+   (nue.length?`<div class="cb"><details class="impd" data-impd="ok"${(g.d_ok??nue.length<=8)?' open':''}><summary>Ver ${nue.length===1?'la fila nueva lista':`las ${N(nue.length)} filas nuevas listas`}</summary>${tbl('impok',[{k:'fila',t:P?'Producto':'Nombre',f:nom},{k:'st',t:'Estado',ns:1,f:()=>chip('ok','Lista')}],nue)}</details></div>`:''))}
+ return{t:'Importar desde Excel',d:'Sube la planilla que ya usas. Ruta reconoce las columnas, te muestra lo que hay que corregir y nada se guarda hasta que lo confirmes.',
+ act:ok.length?prim('impGo',impBtn(nue.length,upd.length)):'',
+ b:`<div class="chips" role="group" aria-label="Qué vas a importar">${Object.entries(IMPT).map(([k,v])=>`<button data-a="impTipo" data-v="${k}" aria-pressed="${g.tipo===k}">${v.t}</button>`).join('')}</div>`+subir+(r&&r.err?`<div class="alert">${esc(r.err)}</div>`:'')+mapa+rev}}
 
 /* ---------- equipo (con cuenta en línea) ---------- */
 function equipoCard(){const admin=EQ.yo.rol==='admin',roles=has('roles'),n=EQ.miembros.length;ui.ninv=ui.ninv||{mail:'',r:'bodega'};ui.minom=ui.minom||{n:EQ.yo.nombre||''};
@@ -1422,7 +1603,7 @@ function equipoCard(){const admin=EQ.yo.rol==='admin',roles=has('roles'),n=EQ.mi
 function vAdminRuta(){if(!EQ.dueno)return{t:'Administración de Ruta',b:empty('Esta pantalla es solo para quien administra Ruta.')};
  if(!EQ.panel){setTimeout(()=>ACT.panelCargar&&ACT.panelCargar(),0);return{t:'Administración de Ruta',b:empty('Cargando empresas…')}}
  ui.adm=ui.adm||{};ui.pago=ui.pago==null?EQ.pago:ui.pago;const t=Date.now();
- const est=e=>{const pa=e.pagado_hasta&&Date.parse(e.pagado_hasta)>=t,pr=Date.parse(e.prueba_hasta)>=t;return pa?['ok','Pagado hasta '+fdn(e.pagado_hasta.slice(0,10))]:pr?['inf','Prueba hasta '+fdn(e.prueba_hasta.slice(0,10))]:['bad','Vencida']};
+ const est=e=>{const pa=e.pagado_hasta&&Date.parse(e.pagado_hasta)>=t,pr=Date.parse(e.prueba_hasta)>=t,fg=e.pagado_hasta?finGracia(Date.parse(e.pagado_hasta)):0;return pa?['ok','Pagado hasta '+fdn(e.pagado_hasta.slice(0,10))]:pr?['inf','Prueba hasta '+fdn(e.prueba_hasta.slice(0,10))]:fg>=t?['warn','Pago atrasado: guarda hasta el '+fdn(new Date(fg).toISOString().slice(0,10))]:['bad','Vencida']};
  const rows=EQ.panel.map(e=>{const g=ui.adm[e.id]=ui.adm[e.id]||{plan:e.solicitud||e.plan,meses:1},[c,tx]=est(e);return{...e,c,tx,g,mens:mensual(e.plan,+e.personas||1,e.creada)}});
  const pend=rows.filter(r=>r.solicitud).length,act=rows.filter(r=>r.c==='ok'),mrr=act.reduce((a,r)=>a+r.mens,0);
  return{t:'Administración de Ruta',d:'Las empresas que usan Ruta, su plan y su pago. Cuando alguien te transfiera, activa aquí su plan por los meses que pagó.',act:'<button class="b" data-a="panelCargar">Actualizar</button>',
@@ -1716,8 +1897,8 @@ function vFacturar(){const cand=S.en.filter(e=>e.sm&&!e.fac);if(!cand.length)ret
  const it=e.pos.map(p=>{const pr=v.pos.find(q=>q.p===p.vp).pr,q=p.q-(p.dev||0);return{m:p.m,q,dev:p.dev||0,pr,val:q*pr}}).filter(r=>r.q>0||r.dev);const neto=sum(it,'val');
  return{t:'Facturar',d:'Emite la factura de lo que ya salió de bodega. Se factura solo lo despachado, no lo que pidió el cliente.',sap:'VF01',act:prim('facPost','Emitir factura'),
  b:`<div class="picks">${cand.map(x=>{const vv=S.va.find(q=>q.n===x.va);return `<button class="pick${x.n===e.n?' on':''}" data-a="selEn" data-v="${x.n}" aria-pressed="${x.n===e.n}"><strong>${esc(cliN(vv.cli))}</strong><span class="muted small">Pedido ${x.va} · guía ${x.n}</span></button>`}).join('')}</div>`+
- card(`Factura para ${esc(cliN(v.cli))}`,tbl('fa',[{k:'m',t:'Producto',f:r=>prodCell(r.m)},{k:'q',t:'Cantidad',n:1,f:r=>N(r.q)+(r.dev?`<span class="sub">${N(r.dev)} devueltas antes de facturar</span>`:'')},{k:'pr',t:'Precio neto',n:1,f:r=>CLP(r.pr)},{k:'val',t:'Valor',n:1,f:r=>CLP(r.val)}],it)+sumas(neto)+'<div class="cb"><span class="muted">Vence en 30 días.</span></div>')+
- (siiOn()?(()=>{const fs=folioSig(33);return `<p class="note">${fs.e?esc(fs.e):`Se emite como factura electrónica N° ${fs.f}${S.sii.amb==='prod'?'':', en el ambiente de certificación del SII (de prueba)'}.`}</p>`})():`<p class="note">La factura queda registrada solo en Ruta: no se envía al SII. ${ROLE()==='admin'?lnk('sii','','','Activa la facturación electrónica'):'Un administrador puede activar la facturación electrónica.'}</p>`)}}
+ (siiOn()?(()=>{const fs=folioSig(33);return `<p class="note">${fs.e?esc(fs.e):`Se emite como factura electrónica N° ${fs.f}${S.sii.amb==='prod'?'':', en el ambiente de certificación del SII (de prueba)'}.`}</p>`})():`<p class="note">La factura queda registrada solo en Ruta: no se envía al SII. ${ROLE()==='admin'?lnk('sii','','','Activa la facturación electrónica'):'Un administrador puede activar la facturación electrónica.'}</p>`)+
+ card(`Factura para ${esc(cliN(v.cli))}`,tbl('fa',[{k:'m',t:'Producto',f:r=>prodCell(r.m)},{k:'q',t:'Cantidad',n:1,f:r=>N(r.q)+(r.dev?`<span class="sub">${N(r.dev)} devueltas antes de facturar</span>`:'')},{k:'pr',t:'Precio neto',n:1,f:r=>CLP(r.pr)},{k:'val',t:'Valor',n:1,f:r=>CLP(r.val)}],it)+sumas(neto)+'<div class="cb"><span class="muted">Vence en 30 días.</span></div>')}}
 
 /* ---------- DTE: documentos tributarios electrónicos del SII (Chile) ----------
    Genera el XML de cada documento, su timbre (TED) firmado con la llave del CAF,
@@ -1987,7 +2168,7 @@ function vSii(){const C=S.sii||{},g=ui.sii=ui.sii||{amb:C.amb||'cert',nro:C.nro?
  const cafs=(C.caf||[]).map((c,i)=>{const us=(S.dte||[]).filter(x=>x.td===c.td&&x.f>=c.d&&x.f<=c.h).length;return{...c,i,us,lib:c.h-c.d+1-us}});
  const docs=(S.dte||[]).slice().reverse(),pend=docs.filter(x=>x.est==='timbrado').length,envs=(S.dtenv||[]).slice().reverse();
  const listo=!faltaE&&(C.acteco||[]).length&&C.nro!=null&&C.nro!==''&&C.fch&&(C.caf||[]).length;
- return{t:'Facturación electrónica',d:'Ruta emite directo al SII, sin intermediarios: factura, guía de despacho, nota de crédito y nota de débito electrónicas. Firmas con tu certificado digital, que no sale de tu computador.',
+ return{t:'Facturación electrónica',d:'Ruta está en certificación ante el SII. Ya genera, timbra y firma factura, guía de despacho, nota de crédito y nota de débito electrónicas con tu certificado digital, que no sale de tu computador. Mientras termina la certificación, tus documentos salen en PDF.',
  act:siiOn()?`${chip(C.amb==='prod'?'ok':'warn',C.amb==='prod'?'Emitiendo en producción':'Emitiendo en certificación (pruebas)')} <button class="b s" data-a="siiOff">Pausar emisión</button>`:`<button class="b p" data-a="siiOn"${listo?'':' disabled'}>${listo?'Activar emisión electrónica':'Completa los pasos 1 a 3 para activar'}</button>`,
  b:(siiOn()&&C.amb!=='prod'?'<div class="alert inf">Estás en el ambiente de certificación del SII: los documentos son de prueba y no tienen validez tributaria. Cuando el SII apruebe tu certificación, cambia a producción.</div>':'')+
  card('1. Datos para el SII',`<div class="cb">${faltaE?`<div class="alert" style="margin:0 0 12px">Faltan datos de tu empresa (RUT, giro, dirección o comuna). ${lnk('empresa','','','Complétalos en Mi empresa')}.</div>`:`<p class="small" style="margin:0 0 12px"><strong>${esc(E.rs)}</strong> · RUT ${esc(E.rut)} · ${esc(E.giro)} · ${esc(E.dir)}, ${esc(E.cmna)} ${lnk('empresa','','','Editar')}</p>`}
@@ -2226,7 +2407,7 @@ function vPlanes(){const P=[['basico','Para ordenar la operación diaria',['Stoc
   ['pro','Para la distribuidora que crece',['Todo lo del Básico','Lotes y vencimientos, sale primero lo que vence antes','Sugerencia de compra automática','Crédito de clientes: límite y retención de pedidos','Listas de precios y descuentos por cliente','Escaneo avanzado: lote y vencimiento desde el código GS1-128, códigos de caja o pallet, despacho verificado por lote','Reportes: margen, ABC, productos sin movimiento','Vendedores con su cartera de clientes y comisión','Usuarios con permisos por rol','Hasta 5 bodegas']],
   ['empresa','Para varias sucursales y canales',['Todo lo del Pro','Portal para que tus clientes pidan solos','Reparto con firma en pantalla, hoja de ruta y mapa','Cuadrar pagos con la cartola del banco','Integraciones: tienda online, Mercado Libre, contador','Alertas por WhatsApp y pronóstico por temporada','Aprobaciones de compras grandes y auditoría','Varias empresas en una cuenta','Bodegas ilimitadas']],
   ['corporativo','Para la empresa que necesita finanzas completas',['Todo lo de Empresa','6 usuarios incluidos','Cuentas por pagar: facturas de proveedores, vencimientos y pagos','Contabilidad automática: cada venta, compra, despacho y pago genera su asiento','Libro diario, libro mayor, balance de 8 columnas y estado de resultados','Centros de costo y plan de cuentas propio','Asientos manuales con validación de cuadre','Remuneraciones (piloto, por ahora solo en la demo): fichas de trabajadores, liquidaciones de sueldo, libro de remuneraciones y su asiento contable']]];
- const su=SUS();return{t:'Planes',d:(su?(su.pago?`Tu empresa tiene el plan ${PLN[PLAN]} pagado hasta el ${fdn(su.hasta.slice(0,10))}. `:su.prueba?`Estás en la prueba gratis hasta el ${fdn(su.hasta.slice(0,10))}, con todo el plan Empresa. `:'Tu empresa no tiene un plan activo. '):'')+`Cuatro planes mensuales. Básico y Pro incluyen ${INCL.basico} usuarios, Empresa ${INCL.empresa} y Corporativo ${INCL.corporativo}. Cada usuario adicional cuesta ${usrTxt}. Los primeros ${DESC_MESES} meses cada plan tiene precio de lanzamiento.`,
+ const su=SUS();return{t:'Planes',d:(su?(su.pago?`Tu empresa tiene el plan ${PLN[PLAN]} pagado hasta el ${fdn(su.hasta.slice(0,10))}. `:su.prueba?`Estás en la prueba gratis hasta el ${fdn(su.hasta.slice(0,10))}, con todo el plan Empresa. `:su.gracia?`El pago de tu plan venció: puedes seguir guardando hasta el ${fdn(su.finGracia.slice(0,10))}. `:'Tu empresa no tiene un plan activo. '):'')+`Cuatro planes mensuales. Básico y Pro incluyen ${INCL.basico} usuarios, Empresa ${INCL.empresa} y Corporativo ${INCL.corporativo}. Cada usuario adicional cuesta ${usrTxt}. Los primeros ${DESC_MESES} meses cada plan tiene precio de lanzamiento.`,
  b:`<div class="plans">${P.map(([k,s,L])=>`<section class="plan${k===PLAN?' on':''}"><div class="row" style="justify-content:space-between"><h2>${PLN[k]}</h2>${k===PLAN?chip('inf','Plan actual'):''}</div><div class="pr">${PLP[k]} <small>/ mes + IVA</small></div><p class="small" style="margin:0"><strong>${CLP(PROMO[k])}</strong> los primeros ${DESC_MESES} meses · incluye ${INCL[k]} ${INCL[k]>1?'usuarios':'usuario'}<br><span class="muted">Usuario adicional: ${CLP(USR_EXTRA)} + IVA al mes; desde el mes ${USR_MESES+1}, ${CLP(USR_EXTRA2)}</span></p><p class="muted" style="margin:0">${s}</p><ul>${L.map(l=>`<li>${l}</li>`).join('')}</ul>${CUENTA()?(EQ.yo&&EQ.yo.rol==='admin'?(EQ.solic.some(x=>x.plan===k)?chip('inf','Solicitado'):`<button class="b${k===PLAN?' p':''}" data-a="pedirPlan" data-v="${k}">${SUS()&&SUS().pago&&k===PLAN?'Renovar':'Quiero este plan'}</button>`):''):k===PLAN?'':`<button class="b${PL.indexOf(k)>PL.indexOf(PLAN)?' p':''}" data-a="setPlan" data-v="${k}">Usar ${PLN[k]} en la demo</button>`}</section>`).join('')}</div>
  ${CUENTA()&&EQ.yo?card('Cómo pagar',`<div class="cb"><p style="margin:0 0 10px;white-space:pre-line">${esc(EQ.pago||'Escríbenos para coordinar el pago.')}</p><p class="note" style="margin:0">Al presionar «Quiero este plan» nos llega tu solicitud. Cuando se confirme el pago, el plan queda activo y te avisamos aquí mismo.</p></div>`):''}
  <p class="note">Precios en pesos, más IVA. Ejemplo: el plan Pro con 4 usuarios cuesta ${CLP(mensual('pro',4))} + IVA al mes (${CLP(mensual('pro',4)-PLV.pro+PROMO.pro)} los primeros ${DESC_MESES} meses).${CUENTA()?'':' Cambiar de plan aquí solo cambia lo que muestra la demo: los datos se mantienen.'}</p>`}}
@@ -2497,7 +2678,10 @@ const ACT={
   S.users=S.users.filter(x=>x!==u);if(WHO===u.u)WHO=SESU().u;done('w',`Usuario ${u.n} quitado.`)},
  verTour:()=>{navOpen(false);tour(0)},menuAbrir:()=>navOpen(!document.getElementById('nav').classList.contains('open')),
  kpiDias:el=>{ui.kpi={dias:+el.dataset.v};render()},
- impTipo:el=>{ui.imp={tipo:el.dataset.v,file:'',res:null};render()},
+ impTipo:el=>{const o=ui.imp||{},g=ui.imp={tipo:el.dataset.v,file:o.file||'',res:null};/* el mismo archivo se vuelve a leer como el tipo elegido */if(o.all){g.all=o.all;impPrep(g)}render()},
+ impProb:()=>{const g=ui.imp;if(!g||!g.raw||!g.res||!g.res.rows)return;const bad=g.res.rows.filter(x=>x.e&&!x.dup);if(!bad.length)return;const q=v=>{v=String(v??'');return/[;"\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v};
+  const txt='\uFEFF'+[[...g.raw[0],'Fila original','Problema'],...bad.map(x=>[...g.hd.map((h,i)=>(g.raw[x.n]||[])[i]??''),x.fila,x.e])].map(r=>r.map(q).join(';')).join('\r\n');
+  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([txt],{type:'text/csv;charset=utf-8'}));a.download=`problemas-${g.tipo}-ruta.csv`;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},500);toast('i',`${N(bad.length)} ${bad.length===1?'fila descargada':'filas descargadas'} con su problema en la última columna. Corrígelas y súbelas de nuevo.`)},
  impRubro:el=>{const R0=RUBROS[el.dataset.v],T=IMPT.productos,q=v=>/[;"\n]/.test(String(v))?'"'+String(v).replace(/"/g,'""')+'"':String(v);
   const txt='\uFEFF'+[T.cols.map(c=>c[1]),...R0[1].map(([n,um,co,gr,pr,cost,min,st])=>[n,'',um,co,gr,pr,cost,min,'',st])].map(r=>r.map(q).join(';')).join('\r\n');
   const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([txt],{type:'text/csv;charset=utf-8'}));a.download=`ejemplo-${el.dataset.v}-ruta.csv`;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},500);toast('i',`Ejemplo de ${R0[0].toLowerCase()} descargado. Ajusta precios y stock a los tuyos y súbelo aquí.`)},
@@ -2506,8 +2690,15 @@ const ACT={
  impGo:()=>{const g=ui.imp,ok=g.res&&g.res.rows?g.res.rows.filter(x=>!x.e):[];if(!ok.length)return;const n=ok.length;
   if(g.tipo==='clientes'){for(const {v} of ok)S.cli[String(S.seq.cli++)]={n:v.nombre.slice(0,60),c:v.c,rut:v.rut,tel:v.tel,lim:v.lim,desc:v.desc,...(v.dir?{dir:v.dir}:{}),...(v.giro?{giro:v.giro}:{})}}
   else if(g.tipo==='proveedores'){for(const {v} of ok){const k=String(S.seq.prv++);S.prov[k]=[v.nombre.slice(0,60),v.c,v.rut,v.tel];PRV[k]=S.prov[k]}}
-  else{const a=Object.keys(ALM)[0],ini=[];for(const {v} of ok){const m=String(S.seq.mat++);S.mats.push({m,d:v.d,um:v.um,cont:v.cont,gr:v.gr,min:v.min,cost:v.cost,pr:v.pr,prov:v.prov,lot:false,vida:30,ean:v.ean||ean13('78010'+m+'1'),...(v.ub?{ub:v.ub}:{})});S.st[m]=Object.fromEntries(Object.keys(ALM).map(k=>[k,0]));if(v.st>0)ini.push({bw:'561',m,a,q:v.st})}
-   if(ini.length){const res=contab(ini,'Carga inicial desde Excel');if(res.e){save();ui.imp={tipo:g.tipo,file:'',res:null};dlQ();render();return toast('w',`Se importaron ${N(n)} productos, pero el stock inicial no se pudo cargar: ${res.e}`)}}}
+  else{const a=Object.keys(ALM)[0],ini=[],aj=[],up=ok.filter(x=>x.up);
+   /* productos que ya existen: se cambian los datos; el stock, por movimientos de ajuste */
+   for(const x of up){const M=MAT(x.up);if(!M)continue;for(const c of x.ch){if(c.k==='st'){const d=c.a-((S.st[x.up]||{})[a]||0);if(d)aj.push({bw:d>0?'701':'702',m:x.up,a,q:Math.abs(d),...(d<0?{mot:'Diferencia de conteo'}:{})})}else M[c.k]=c.a}}
+   const det=up.map(x=>{const c=x.ch.filter(c=>c.k!=='st');return c.length?`${x.v.d}: ${c.map(c=>`${c.t.toLowerCase()} ${c.f?c.f(c.de):c.de||'—'} → ${c.f?c.f(c.a):c.a||'—'}`).join(', ')}`:''}).filter(Boolean);
+   if(det.length)log(('Productos actualizados desde Excel. '+det.join('; ')).slice(0,2000));
+   for(const {v} of ok.filter(x=>!x.up)){const m=String(S.seq.mat++);S.mats.push({m,d:v.d,um:v.um,cont:v.cont,gr:v.gr,min:v.min,cost:v.cost,pr:v.pr,prov:v.prov,lot:false,vida:30,ean:v.ean||ean13('78010'+m+'1'),...(v.ub?{ub:v.ub}:{})});S.st[m]=Object.fromEntries(Object.keys(ALM).map(k=>[k,0]));if(v.st>0)ini.push({bw:'561',m,a,q:v.st})}
+   if(ini.length){const res=contab(ini,'Carga inicial desde Excel');if(res.e){save();ui.imp={tipo:g.tipo,file:'',res:null};dlQ();render();return toast('w',`Se importaron ${N(n-up.length)} productos, pero el stock inicial no se pudo cargar: ${res.e}`)}}
+   if(aj.length){const res=contab(aj,'Ajuste desde Excel');if(res.e){save();ui.imp={tipo:g.tipo,file:'',res:null};dlQ();render();return toast('w',`Los datos se guardaron, pero el stock no se pudo ajustar: ${res.e}`)}}
+   if(up.length){const nn=n-up.length;ui.imp={tipo:g.tipo,file:'',res:null};dlQ();return done('s',`Listo: ${nn?`${N(nn)} ${nn===1?'producto nuevo':'productos nuevos'} y `:''}${N(up.length)} ${up.length===1?'producto actualizado':'productos actualizados'}${aj.length?`, con ${N(aj.length)} ${aj.length===1?'ajuste':'ajustes'} de stock`:''}.`,['stock','','','Ver stock'])}}
   ui.imp={tipo:g.tipo,file:'',res:null};dlQ();done('s',`Listo: se importaron ${N(n)} ${IMPT[g.tipo].t.toLowerCase()}.`,[g.tipo==='productos'?'stock':g.tipo,'','',`Ver ${IMPT[g.tipo].t.toLowerCase()}`])},
  chAdd:()=>{if(ROLE()!=='admin')return;const g=ui.chn||{},n=String(g.n||'').trim(),v=String(g.v||'').trim();if(n.length<3)return toast('e','Escribe el nombre del chofer.');const L=S.cfg.ch=S.cfg.ch||[];if(L.some(x=>normT(x.n)===normT(n)))return toast('e','Ya hay un chofer con ese nombre.');L.push({n:n.slice(0,40),v:v.slice(0,40)});ui.chn=null;if(ui.cfg)ui.cfg.ch=L;done('s',`Chofer ${n} agregado.`)},
  chDel:el=>{if(ROLE()!=='admin')return;const L=S.cfg.ch||[],i=+el.dataset.v,c=L[i];if(!c)return;L.splice(i,1);if(ui.cfg)ui.cfg.ch=L;done('i',`Chofer ${c.n} quitado. Sus entregas pasadas siguen registradas.`)},
@@ -2566,10 +2757,16 @@ const G={plan:v=>{if(!PL.includes(v))return;PLAN=v;LS.set(PFX+'plan',v);load();d
 
 /* ---------- confirmaciones ---------- */
 const CONF={
+ impGo:()=>{const g=ui.imp,ok=g&&g.res&&g.res.rows?g.res.rows.filter(x=>!x.e):[],up=ok.filter(x=>x.up);if(!up.length)return null;const n=ok.length-up.length,c={};for(const x of up)for(const y of x.ch)c[y.t.replace(/ en .*/,'')]=(c[y.t.replace(/ en .*/,'')]||0)+1;
+  return[`¿Actualizar ${N(up.length)} ${up.length===1?'producto que ya está':'productos que ya están'} en Ruta? Cambia: ${Object.entries(c).map(([t,k])=>`${t.toLowerCase()} en ${N(k)}`).join(', ')}.${c.Stock?' El stock se registra como ajuste por diferencia de conteo.':''}${n?` También se crean ${N(n)} ${n===1?'producto nuevo':'productos nuevos'}.`:''} Todo queda en el historial.`,'Sí, actualizar']},
  anular:()=>[`¿Anular el movimiento ${ui.sel.doc}? Se crea un movimiento inverso y el original queda a la vista como anulado.`,'Sí, anular'],
  cancelPed:()=>[`¿Cancelar el pedido ${ui.sel.va}? Lo reservado queda libre para otros pedidos. No se puede deshacer.`,'Sí, cancelar pedido'],
  cancelPedV:el=>[`¿Cancelar el pedido ${el.dataset.v}? Lo reservado queda libre para otros pedidos. No se puede deshacer.`,'Sí, cancelar pedido'],
  ocRech:el=>[`¿Rechazar la orden de compra ${el.dataset.v}? Queda cerrada y no se podrá recibir.`,'Sí, rechazar'],
+ facPost:()=>{const e=S.en.find(x=>x.n===ui.sel.en&&x.sm&&!x.fac);if(!e)return null;const v=S.va.find(x=>x.n===e.va);if(!v)return null;
+  const neto=e.pos.reduce((a,p)=>{const q=p.q-(p.dev||0);return q>0?a+q*v.pos.find(x=>x.p===p.vp).pr:a},0);if(!neto||dteErr(33,v.cli))return null;
+  const fs=siiOn()?folioSig(33):null,dest=fs&&!fs.e?(S.sii.amb==='prod'?` Sale como factura electrónica N° ${fs.f} con validez tributaria: no se puede borrar, solo anular con una nota de crédito.`:` Sale como factura electrónica N° ${fs.f} en el ambiente de certificación del SII (de prueba).`):' Queda registrada solo en Ruta: no se envía al SII.';
+  return[`¿Emitir la factura a ${cliN(v.cli)} por ${CLP(Math.round(neto*(1+IVA)))} con IVA?${dest}`,'Sí, emitir factura']},
  pago:()=>{const sel=S.fac.filter(f=>!f.comp&&ui.cob.sel[f.n]);if(!sel.length||pagoErr(sel))return null;return[`¿Registrar el pago de ${sel.length} ${sel.length>1?'documentos':'documento'} por ${CLP(sum(sel,'m'))}?`,'Sí, registrar pago']},
  bancoOk:el=>{const b=S.bank.find(x=>x.id===+el.dataset.v);const fn=b&&((ui.bk||{})[b.id]||calce(b).f?.n);const f=fn&&S.fac.find(x=>x.n===fn);return f?[`¿Registrar ${CLP(b.m)} como pago de la factura ${f.n} de ${cliN(f.cli)}?`,'Sí, cuadrar']:null},
  bancoAll:()=>{const n=S.bank.filter(b=>!b.match&&!b.desc&&calce(b).f).length;return n?[`¿Registrar ${n} pagos con las facturas sugeridas?`,'Sí, cuadrar']:null},
@@ -2609,7 +2806,7 @@ function fixUi(){const m0=S.mats[0]?S.mats[0].m:'',ks=Object.keys(ALM),a0=ks[0]|
 function render(){fixUi();const c=route(),ae=document.activeElement,fa=ae&&ae.id&&ae.closest('main')?{id:ae.id,s:ae.selectionStart}:null;
  let r;try{r=!allowed(c)?vSinAcceso(c):FEAT[c]&&!has(c)?vUpsell(c):R[c][1]()}catch(err){console.error(err);r={t:'Algo salió mal',b:empty('No se pudo mostrar esta pantalla.',CUENTA()?`<a class="b" href="#inicio">Volver al inicio</a>`:`<button class="b" data-a="reset">Reiniciar datos de ejemplo</button>`)}}
  LIVE=r.live||null;
- const su=SUS(),aviso=(su&&!su.activa&&!EQ.dueno?`<div class="alert"><strong>${su.e.pagado_hasta?'Tu plan venció':'Tu prueba gratis terminó'}.</strong> Puedes ver tus datos, pero los cambios no se guardan en línea hasta que actives un plan. ${lnk('planes','','','Elegir plan')}</div>`:su&&su.prueba&&c!=='planes'?`<div class="alert inf">Prueba gratis con todo el plan Empresa: te ${su.dias===1?'queda 1 día':'quedan '+su.dias+' días'}. ${lnk('planes','','','Elegir plan')}</div>`:'')+(LOADERR?`<div class="alert">Los datos guardados en este navegador estaban dañados y no se pudieron leer: se cargaron los datos de ejemplo. Si tienes un respaldo, ${lnk('respaldo','','','restáuralo aquí')}.</div>`:'')+(SAVEERR&&c!=='respaldo'?`<div class="alert">El último cambio no se pudo guardar en este navegador. ${lnk('respaldo','','','Copia un respaldo')} para no perder tu trabajo.</div>`:'')+(USR()!==SESU().u?`<div class="alert inf">Estás viendo Ruta como ${esc(ME().n)} (${ROLN[ROLE()]}). Lo que hagas queda registrado a tu nombre. <button class="b s" data-a="verComoFin">Volver a ${esc(SESU().n)}</button></div>`:'');
+ const su=SUS(),aviso=(su&&!su.activa&&!EQ.dueno?`<div class="alert"><strong>${su.e.pagado_hasta?'Tu plan venció':'Tu prueba gratis terminó'}.</strong> Puedes ver tus datos, pero los cambios no se guardan en línea hasta que actives un plan. ${lnk('planes','','','Elegir plan')}</div>`:su&&su.gracia&&!EQ.dueno?`<div class="alert warn"><span><strong>El pago de tu plan venció el ${fdn(su.e.pagado_hasta.slice(0,10))}.</strong> Ruta sigue funcionando normalmente hasta el ${fdn(su.finGracia.slice(0,10))} (${su.diasGracia===1?'queda 1 día':'quedan '+su.diasGracia+' días'}). Después podrás ver tus datos, pero no guardar cambios hasta pagar.</span> ${lnk('planes','','','Ver cómo pagar')}</div>`:su&&su.prueba&&c!=='planes'?`<div class="alert inf">Prueba gratis con todo el plan Empresa: te ${su.dias===1?'queda 1 día':'quedan '+su.dias+' días'}. ${lnk('planes','','','Elegir plan')}</div>`:'')+(LOADERR?`<div class="alert">Los datos guardados en este navegador estaban dañados y no se pudieron leer: se cargaron los datos de ejemplo. Si tienes un respaldo, ${lnk('respaldo','','','restáuralo aquí')}.</div>`:'')+(SAVEERR&&c!=='respaldo'?`<div class="alert">El último cambio no se pudo guardar en este navegador. ${lnk('respaldo','','','Copia un respaldo')} para no perder tu trabajo.</div>`:'')+(USR()!==SESU().u?`<div class="alert inf">Estás viendo Ruta como ${esc(ME().n)} (${ROLN[ROLE()]}). Lo que hagas queda registrado a tu nombre. <button class="b s" data-a="verComoFin">Volver a ${esc(SESU().n)}</button></div>`:'');
  document.getElementById('main').innerHTML=aviso+`<header class="ph"><div>${r.back?`<button class="bk" ${goA(r.back[0])}>← ${r.back[1]}</button>`:''}<h1>${r.t||R[c][0]}</h1>${r.d?`<p class="pd">${r.d}</p>`:''}</div><div class="pa">${r.act||''}${r.sap?`<span class="sap" title="Pantalla equivalente en SAP">En SAP: ${r.sap}</span>`:''}</div></header>${r.b}`;
  document.getElementById('nav').innerHTML=navHTML(c);document.getElementById('abajo').innerHTML=abajoHTML(c);document.getElementById('meN').textContent=`${ME().n} · ${S.emp}`;document.getElementById('meA').textContent=ME().n.split(' ').map(w=>w[0]).join('').slice(0,2);
  document.getElementById('pp').textContent='Plan '+PLN[PLAN];document.title=(c==='inicio'?'':(r.t||R[c][0]).replace(/<[^>]+>/g,'')+' · ')+'Ruta ERP';
@@ -2636,7 +2833,7 @@ document.addEventListener('change',e=>{const el=e.target;if(!el.dataset)return;
 document.addEventListener('keydown',e=>{
  if(e.key==='Enter'&&e.target.tagName==='TR'&&e.target.dataset.go){e.target.click();return}
  if(e.key==='/'&&!/INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName)){e.preventDefault();document.getElementById('q').focus();return}
- if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='s'){const b=document.querySelector('[data-primary]');if(b&&!b.disabled){e.preventDefault();b.click()}return}
+ if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='s'){const b=document.querySelector('[data-primary]');if(b&&!b.disabled&&!CONF[b.dataset.a]){e.preventDefault();b.click()}return}
  if(e.key==='Escape'){navOpen(false);ACT.tclose();camClose();cfmClose();PEND=null}});
 /* Un lector de códigos «escribe» muy rápido y termina con Enter. Si esa ráfaga cae en un campo que no es de códigos,
    se devuelve el campo a su valor anterior y el código va al escáner de la pantalla (o abre el producto). */
@@ -2660,13 +2857,24 @@ document.addEventListener('change',async e=>{const el=e.target;if(!['logoIn','im
   el.value='';if(r.err)return toast('e',r.err);const ya=new Set(S.bank.map(b=>b.f+'|'+b.g+'|'+b.m));let id=Math.max(0,...S.bank.map(b=>b.id)),n=0,rep=0;
   for(const x of r.rows){const k=x.f+'|'+x.g+'|'+x.m;if(ya.has(k)){rep++;continue}ya.add(k);S.bank.push({id:++id,f:x.f,g:x.g,m:x.m,match:null});n++}
   log(`Cartola subida: ${n} abonos nuevos.`);save();render();return toast(n?'s':'i',n?`${n} abonos nuevos de la cartola${rep?` (${rep} ya estaban)`:''}. Revisa los que calzan y cuádralos.`:'Esa cartola no trae abonos nuevos: ya estaban todos.')}
- if(el.id==='impIn'){if(f.size>10e6)return toast('e','El archivo pesa más de 10 MB. Divide la planilla en partes.');const g=ui.imp;g.file=f.name;
-  try{const buf=await f.arrayBuffer(),u=new Uint8Array(buf);/* un .xlsx empieza con «PK» (es un ZIP); si no, se lee como CSV */const rows=u[0]===0x50&&u[1]===0x4b?await leerXlsx(buf):leerCsv(new TextDecoder().decode(buf));if(rows.length>5001){g.res={err:'La planilla tiene más de 5.000 filas. Divídela en partes.'}}else g.res=rows.length<2?{err:'La planilla no tiene filas con datos.'}:impValidar(g.tipo,rows)}
-  catch(err){console.error(err);g.res={err:'No se pudo leer el archivo. Guárdalo como .xlsx o .csv desde Excel y vuelve a intentarlo.'}}render();return}
+ if(el.id==='impIn'){el.value='';await impLeer(f);return}
  if(!/^image\/(png|jpeg|webp)$/.test(f.type))return toast('e','El logo debe ser una imagen PNG, JPG o WEBP.');if(f.size>5e6)return toast('e','La imagen pesa más de 5 MB. Usa una más liviana.');
  const img=new Image();img.onload=()=>{const k=Math.min(1,400/img.width,160/img.height),c=document.createElement('canvas');c.width=Math.max(1,Math.round(img.width*k));c.height=Math.max(1,Math.round(img.height*k));c.getContext('2d').drawImage(img,0,0,c.width,c.height);URL.revokeObjectURL(img.src);
   const d=c.toDataURL('image/png');if(d.length>300000)return toast('e','No se pudo achicar el logo lo suficiente. Prueba con otra imagen.');if(!ui.cfg)ui.cfg=cfgNew();ui.cfg.logo=d;render();toast('i','Logo cargado. Presiona «Guardar datos» para dejarlo.')};
  img.onerror=()=>toast('e','No se pudo leer la imagen.');img.src=URL.createObjectURL(f)});
+/* importar: asignación de columnas, valores no reconocidos, correcciones por fila, arrastrar el archivo */
+document.addEventListener('change',e=>{const el=e.target,g=ui.imp,d=el.dataset;if(!g||!g.raw||!d)return;
+ if(d.immap!=null){const i=+el.value;for(const k in g.map)if(g.map[k]===i)delete g.map[k];if(i>=0)g.map[d.immap]=i;else delete g.map[d.immap];impRev(g);render();return}
+ if(d.imstk!=null){g.stk=el.checked;impRev(g);render();return}
+ if(d.imal!=null){const j=d.imal.indexOf('|'),k=d.imal.slice(0,j),key=d.imal.slice(j+1),A=g.al[k]=g.al[k]||{};if(el.value)A[key]=el.value;else delete A[key];impRev(g);render();return}
+ if(d.imfix!=null){const j=d.imfix.indexOf('|'),fila=d.imfix.slice(0,j),k=d.imfix.slice(j+1),L=[...document.querySelectorAll('[data-imfix]')],pos=L.indexOf(el);(g.fix[fila]=g.fix[fila]||{})[k]=el.value;impRev(g);render();
+  if(g.sig){g.sig=0;const M=[...document.querySelectorAll('[data-imfix]')],n=M.find(x=>x.dataset.imfix===d.imfix)?pos+1:pos;const t=M[Math.min(n,M.length-1)];if(t){t.focus();t.select()}}}});
+document.addEventListener('keydown',e=>{const el=e.target;if(e.key!=='Enter'||!el.dataset||el.dataset.imfix==null)return;e.preventDefault();ui.imp.sig=1;el.blur()});
+document.addEventListener('toggle',e=>{const d=e.target;if(d.dataset&&d.dataset.impd&&ui.imp)ui.imp['d_'+d.dataset.impd]=d.open},true);
+const impZona=e=>e.target&&e.target.closest?e.target.closest('#impDrop'):null;
+document.addEventListener('dragover',e=>{const z=impZona(e);if(!z)return;e.preventDefault();z.classList.add('on')});
+document.addEventListener('dragleave',e=>{const z=impZona(e);if(z&&!z.contains(e.relatedTarget))z.classList.remove('on')});
+document.addEventListener('drop',e=>{const z=impZona(e);if(!z)return;e.preventDefault();z.classList.remove('on');const f=e.dataTransfer&&e.dataTransfer.files[0];if(f)impLeer(f)});
 READY=true;prepRes();dlQ();render();
 /* app instalable y que abre sin internet (solo en el sitio publicado) */
 if('serviceWorker' in navigator&&location.protocol==='https:'&&!/claude|ruta\.test/.test(location.hostname))window.addEventListener('load',()=>navigator.serviceWorker.register('/sw.js').catch(()=>{}));
@@ -2841,6 +3049,7 @@ function login(modo){if(!sb){toast('e','No se pudo cargar el guardado en línea.
  <label class="fl">Correo<input class="in" type="email" name="e" autocomplete="email" required></label>
  <label class="fl">Contraseña${crear?' <small>Mínimo 8 caracteres</small>':''}<input class="in" type="password" name="p" minlength="8" autocomplete="${crear?'new-password':'current-password'}" required></label>
  <p class="er" role="alert"></p><p class="okm" role="status"></p>
+ ${crear?'<p class="small muted" style="margin:0">Al crear la cuenta aceptas los <a href="/terminos" target="_blank" rel="noopener">Términos y condiciones</a> y la <a href="/privacidad" target="_blank" rel="noopener">Política de privacidad</a>.</p>':''}
  <div class="row"><button class="b p" type="submit">${crear?'Crear cuenta':'Entrar'}</button></div>
  </form>
  <button class="lk" type="button" data-m="${crear?'entrar':'crear'}">${crear?'Ya tengo cuenta: entrar':'No tengo cuenta: crear una'}</button>

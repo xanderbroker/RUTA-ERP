@@ -167,8 +167,9 @@ Deno.serve(async (req: Request) => {
       if (!TIPOS.includes(td) || !Number.isSafeInteger(folio) || folio < 1 || dd.length > 20000 || !/^<DD>[\s\S]*<\/DD>$/.test(dd)) return res(400, { error: "datos" });
       const adm = createClient(url, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false } });
       const e = await adm.from("empresas").select("prueba_hasta,pagado_hasta").eq("id", empresa).single();
-      const ahora = Date.now(), vence = (x: string | null) => x ? Date.parse(x) : -Infinity;
-      if (e.error || (vence(e.data.prueba_hasta) < ahora && vence(e.data.pagado_hasta) < ahora)) return res(402, { error: "vencida" });
+      // mora: el pago tiene 10 días de gracia (igual que privado.empresa_activa en la base de datos)
+      const ahora = Date.now(), vence = (x: string | null) => x ? Date.parse(x) : -Infinity, GRACIA = 10 * 864e5;
+      if (e.error || (vence(e.data.prueba_hasta) < ahora && vence(e.data.pagado_hasta) + GRACIA < ahora)) return res(402, { error: "vencida" });
       const cafIn = tag(dd, "CAF");
       const reDD = tag(dd, "RE"), tdDD = +tag(dd, "TD"), fDD = +tag(dd, "F");
       const cafRE = tag(cafIn, "RE"), cafTD = +tag(cafIn, "TD"), cafD = +tag(cafIn, "D"), cafH = +tag(cafIn, "H"), mod = tag(cafIn, "M").replace(/\s/g, "");
