@@ -2742,6 +2742,9 @@ document.addEventListener('click',e=>{const t=e.target.closest('[data-go],[data-
  if(t.dataset.go){e.preventDefault();const s=t.dataset.s;go(t.dataset.go,s?{[s]:t.dataset.v}:null);return}
  if(t.tagName==='INPUT'&&t.type==='checkbox'){const a=ACT[t.dataset.a];if(a)a(t);return}
  const a=ACT[t.dataset.a];if(a){e.preventDefault();const k=[t.dataset.a,t.dataset.v,t.dataset.i,t.dataset.t].join('|'),n=Date.now();if(LK.k===k&&n-LK.t<700)return;LK={k,t:n};if(CONF[t.dataset.a]&&!t.dataset.ok){const c=CONF[t.dataset.a](t);if(c)return confirmar(t,c)}a(t)}});
+/* la rueda del mouse sobre un campo numérico con foco cambia el número sin que se note (20 pasa a 18 al bajar la página):
+   se le quita el foco, así lo anotado queda igual y la rueda mueve la página */
+document.addEventListener('wheel',e=>{const el=e.target;if(el&&el.type==='number'&&el===document.activeElement)el.blur()},{passive:true,capture:true});
 document.addEventListener('input',()=>{LK={k:'',t:0}},true);
 document.addEventListener('change',()=>{LK={k:'',t:0}},true);
 document.addEventListener('input',e=>{const el=e.target;if(!el.dataset||el.dataset.b==null||el.tagName==='SELECT'||el.type==='checkbox')return;let v=el.value;if(el.dataset.n!=null)v=el.value===''?0:Math.max(0,Number(el.value)||0);setB(el.dataset.b,v);if(el.dataset.lr!=null){render();return}if(LIVE)try{LIVE()}catch(err){}});
