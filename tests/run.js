@@ -528,12 +528,35 @@ async function importar(b, base) {
   await ctx.close();
 }
 
+/* ---------- campos numéricos: la rueda del mouse no cambia lo anotado ---------- */
+async function numeros(b, base) {
+  const { p, ctx, errs } = await abrir(b, base, 1280);
+  // con el cursor sobre el campo enfocado, girar la rueda no debe sumar ni restar: debe mover la página
+  const rueda = async (sel, txt) => {
+    await p.locator(sel).click(); await p.keyboard.type(txt);
+    const r = await p.locator(sel).boundingBox(), y0 = await p.evaluate(() => scrollY);
+    await p.mouse.move(r.x + r.width / 2, r.y + r.height / 2);
+    for (let i = 0; i < 2; i++) { await p.mouse.wheel(0, 120); await p.waitForTimeout(80) } await p.waitForTimeout(250);
+    return { v: await p.locator(sel).inputValue(), mueve: (await p.evaluate(() => scrollY)) !== y0 };
+  };
+  await p.evaluate(() => window.__t.go('inventario')); await p.waitForTimeout(60);
+  const inv = await rueda('#f-inv-c-100003', '20');
+  const dato = await p.evaluate(() => { const t = [...document.querySelectorAll('main tr')].find(x => /Harina sin polvos/.test(x.innerText)); return t ? t.innerText.replace(/\s+/g, ' ') : '' });
+  prueba('Contar inventario: la rueda del mouse no cambia el número anotado y la página se mueve', inv.v === '20' && inv.mueve && /\s-2$/.test(dato), JSON.stringify(inv) + ' · ' + dato);
+  await p.evaluate(() => window.__t.go('nuevo-pedido')); await p.waitForTimeout(60);
+  await p.locator('#f-np-rows-0-q').fill('');
+  const ped = await rueda('#f-np-rows-0-q', '7');
+  prueba('Nuevo pedido: la rueda del mouse no cambia la cantidad', ped.v === '7', JSON.stringify(ped));
+  prueba('Campos numéricos sin errores de JavaScript', !errs.filter(e => !/Failed to load resource|ERR_TUNNEL|supabase/i.test(e)).length, errs.join(' | '));
+  await ctx.close();
+}
+
 (async () => {
   copiaConGancho();
   const srv = await servir(), base = 'http://127.0.0.1:' + srv.address().port;
   // el entorno puede tener un proxy de salida: el servidor local se pide directo
   const b = await chromium.launch({ args: ['--proxy-bypass-list=127.0.0.1;localhost'] });
-  const G = { humo, tactil, sitio, remuneraciones, archivos, folios, proveedores, importar };
+  const G = { humo, tactil, sitio, remuneraciones, archivos, folios, proveedores, importar, numeros };
   try {
     for (const [k, f] of Object.entries(G)) if (!GRUPO || GRUPO === k) await f(b, base);
   } finally { await b.close(); srv.close(); fs.rmSync(TMP, { recursive: true, force: true }) }
