@@ -23,7 +23,7 @@ En la vista previa de Vercel: `/docs/rediseno/inicio`, `/docs/rediseno/pedido`, 
 
 ## Lienzo editable
 
-La carpeta `lienzo/` tiene los archivos originales del lienzo de diseño (`.dc.html` y `canvas.json`). Solo se ven dentro del lienzo de claude.ai; las páginas de arriba se generaron a partir de ellos.
+La carpeta `lienzo/` tiene los archivos originales del lienzo de diseño (`.dc.html` y `canvas.json`). Solo se ven dentro de la herramienta de diseño en que se hicieron; las páginas de arriba se generaron a partir de ellos.
 
 ## Estado
 

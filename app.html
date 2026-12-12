@@ -2448,7 +2448,7 @@ function camBox(msg,video){camClose();const w=document.createElement('div');w.cl
  w.querySelector('#camf').addEventListener('change',async ev=>{const f=ev.target.files&&ev.target.files[0];if(!f)return;const rd=await camReader();if(!rd){camClose();return toast('e','Este navegador no puede leer códigos desde una foto. Usa el lector o escribe el código.')}
   try{let c='';if(rd.bd){const r=await rd.bd.detect(await createImageBitmap(f));c=r[0]&&r[0].rawValue}else{const u=URL.createObjectURL(f);try{c=(await rd.zx.decodeFromImageUrl(u)).getText()}finally{URL.revokeObjectURL(u)}}
    camClose();if(!c)return toast('e','No se encontró un código en la foto. Acércate más y que el código se vea derecho y nítido.');scanCode(CAM.ctx,c)}catch(e){camClose();toast('e','No se encontró un código en la foto. Acércate más y que el código se vea derecho y nítido.')}});return w}
-async function camOpen(ctx){CAM.ctx=ctx;const sinVivo='La cámara en vivo no está disponible aquí (en la vista previa de Claude está bloqueada; funciona con Ruta en su propio sitio con HTTPS). Puedes tomarle una foto al código.';
+async function camOpen(ctx){CAM.ctx=ctx;const sinVivo='La cámara en vivo no está disponible aquí (funciona en el sitio de Ruta, con HTTPS). Puedes tomarle una foto al código.';
  if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){camBox(sinVivo,false);return}
  const w=camBox('Apunta la cámara al código de barras.',true),v=w.querySelector('video');
  try{CAM.s=await navigator.mediaDevices.getUserMedia({video:{facingMode:'environment'},audio:false})}catch(e){camBox(e&&e.name==='NotFoundError'?'No se encontró una cámara en este equipo. Puedes subir una foto del código.':sinVivo,false);return}
@@ -2799,7 +2799,7 @@ document.addEventListener('dragleave',e=>{const z=impZona(e);if(z&&!z.contains(e
 document.addEventListener('drop',e=>{const z=impZona(e);if(!z)return;e.preventDefault();z.classList.remove('on');const f=e.dataTransfer&&e.dataTransfer.files[0];if(f)impLeer(f)});
 READY=true;prepRes();dlQ();render();
 /* app instalable y que abre sin internet (solo en el sitio publicado) */
-if('serviceWorker' in navigator&&location.protocol==='https:'&&!/claude|ruta\.test/.test(location.hostname))window.addEventListener('load',()=>navigator.serviceWorker.register('/sw.js').catch(()=>{}));
+if('serviceWorker' in navigator&&location.protocol==='https:'&&!/ruta\.test/.test(location.hostname))window.addEventListener('load',()=>navigator.serviceWorker.register('/sw.js').catch(()=>{}));
 /* ---------- guardado en línea (Supabase) ----------
    Cada empresa es una fila en «datos» (estado completo en JSON) con número de versión. Sus miembros la leen y la
    guardan con la función guardar_datos, que rechaza el guardado si otra persona guardó antes (conflicto).
