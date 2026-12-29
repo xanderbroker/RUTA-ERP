@@ -23,8 +23,9 @@ function copiaConGancho() {
 function servir() {
   return new Promise(ok => {
     const srv = http.createServer((req, res) => {
-      const f = path.join(TMP, decodeURIComponent(req.url.split('?')[0].split('#')[0]).replace(/^\/+/, '') || 'app.html');
-      fs.readFile(f, (e, d) => { if (e) { res.writeHead(404); res.end(); return } res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' }); res.end(d) });
+      const u = decodeURIComponent(req.url.split('?')[0].split('#')[0]).replace(/^\/+/, '') || 'app.html', lib = /^lib\/[\w.-]+$/.test(u);
+      const f = path.join(lib ? RAIZ : TMP, u);
+      fs.readFile(f, (e, d) => { if (e) { res.writeHead(404); res.end(); return } res.writeHead(200, { 'Content-Type': lib ? 'text/javascript' : 'text/html; charset=utf-8' }); res.end(d) });
     });
     srv.listen(0, '127.0.0.1', () => ok(srv));
   });
@@ -32,14 +33,14 @@ function servir() {
 
 /* servidor del repositorio tal cual, como Vercel con cleanUrls (/app → app.html), para probar el sitio público */
 const TIPOS = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.png': 'image/png', '.webmanifest': 'application/manifest+json', '.json': 'application/json' };
-function servirRepo() {
+function servirRepo(cabeceras) {
   return new Promise(ok => {
     const srv = http.createServer((req, res) => {
       let u = decodeURIComponent(req.url.split('?')[0].split('#')[0]).replace(/^\/+/, '') || 'index.html';
       if (!path.extname(u)) u += '.html';
       const f = path.join(RAIZ, u);
       if (!f.startsWith(RAIZ)) { res.writeHead(403); res.end(); return }
-      fs.readFile(f, (e, d) => { if (e) { res.writeHead(404); res.end(); return } res.writeHead(200, { 'Content-Type': TIPOS[path.extname(f)] || 'application/octet-stream' }); res.end(d) });
+      fs.readFile(f, (e, d) => { if (e) { res.writeHead(404); res.end(); return } res.writeHead(200, { ...cabeceras, 'Content-Type': TIPOS[path.extname(f)] || 'application/octet-stream' }); res.end(d) });
     });
     srv.listen(0, '127.0.0.1', () => ok(srv));
   });
@@ -111,7 +112,25 @@ async function humo(b, base) {
 }
 
 /* ---------- sitio: página pública, íconos, vista previa al compartir y modo sin conexión ---------- */
+/* con las cabeceras reales de vercel.json: desde la segunda visita todo pasa por el service worker, que se rige por connect-src */
+async function segundaVisita(b) {
+  const cab = Object.fromEntries(JSON.parse(fs.readFileSync(path.join(RAIZ, 'vercel.json'), 'utf8')).headers.find(h => h.source === '/(.*)').headers.filter(h => h.key === 'Content-Security-Policy').map(h => [h.key, h.value]));
+  const srv = await servirRepo(cab), base = 'http://127.0.0.1:' + srv.address().port, ctx = await b.newContext(), p = await ctx.newPage();
+  await p.goto(base + '/app');
+  await p.evaluate(async () => { await navigator.serviceWorker.register('/sw.js'); await navigator.serviceWorker.ready; if (!navigator.serviceWorker.controller) await new Promise(r => navigator.serviceWorker.addEventListener('controllerchange', r, { once: true })) });
+  await p.reload(); await p.waitForLoadState('load');
+  const v = await p.evaluate(() => ({ sw: !!navigator.serviceWorker.controller, lib: typeof (window.supabase || {}).createClient }));
+  prueba('Segunda visita: con el service worker activo se puede entrar a la cuenta', v.sw && v.lib === 'function', JSON.stringify(v));
+  const mal = await ctx.serviceWorkers()[0].evaluate(async () => {
+    const x = []; self.addEventListener('securitypolicyviolation', e => x.push(e.blockedURI));
+    for (const u of ['https://cdn.jsdelivr.net/npm/x', 'https://fonts.googleapis.com/x', 'https://fonts.gstatic.com/x']) await fetch(u, { mode: 'no-cors' }).catch(() => {});
+    await new Promise(r => setTimeout(r, 200)); return x;
+  });
+  prueba('Segunda visita: la política de seguridad no bloquea librerías ni tipografías', !mal.length, mal.join(', '));
+  await ctx.close(); srv.close();
+}
 async function sitio(b) {
+  await segundaVisita(b);
   const srv = await servirRepo(), base = 'http://127.0.0.1:' + srv.address().port;
   const ctx = await b.newContext({ viewport: { width: 390, height: 900 } }), p = await ctx.newPage(), faltan = [], errs = [];
   p.on('response', r => { if (r.status() === 404) faltan.push(new URL(r.url()).pathname) });
