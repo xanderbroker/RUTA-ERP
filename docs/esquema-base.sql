@@ -742,3 +742,11 @@ grant SELECT on public.ruta_datos to authenticated;
 grant UPDATE on public.ruta_datos to authenticated;
 grant INSERT on public.solicitudes to authenticated;
 grant SELECT on public.solicitudes to authenticated;
+
+-- grants por columna (no capturados por el volcado inicial; reflejan producción)
+grant update (nombre) on public.empresas to authenticated;
+grant update (rol) on public.miembros to authenticated;
+-- usuario_por_correo: solo service_role (ver migración 2026-12-29-revoca-usuario-por-correo.sql)
+revoke execute on function public.usuario_por_correo(text) from public, anon, authenticated;
+revoke execute on function privado.usuario_por_correo(text) from public, anon, authenticated;
+grant execute on function public.usuario_por_correo(text) to service_role;

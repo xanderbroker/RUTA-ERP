@@ -1376,7 +1376,7 @@ const almOpts=all=>[...(all?[['','Todas las bodegas']]:[]),...Object.entries(ALM
 const cliOpts=all=>[...(all?[['','Todos los clientes']]:[]),...Object.entries(S.cli).map(([k,v])=>[k,v.n])];
 const chip=(c,t)=>`<span class="st ${c}">${esc(t)}</span>`;
 const goA=(r,s,v)=>`data-go="${r}"${s?` data-s="${s}" data-v="${esc(v)}"`:''}`;
-const btn=(r,s,v,t,cl='b')=>`<button class="${cl}" ${goA(r,s,v)}>${t}</button>`;
+const btn=(r,s,v,t,cl='b')=>`<button class="${cl}" ${goA(r,s,v)}>${esc(t)}</button>`;
 const lnk=(r,s,v,t)=>`<button class="lk" ${goA(r,s,v)}>${esc(t)}</button>`;
 const docL=(t,n,txt)=>`<button class="lk" data-a="verDoc" data-t="${t}" data-v="${esc(n)}">${esc(txt)}</button>`;
 const prim=(a,t,extra='')=>`<button class="b p" data-a="${a}" data-primary${extra}>${t}</button>`;

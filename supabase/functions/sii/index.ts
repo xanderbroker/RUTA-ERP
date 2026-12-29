@@ -165,6 +165,8 @@ Deno.serve(async (req: Request) => {
     if (accion === "timbrar") {
       const td = Number(b.td), folio = Number(b.folio), dd = String(b.dd ?? "");
       if (!TIPOS.includes(td) || !Number.isSafeInteger(folio) || folio < 1 || dd.length > 20000 || !/^<DD>[\s\S]*<\/DD>$/.test(dd)) return res(400, { error: "datos" });
+      const rol = m.data.rol, puedeTimbrar = rol === "admin" || (td === 52 && (rol === "bodega" || rol === "ventas")) || ([33, 56, 61].includes(td) && rol === "ventas");
+      if (!puedeTimbrar) return res(403, { error: "sin_permiso" }); // quien no puede emitir ese tipo no reserva folios (evita agotar el rango del CAF)
       const adm = createClient(url, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false } });
       const e = await adm.from("empresas").select("prueba_hasta,pagado_hasta").eq("id", empresa).single();
       // mora: el pago tiene 10 días de gracia (igual que privado.empresa_activa en la base de datos)
@@ -251,6 +253,7 @@ Deno.serve(async (req: Request) => {
     return res(400, { error: "accion" });
   } catch (e) {
     const msg = e instanceof Error ? e.message : String(e);
-    return res(502, { error: msg === "sii_caido" ? "sii_caido" : (msg.includes("abort") ? "tiempo" : "red"), detalle: msg.slice(0, 200) });
+    console.error("sii error:", msg);
+    return res(502, { error: msg === "sii_caido" ? "sii_caido" : (msg.includes("abort") ? "tiempo" : "red") });
   }
 });
