@@ -1,5 +1,6 @@
 -- Guardado: movimientos, historial y documentos electrónicos con forma válida, y documentos electrónicos según el rol.
--- PREPARADA, NO APLICADA. Probada en un Postgres 16 local con tests/guardar-datos.sql.
+-- APLICADA en producción el 2026-12-29. Probada en un Postgres 16 local con tests/guardar-datos.sql
+-- y verificada en vivo (funciones puras, sin tocar datos; los datos existentes pasan la validación).
 --
 -- Por qué:
 --   * Lo que se agrega a movimientos e historial queda para siempre: conviene revisarlo antes de guardarlo.
