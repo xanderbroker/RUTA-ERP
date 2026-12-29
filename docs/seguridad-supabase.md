@@ -16,10 +16,10 @@ No se encontraron accesos de una empresa a los datos de otra. La aislación entr
 | Lectura de datos | Solo miembros de la empresa (`privado.es_miembro`). Remuneraciones, solo administradores. |
 | Escritura de datos | No hay políticas de INSERT/UPDATE sobre `datos`. Se escribe solo con `guardar_datos`, que exige ser miembro, que la empresa esté activa y que no se borren movimientos ni historial, y limita lo que cada rol puede cambiar. |
 | Funciones con permisos elevados (SECURITY DEFINER) que puede llamar un usuario | Las 9 validan quién llama antes de actuar. `fijar_plan`, `extender_prueba`, `fijar_ajuste` y `panel_empresas` exigen ser dueño de Ruta. Todas fijan `search_path`. |
-| Funciones sin validación propia (`usuario_por_correo`, `reservar_folio`, `folio_libre`) | Solo las puede ejecutar el servidor (`service_role`). Ni `anon` ni `authenticated` tienen permiso. |
+| Funciones sin validación propia (`usuario_por_correo`, `reservar_folio`, `reservar_folio_doc`, `folio_libre`) | Solo las puede ejecutar el servidor (`service_role`). Ni `anon` ni `authenticated` tienen permiso. |
 | Esquema `privado` | `anon` no tiene acceso. |
 | Función `invitar` | Exige sesión. La invitación se crea con los permisos de quien invita (la base exige que sea administrador). Límite: 20 por hora por empresa. CORS: solo el sitio. |
-| Función `sii` | Exige sesión y ser miembro. Subir CAF y aceptar o reclamar documentos exige ser administrador. La llave del CAF nunca vuelve al navegador. Revisa que la empresa esté activa antes de timbrar. |
+| Función `sii` | Exige sesión y ser miembro. Subir CAF y aceptar o reclamar documentos exige ser administrador. La llave del CAF nunca vuelve al navegador. Revisa que la empresa esté activa antes de timbrar. Solo timbra documentos ya guardados como borrador en la empresa, y cada documento usa un solo folio. |
 | Confirmación de correo | Activada: el único usuario recibió el correo de confirmación. Esto es importante porque al entrar se aceptan las invitaciones pendientes para ese correo. |
 | Archivos (Storage) | No hay buckets. |
 

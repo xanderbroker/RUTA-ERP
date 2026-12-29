@@ -16,7 +16,7 @@ function copiaConGancho() {
   const s = fs.readFileSync(path.join(RAIZ, 'app.html'), 'utf8');
   const i = s.lastIndexOf('}\n\n</script>');
   if (i < 0) throw new Error('No encontré el cierre del script principal en app.html');
-  const gancho = 'window.__t={get S(){return S},set S(v){S=v},liqCalc,go,render,ui,R,remArch,remT,remGenMes,TREM,dteTimbrar,DTE,setSii:f=>{siiFn=f},setCert:c=>{CERT=c},setTok:t=>{TOKEN=t},recSubir,ACT_SII,rutN,finCalc,licMes,remDias,habiles,ferSin,afc11,recACxp,f29Mes,f29Rem,licBase,afIngreso,polE,POL_DEF,afTr,dj1887,ACT,SCAN,EQ,vRemun,vLiq,SUS,setNemp:v=>{NEMP=v},hoy:()=>HOY,dteNuevo,dteEnviar,CONF,CERTK,asientos,prep,cert:()=>CERT};\n';
+  const gancho = 'window.__t={get S(){return S},set S(v){S=v},liqCalc,go,render,ui,R,remArch,remT,remGenMes,TREM,dteTimbrar,DTE,setSii:f=>{siiFn=f},setSubir:f=>{subirYa=f},setCert:c=>{CERT=c},setTok:t=>{TOKEN=t},recSubir,ACT_SII,rutN,finCalc,licMes,remDias,habiles,ferSin,afc11,recACxp,f29Mes,f29Rem,licBase,afIngreso,polE,POL_DEF,afTr,dj1887,ACT,SCAN,EQ,vRemun,vLiq,SUS,setNemp:v=>{NEMP=v},hoy:()=>HOY,dteNuevo,dteEnviar,CONF,CERTK,asientos,prep,cert:()=>CERT,save:()=>save()};\n';
   fs.writeFileSync(path.join(TMP, 'app.html'), s.slice(0, i) + gancho + s.slice(i));
 }
 
@@ -506,13 +506,16 @@ async function folios(b, base) {
     const caf = (d, h) => `<CAF version="1.0"><DA><RE>76000000-0</RE><RS>EMPRESA</RS><TD>33</TD><RNG><D>${d}</D><H>${h}</H></RNG><FA>2026-12-01</FA><RSAPK><M>TU9E</M><E>Aw==</E></RSAPK><IDK>100</IDK></DA><FRMA algoritmo="SHA1withRSA">eA==</FRMA></CAF>`;
     S.sii = { on: true, amb: 'cert', caf: [{ td: 33, re: '76000000-0', d: 1, h: 50, caf: caf(1, 50) }] };
     // servidor simulado: el folio 5 ya lo timbró otra persona con otro documento; el 20 no tiene llave en el servidor
-    const usados = new Map([[5, 'otro documento']]), pedidos = [];
+    const usados = new Map([[5, 'otro documento']]), pedidos = [], docs = [];
+    let guardado = true; T.setSubir(async () => guardado);
     T.setSii(async x => {
       pedidos.push(x.accion + ':' + x.folio);
       const MSG = { sin_caf: 'la llave de esos folios no está guardada en línea.', folio_usado: 'ese folio ya se usó.' };
       const err = (code, j) => { const e = new Error(MSG[code] || code); e.code = code; e.j = j || {}; return e }; // como siiFn
       if (x.accion !== 'timbrar') throw err('accion');
       if (x.folio === 20) throw err('sin_caf');
+      docs.push(x.k + ':' + x.n);
+      if (x.n === 'T4' && x.folio !== 30) throw err('folio_usado', { propio: 30 });
       const h = usados.get(x.folio);
       if (h && h !== x.dd) { let l = x.folio; while (usados.has(l)) l++; throw err('folio_usado', { libre: l }) }
       usados.set(x.folio, x.dd); return { frmt: 'RklSTUE=' };
@@ -527,6 +530,10 @@ async function folios(b, base) {
     // reintento del mismo documento (por ejemplo, se cortó internet antes de guardar): el servidor reconoce el mismo timbre
     a.est = 'borrador'; delete a.ted; await T.dteTimbrar(); o.reF = a.f; o.reEst = a.est;
     const c = doc(20, 'T3'); S.dte.push(c); await T.dteTimbrar(); o.cEst = c.est; o.cErr = c.err || '';
+    S.dte.pop();
+    // sin poder guardar en línea no se pide el timbre; y si el documento ya tenía un folio, vuelve a ese
+    const e4 = doc(22, 'T4'), antes = pedidos.length; S.dte.push(e4); guardado = false; await T.dteTimbrar(); o.sinGuardar = pedidos.length === antes && e4.est === 'borrador' && !e4.err;
+    guardado = true; await T.dteTimbrar(); o.propio = e4.f + ' ' + e4.est; o.docs = docs.join(',');
     o.sinLlave = !JSON.stringify(S.sii).includes('RSASK') && !JSON.stringify(S.sii).includes('pem');
     localStorage.removeItem('ruta-v4-auth');
     return o;
@@ -539,6 +546,9 @@ async function folios(b, base) {
   prueba('El cambio de folio queda en el historial', /pasó a ser N° 10/.test(r.log));
   prueba('Reintentar el mismo documento conserva su folio', r.reF === 10 && r.reEst === 'timbrado', `${r.reF} ${r.reEst}`);
   prueba('Sin la llave en el servidor: queda en borrador y avisa', r.cEst === 'borrador' && /llave/.test(r.cErr), r.cErr);
+  prueba('Si el documento aún no se guarda en línea, no se pide el timbre', r.sinGuardar);
+  prueba('Un documento que ya tenía folio reservado vuelve a ese folio', r.propio === '30 timbrado', r.propio);
+  prueba('Al timbrar se manda qué documento es', /^fac:T1,fac:T1,fac:T2/.test(r.docs), r.docs);
   prueba('La llave del CAF no está en los datos de la empresa', r.sinLlave);
   const js = errs.filter(e => !/Failed to load resource/.test(e));
   prueba('Folios sin errores de JavaScript', !js.length, js.join(' | '));
@@ -780,6 +790,22 @@ async function nube(b, base) {
   await otro(() => {}); const s1 = await p.evaluate(() => (window.__t.ui.pick['800'] || {})[1]);
   await otro(d => { d.en[0].pos[0].q = 8 }); const s2 = await p.evaluate(() => ({ s: JSON.stringify(window.__t.ui.pickS), t: document.getElementById('tw').innerText }));
   prueba('Despacho a medio escanear (3 de 10): sigue en 3 si nadie lo tocó, y avisa si otra persona lo cambió', +s1 === 3 && s2.s === '{}' && /800/.test(s2.t), JSON.stringify([s1, s2]));
+
+  // timbre: el documento llega al servidor antes de pedir su folio, también si al principio no había conexión
+  await p.evaluate(() => { const T = window.__t, S = T.S;
+    const caf = '<CAF version="1.0"><DA><RE>76000000-0</RE><RS>E</RS><TD>33</TD><RNG><D>1</D><H>50</H></RNG><FA>2026-12-01</FA><RSAPK><M>TU9E</M><E>Aw==</E></RSAPK><IDK>100</IDK></DA><FRMA algoritmo="SHA1withRSA">eA==</FRMA></CAF>';
+    S.sii = { on: true, amb: 'cert', caf: [{ td: 33, re: '76000000-0', d: 1, h: 50, caf }] }; window.__ped = [];
+    T.setSii(async x => { const g = await __sel('datos'); window.__ped.push(x.n + ':' + (g.data.dte || []).some(y => y.k === x.k && y.n === x.n && y.est === 'borrador')); return { frmt: 'RklSTUE=' } });
+    window.__doc = (f, n) => { T.S.dte = T.S.dte || []; T.S.dte.push({ td: 33, f, k: 'fac', n, fe: '2026-12-02', cli: 'c1', rs: 'R', mnt: 1190, est: 'borrador', tsT: '2026-12-02T10:00:00', d: { td: 33, folio: f, fecha: '2026-12-02', emisor: { rut: '76000000-0', rs: 'E', giro: 'G', acteco: ['463020'], dir: 'D', cmna: 'C' }, receptor: { rut: '11111111-1', rs: 'R', giro: 'G', dir: 'D', cmna: 'C' }, items: [{ nom: 'P', qty: 1, prc: 1000 }], refs: [] } }) };
+  });
+  const t1 = await p.evaluate(async () => { const T = window.__t; window.__doc(1, 'F1'); T.save(); await T.dteTimbrar(); return { ped: window.__ped.join(), est: T.S.dte.find(x => x.n === 'F1').est } });
+  prueba('El documento se guarda en línea antes de pedir su timbre', t1.ped === 'F1:true' && t1.est === 'timbrado', JSON.stringify(t1));
+  db.cae = true;
+  const t2 = await p.evaluate(async () => { const T = window.__t; window.__doc(2, 'F2'); T.save(); await T.dteTimbrar(); return { ped: window.__ped.join(), est: T.S.dte.find(x => x.n === 'F2').est } });
+  db.cae = false; await p.evaluate(() => window.dispatchEvent(new Event('online')));
+  const t3 = await p.waitForFunction(() => window.__t.S.dte.find(x => x.n === 'F2').est === 'timbrado', null, { timeout: 8000 }).then(() => true, () => false);
+  prueba('Sin conexión no pide folio, y timbra solo cuando se logra guardar', t2.ped === 'F1:true' && t2.est === 'borrador' && t3 && await p.evaluate(() => window.__ped.every(x => /:true$/.test(x))), JSON.stringify([t2, t3, await p.evaluate(() => window.__ped)]));
+  await p.waitForFunction(() => /Guardado en línea/.test(document.getElementById('nube').innerText)); await p.waitForTimeout(300);
 
   // 2. datos que no caben en el navegador
   const pesado = d => { for (let i = 0; i < 5000; i++) { d.mats.push({ m: 'P' + i, d: 'Producto ' + i + 'x'.repeat(1100), um: 'CJ', gr: 'ABARR', ean: '', cost: 100, pr: 200, min: 0, prov: '', lot: false }); d.st['P' + i] = { '0001': 0 } } };

@@ -83,12 +83,15 @@ create table public.folios (
   dd_sha1 text not null,
   user_id uuid,
   created_at timestamp with time zone default now() not null,
+  doc text,
   PRIMARY KEY (empresa_id, td, folio),
   FOREIGN KEY (user_id) REFERENCES auth.users(id),
   FOREIGN KEY (empresa_id) REFERENCES empresas(id) ON DELETE CASCADE,
   CHECK ((char_length(dd_sha1) = 40)),
+  CHECK (((char_length(doc) >= 1) AND (char_length(doc) <= 300))),
   CHECK ((folio > 0))
 );
+create unique index folios_doc_idx on public.folios (empresa_id, td, doc) where doc is not null;
 
 create table public.invitaciones (
   empresa_id uuid not null,
@@ -635,6 +638,42 @@ begin
   if found then return 'ok'; end if;
   select f.dd_sha1 into h from public.folios f where f.empresa_id = p_empresa and f.td = p_td and f.folio = p_folio;
   return case when h = p_hash then 'ok' else 'usado' end;
+end $function$
+;
+
+CREATE OR REPLACE FUNCTION public.reservar_folio_doc(p_empresa uuid, p_td smallint, p_folio bigint, p_hash text, p_user uuid,
+  p_k text, p_n text, p_fe text, p_rr text, p_mnt text)
+ returns text
+ language plpgsql
+ security definer
+ set search_path to ''
+as $function$
+declare v_doc text := concat_ws(':', p_k, p_n, p_fe, p_rr, p_mnt); f public.folios%rowtype; v_otro bigint;
+begin
+  if not exists (select 1 from public.caf_llaves c where c.empresa_id = p_empresa and c.td = p_td and p_folio between c.desde and c.hasta) then
+    return 'sin_caf';
+  end if;
+  -- el mismo timbre otra vez (se cortó la conexión antes de guardar)
+  if exists (select 1 from public.folios x where x.empresa_id = p_empresa and x.td = p_td and x.folio = p_folio and x.dd_sha1 = p_hash) then
+    return 'ok';
+  end if;
+  if not exists (
+    select 1 from public.datos d cross join lateral jsonb_array_elements(privado.lista(d.data->'dte')) v
+    where d.empresa_id = p_empresa and v->>'est' = 'borrador' and v->>'td' = p_td::text and v->>'k' = p_k and v->>'n' = p_n
+      and v->>'fe' = p_fe and v->'d'->'receptor'->>'rut' = p_rr and v->>'mnt' = p_mnt) then
+    return 'sin_doc';
+  end if;
+  insert into public.folios(empresa_id, td, folio, dd_sha1, user_id, doc) values (p_empresa, p_td, p_folio, p_hash, p_user, v_doc)
+    on conflict do nothing;
+  if found then return 'ok'; end if;
+  select * into f from public.folios x where x.empresa_id = p_empresa and x.td = p_td and x.folio = p_folio;
+  if f.doc = v_doc then -- el mismo documento, vuelto a timbrar en su mismo folio (cambia solo la hora del timbre)
+    update public.folios x set dd_sha1 = p_hash where x.empresa_id = p_empresa and x.td = p_td and x.folio = p_folio;
+    return 'ok';
+  end if;
+  select x.folio into v_otro from public.folios x where x.empresa_id = p_empresa and x.td = p_td and x.doc = v_doc;
+  if found then return 'propio:' || v_otro; end if;
+  return 'usado';
 end $function$
 ;
 
