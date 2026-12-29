@@ -10,6 +10,10 @@
 --     (RU409), no un error de permisos.
 --   * forma: movimientos nuevos (número de texto sin repetir, fecha y líneas con producto, bodega y cantidad), historial nuevo y
 --     documentos electrónicos nuevos. Si no, 22023 «datos_invalidos:<sección>». Lo que ya estaba guardado no se vuelve a revisar.
+--   * stock: toda hoja de st debe ser numérica — TODOS los roles.
+--   * secciones de configuración (cfg,emp,prov,alm,bank,integ,ven,sii + cli/cot/fac o pc según rol): un no-admin tampoco puede CREARLAS si faltan
+--   * secciones contables (asi,fp,af,pres,cierre,cierreH,cc,ctas,bh): un no-admin no puede MODIFICAR las ya registradas (sí enviar los vacíos por defecto).
+--     (vacio() no siembra sii/ven, así que deben quedar también protegidas contra su creación por no-admin).
 --   * dtenv: solo el administrador.
 --   * dte: quien no es administrador no quita ni altera documentos; solo completa el timbre de los que están en borrador.
 --     Bodega agrega guías de despacho; ventas, además, facturas y notas. Siempre unidos a un despacho o factura que exista.
@@ -73,6 +77,14 @@ begin
     where i > ol and (jsonb_typeof(v) <> 'object' or coalesce(jsonb_typeof(v->'td'), '') <> 'number'
       or coalesce(jsonb_typeof(v->'f'), '') <> 'number' or coalesce(jsonb_typeof(v->'est'), '') <> 'string')) then
     return 'dte';
+  end if;
+  -- stock: toda hoja de st debe ser un número (así el control de respaldo por movimientos de revisar_stock no se puede eludir)
+  if n ? 'st' and jsonb_typeof(n->'st') <> 'object' then return 'st'; end if;
+  if exists (
+    select 1 from jsonb_each(case when jsonb_typeof(n->'st') = 'object' then n->'st' else '{}'::jsonb end) s
+    where jsonb_typeof(s.value) <> 'object'
+       or exists (select 1 from jsonb_each(s.value) t where jsonb_typeof(t.value) <> 'number')) then
+    return 'st';
   end if;
   return null;
 end $function$;
@@ -162,8 +174,18 @@ begin
   if v_rol <> 'admin' then
     secciones := array['cfg','emp','prov','alm','bank','integ','ven','sii'] || case when v_rol = 'bodega' then array['cli','cot','fac'] else array['pc'] end;
     foreach k in array secciones loop
-      if (o->k) is not null and (o->k) is distinct from (p_data->k) then v_bad := k; exit; end if;
+      if (o->k) is distinct from (p_data->k) then v_bad := k; exit; end if; -- estricto: ni crear ni cambiar
     end loop;
+    -- contabilidad: un no-admin NO puede modificar secciones contables ya registradas (los libros).
+    -- Guarda `is not null` a propósito: finPrep() del cliente agrega estas secciones vacías al cargar y vacio() no las
+    -- siembra, así que el primer guardado legítimo de bodega/ventas en una empresa nueva debe poder enviar los vacíos
+    -- por defecto; lo que se impide es alterar contabilidad existente. (Los escritores de estas secciones en la app
+    -- están todos tras ROLE()==='admin'.)
+    if v_bad is null then
+      foreach k in array array['asi','fp','af','pres','cierre','cierreH','cc','ctas','bh'] loop
+        if (o->k) is not null and (o->k) is distinct from (p_data->k) then v_bad := k; exit; end if;
+      end loop;
+    end if;
     -- remE: estricto, tampoco se puede crear si no existía
     if v_bad is null and (o->'remE') is distinct from (p_data->'remE') then v_bad := 'remE'; end if;
     if v_bad is null and (o->'recv') is distinct from (p_data->'recv') then v_bad := 'recv'; end if; -- recv

@@ -92,5 +92,25 @@ begin
   assert pg_temp.guarda(bod, d || '{"docs": [], "cli": {}}', 0) = 'RU409 conflicto', '5 conflicto primero';
   assert pg_temp.guarda(adm, jsonb_set(d, '{st,P,B1}', '99')) = 'RU403 sin_permiso:stock', '5 stock a mano';
   assert pg_temp.guarda('d1', d) = '42501 sin_acceso', '5 ajeno';
+
+  -- 6. toda hoja de st debe ser un número; un valor no numérico se rechaza (cualquier rol)
+  foreach q in array array[adm, bod, ven] loop
+    assert pg_temp.guarda(q, jsonb_set(d, '{st,P,B9}', '"777"')) = '22023 datos_invalidos:st', '6 st no numerico en par nuevo ('||q||')';
+    assert pg_temp.guarda(q, jsonb_set(d, '{st,GHOST}', '{"B1":"5"}')) = '22023 datos_invalidos:st', '6 st no numerico en producto nuevo ('||q||')';
+  end loop;
+  -- un número en un par nuevo sin movimiento que lo respalde sigue llegando al control de stock (no lo tapa la forma)
+  assert pg_temp.guarda(bod, jsonb_set(d, '{st,P,B9}', '7')) = 'RU403 sin_permiso:stock', '6 st numero nuevo sin movimiento';
+
+  -- 7. un no-admin no puede CREAR una sección de configuración ausente (sii/ven no las siembra vacio())
+  assert pg_temp.guarda(bod, d || '{"sii":{"amb":"prod"}}') = 'RU403 sin_permiso:sii', '7 bodega crea sii';
+  assert pg_temp.guarda(ven, d || '{"ven":[{"id":1,"n":"x"}]}') = 'RU403 sin_permiso:ven', '7 ventas crea ven';
+  assert pg_temp.guarda(adm, d || '{"ven":[{"id":1,"n":"x"}]}') is null, '7 admin si puede crear ven';
+
+  -- 8. contabilidad: un no-admin no puede ALTERAR libros existentes, pero sí enviar los vacíos por defecto (empresa nueva)
+  assert pg_temp.guarda(bod, d || '{"cc":[["ADM","Administración"]],"asi":[],"fp":[]}') is null, '8 bodega envia contab por defecto (empresa nueva)';
+  update public.datos set data = data || '{"fp":[{"n":1,"folio":"5","m":100}],"asi":[{"n":"M00001","gl":"x"}]}';
+  assert pg_temp.guarda(bod, (select data from public.datos) || '{"fp":[{"n":1,"folio":"5","m":999}]}') = 'RU403 sin_permiso:fp', '8 bodega altera fp';
+  assert pg_temp.guarda(ven, (select data from public.datos) || '{"asi":[]}') = 'RU403 sin_permiso:asi', '8 ventas borra asi';
+  assert pg_temp.guarda(adm, (select data from public.datos) || '{"fp":[{"n":1,"folio":"5","m":999}]}') is null, '8 admin si puede ajustar fp';
 end $$;
 select 'guardar-datos: OK';

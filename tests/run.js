@@ -648,8 +648,15 @@ async function criticas(b, base) {
     for (const k of ['pc', 'fac', 'en', 'docs', 'fp']) for (const x of S[k] || []) x.n += P;
     for (const x of S.en) if (x.sm) x.sm += P; for (const x of S.va) x.or = 'Web' + P; for (const x of S.log) { x.h += P; x.u += P; x.t += P }
     for (const k in S.cli) S.cli[k].n += P; for (const x of S.bank) x.id += P; for (const x of S.users.slice(1)) x.u += P;
-    S.cfg.logo = 'data:' + P; T.prep();
+    S.cfg.logo = 'data:' + P;
+    for (const x of S.trab || []) { x.n += P; x.cargo = (x.cargo || '') + P }
+    for (const m in (S.liq || {})) for (const l of S.liq[m].L) l.n += P;
+    S.ctas = [['9' + P, 'Cuenta' + P, 'A']];
+    (S.asi = S.asi || []).push({ n: 'M9' + P, f: T.hoy(), gl: 'glosa' + P, L: [{ c: '9' + P, d: 100 }, { c: '9' + P, h: 100 }] });
+    T.prep();
     const vistas = new Set(); for (const r in T.R) { T.go(r); await new Promise(ok => setTimeout(ok, 40)); vistas.add(document.querySelector('#main h1')?.textContent); if (document.querySelector('[data-roto]')) mal.push(r) }
+    for (const tab of ['panel', 'resultados', 'balance', 'diario', 'mayor', 'plan', 'asiento']) { T.ui.cnt = T.ui.cnt || {}; T.ui.cnt.tab = tab; T.go('contabilidad'); await new Promise(ok => setTimeout(ok, 30)); if (document.querySelector('[data-roto]')) mal.push('contabilidad:' + tab) }
+    for (const m in (S.liq || {})) { for (let i = 0; i < S.liq[m].L.length; i++) { T.ui.sel.liq = m + '|' + i; T.go('liquidacion'); await new Promise(ok => setTimeout(ok, 30)); vistas.add(document.querySelector('#main h1')?.textContent); if (document.querySelector('[data-roto]')) mal.push('liquidacion'); } break }
     const csp = await new Promise(ok => { window.__x = 0; const d = document.createElement('div'); d.innerHTML = '<img src=x onerror="window.__x=1">'; document.body.append(d); setTimeout(() => { d.remove(); ok(window.__x) }, 400) });
     T.S = JSON.parse(foto); T.prep(); T.go('inicio'); return { mal, csp, vistas: vistas.size };
   });
