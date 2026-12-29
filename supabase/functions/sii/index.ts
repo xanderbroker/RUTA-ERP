@@ -161,12 +161,13 @@ Deno.serve(async (req: Request) => {
     /* ---------- folios: firmar el timbre (TED) de un documento ----------
        El navegador arma el DD (datos del documento con su CAF, en forma canónica) y lo manda. Se revisa que el DD sea de esta
        empresa, del tipo y folio pedidos, y que traiga el CAF cuya llave tenemos; se reserva el folio para este DD y se firma.
-       Si el folio ya se timbró para otro documento, no se firma y se responde el siguiente folio libre. */
+       El documento (k y n) tiene que estar guardado como borrador en la empresa, y usa un solo folio.
+       Si el folio ya se timbró para otro documento, no se firma y se responde el siguiente folio libre (o el que ya tenía). */
     if (accion === "timbrar") {
       const td = Number(b.td), folio = Number(b.folio), dd = String(b.dd ?? "");
       if (!TIPOS.includes(td) || !Number.isSafeInteger(folio) || folio < 1 || dd.length > 20000 || !/^<DD>[\s\S]*<\/DD>$/.test(dd)) return res(400, { error: "datos" });
-      const rol = m.data.rol, puedeTimbrar = rol === "admin" || (td === 52 && (rol === "bodega" || rol === "ventas")) || ([33, 56, 61].includes(td) && rol === "ventas");
-      if (!puedeTimbrar) return res(403, { error: "sin_permiso" }); // quien no puede emitir ese tipo no reserva folios (evita agotar el rango del CAF)
+      const kDoc = String(b.k ?? ""), nDoc = String(b.n ?? "");
+      if (!/^[a-z]{1,12}$/i.test(kDoc) || !nDoc || nDoc.length > 40) return res(409, { error: "sin_doc" }); // una app abierta desde antes de este cambio no los manda
       const adm = createClient(url, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false } });
       const e = await adm.from("empresas").select("prueba_hasta,pagado_hasta").eq("id", empresa).single();
       // mora: el pago tiene 10 días de gracia (igual que privado.empresa_activa en la base de datos)
@@ -180,13 +181,19 @@ Deno.serve(async (req: Request) => {
       if (k.error) throw new Error(k.error.message);
       if (!k.data) return res(409, { error: "sin_caf" });
       if (k.data.modulo !== mod) return res(400, { error: "dd" });
-      const r = await adm.rpc("reservar_folio", { p_empresa: empresa, p_td: td, p_folio: folio, p_hash: sha1Hex(dd), p_user: user.id });
+      const r = await adm.rpc("reservar_folio_doc", {
+        p_empresa: empresa, p_td: td, p_folio: folio, p_hash: sha1Hex(dd), p_user: user.id,
+        p_k: kDoc, p_n: nDoc, p_fe: tag(dd, "FE"), p_rr: tag(dd, "RR"), p_mnt: tag(dd, "MNT"),
+      });
       if (r.error) throw new Error(r.error.message);
-      if (r.data === "sin_caf") return res(409, { error: "sin_caf" });
+      if (r.data === "sin_caf" || r.data === "sin_doc") return res(409, { error: r.data });
+      const propio = /^propio:(\d+)$/.exec(String(r.data));
+      if (propio) return res(409, { error: "folio_usado", propio: +propio[1] });
       if (r.data === "usado") {
         const l = await adm.rpc("folio_libre", { p_empresa: empresa, p_td: td });
         return res(409, { error: "folio_usado", libre: l.data ?? null });
       }
+      if (r.data !== "ok") throw new Error("reserva");
       return res(200, { frmt: firmarSha1(k.data.rsask, dd) });
     }
     if (accion === "semilla") {
