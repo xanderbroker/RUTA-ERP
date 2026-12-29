@@ -172,11 +172,16 @@ async function tactil(b, base) {
   await p.locator('#abajo button').click(); await p.waitForTimeout(250);
   prueba('Barra inferior: «Más» abre el menú completo', await p.evaluate(() => document.getElementById('nav').classList.contains('open')));
   // el menú cabe en la pantalla y se desplaza con el dedo hasta el final, sin mover la página de atrás
-  const cdp = await ctx.newCDPSession(p), pos = () => p.evaluate(() => { const n = document.getElementById('nav'), r = n.getBoundingClientRect(); return { arriba: r.top, abajo: Math.round(r.bottom), alto: innerHeight, corre: n.scrollTop, falta: Math.round(n.scrollHeight - n.clientHeight - n.scrollTop), pagina: scrollY } });
+  const cdp = await ctx.newCDPSession(p), pos = () => p.evaluate(() => { const n = document.getElementById('nav'), r = n.getBoundingClientRect(); return { arriba: r.top, abajo: Math.round(r.bottom), barra: Math.round(document.getElementById('abajo').getBoundingClientRect().top) + 1, corre: n.scrollTop, falta: Math.round(n.scrollHeight - n.clientHeight - n.scrollTop), pagina: scrollY } });
   const toque = (type, y) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: y === undefined ? [] : [{ x: 120, y }] });
   const dedo = async (d, veces = 1) => { for (let v = 0; v < veces; v++) { await toque('touchStart', 700); for (let i = 1; i <= 10; i++) { await toque('touchMove', 700 - d * i / 10); await p.waitForTimeout(16) } await toque('touchEnd'); await p.waitForTimeout(400) } };
   const m0 = await pos(); await dedo(300); const m1 = await pos(); await dedo(500, 5); const m2 = await pos();
-  prueba('Celular: el menú baja con el dedo hasta el final y la página de atrás no se mueve', m0.arriba === 60 && m0.abajo === m0.alto && m1.corre > 200 && Math.abs(m2.falta) <= 1 && m2.pagina === m0.pagina, JSON.stringify([m0, m1, m2]));
+  prueba('Celular: el menú baja con el dedo hasta el final y la página de atrás no se mueve', m0.arriba > 0 && m0.abajo <= m0.barra && m1.corre > 200 && Math.abs(m2.falta) <= 1 && m2.pagina === m0.pagina, JSON.stringify([m0, m1, m2]));
+  const men = () => p.evaluate(() => { const n = document.getElementById('nav'), m = document.getElementById('mas'); return { ab: n.classList.contains('open'), exp: m.getAttribute('aria-expanded'), t: m.innerText.trim(), inerte: n.inert } });
+  const abierto = await men(); await p.locator('#mas').click(); await p.waitForTimeout(300); const cerrado = await men();
+  prueba('Celular: un solo botón de menú, que pasa a «Cerrar» y lo cierra', abierto.ab && abierto.exp === 'true' && abierto.t === 'Cerrar' && !cerrado.ab && cerrado.exp === 'false' && cerrado.t === 'Más' && cerrado.inerte && await p.evaluate(() => !document.querySelector('.top button[aria-label*="menú"]')), JSON.stringify([abierto, cerrado]));
+  await p.locator('#mas').click(); await p.waitForTimeout(300); await p.mouse.click(195, 30); await p.waitForTimeout(300);
+  prueba('Celular: tocar fuera cierra el menú', !(await men()).ab);
   await p.evaluate(() => window.__t.go('inicio'));
   prueba('Táctil sin errores de JavaScript', !errs.length, errs.join(' | '));
   await ctx.close();
