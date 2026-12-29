@@ -313,6 +313,7 @@ td::before{font-family:var(--f-txt)}@media(max-width:600px){table.rt th .th{text
 .nbf p{margin:0;color:var(--mut);font-size:14px}
 .nbf .row{display:flex;gap:8px;flex-wrap:wrap}.nbf .row .b{flex:1 1 140px}
 .nbf .lk{border:0;background:none;color:var(--lnk);font:inherit;font-size:14px;padding:4px 0;cursor:pointer;text-align:left;text-decoration:underline}
+.pw{position:relative}.pw .in{padding-right:92px}.pwv{position:absolute;right:0;top:0;bottom:0;min-width:84px;border:0;background:none;color:var(--lnk);font:inherit;font-weight:600;cursor:pointer;border-radius:10px;touch-action:manipulation}
 .nbf .er{color:var(--bad);font-size:14px;margin:0}.nbf .er:empty{display:none}
 .nbf .okm{color:var(--ok);font-size:14px;margin:0}.nbf .okm:empty{display:none}
 @media (max-width:600px){.nb span{display:none}.nb{padding:0;width:40px;height:40px;justify-content:center;position:relative}.nb i{position:absolute;right:7px;bottom:9px;border:2px solid var(--card);width:10px;height:10px}}
@@ -3166,7 +3167,12 @@ document.addEventListener('change',async e=>{const el=e.target;if(!el.dataset||!
 function ventana(html){cerrar();const d=document.createElement('div');d.className='camv';d.id='nubev';d.setAttribute('role','dialog');d.setAttribute('aria-modal','true');
  d.innerHTML=`<div class="cfm nbf">${html}</div>`;document.body.appendChild(d);
  d.addEventListener('keydown',e=>{if(e.key==='Escape'){e.stopPropagation();cerrar()}});
+ const v=d.querySelector('.pwv');if(v)verClave(v);
  const f=d.querySelector('input,button');if(f)f.focus();return d}
+/* contraseña con botón «Mostrar»: el botón no le quita el foco al campo (así no se cierra el teclado) y al enviar se vuelve a ocultar */
+const campoClave=(t,ac)=>`<div class="fl"><label for="nbp">${t}</label><div class="pw"><input class="in" type="password" id="nbp" name="p" minlength="8" autocomplete="${ac}" autocapitalize="none" autocorrect="off" spellcheck="false" required><button class="pwv" type="button" aria-controls="nbp" aria-label="Mostrar contraseña">Mostrar</button></div></div>`;
+function verClave(b){const i=b.previousElementSibling,pon=v=>{const foco=document.activeElement===i,a=i.selectionStart,z=i.selectionEnd;i.type=v?'text':'password';b.textContent=v?'Ocultar':'Mostrar';b.setAttribute('aria-label',(v?'Ocultar':'Mostrar')+' contraseña');if(foco)try{i.setSelectionRange(a,z)}catch(e){}};
+ b.addEventListener('pointerdown',e=>e.preventDefault());b.addEventListener('mousedown',e=>e.preventDefault());b.onclick=()=>pon(i.type==='password');i.form.addEventListener('submit',()=>pon(false),true)}
 function cerrar(){const w=document.getElementById('nubev');if(w)w.remove()}
 const msgES=m=>{m=String(m||'');
  if(/Invalid login credentials/i.test(m))return'El correo o la contraseña no coinciden.';
@@ -3184,7 +3190,7 @@ function login(modo){if(!sb){toast('e','No se pudo cargar el guardado en línea.
  <p>${crear?'Con tu cuenta, lo que hagas en Ruta queda guardado en línea y lo puedes abrir desde cualquier computador o celular.':'Entra con tu correo para que lo que hagas en Ruta quede guardado y lo puedas abrir desde cualquier computador o celular.'}</p>
  <form class="nbf" novalidate>
  <label class="fl">Correo<input class="in" type="email" name="e" autocomplete="email" required></label>
- <label class="fl">Contraseña${crear?' <small>Mínimo 8 caracteres</small>':''}<input class="in" type="password" name="p" minlength="8" autocomplete="${crear?'new-password':'current-password'}" required></label>
+ ${campoClave(`Contraseña${crear?' <small>Mínimo 8 caracteres</small>':''}`,crear?'new-password':'current-password')}
  <p class="er" role="alert"></p><p class="okm" role="status"></p>
  ${crear?'<p class="small muted" style="margin:0">Al crear la cuenta aceptas los <a href="/terminos" target="_blank" rel="noopener">Términos y condiciones</a> y la <a href="/privacidad" target="_blank" rel="noopener">Política de privacidad</a>.</p>':''}
  <div class="row"><button class="b p" type="submit">${crear?'Crear cuenta':'Entrar'}</button></div>
@@ -3244,7 +3250,7 @@ function limpiarSesion(){clearTimeout(timer);pend=null;user=null;pulled='';APLI=
  load0();ui.edit=null;ui.pick={};ui.pickS={};ui.rec={pc:'',guia:'',rows:[]};for(const k of ['rem','ntr','rt','fin','aus','sii'])delete ui[k];prepRes();dlQ();go('inicio');setE('off')}
 
 function nuevaClave(bienv){const d=ventana(`<h2>${bienv?'Bienvenido a Ruta: crea tu contraseña':'Crea tu contraseña nueva'}</h2>${bienv?'<p>Con tu correo y esta contraseña vas a entrar a Ruta desde cualquier computador o celular.</p>':''}
- <form class="nbf" novalidate><label class="fl">Contraseña nueva <small>Mínimo 8 caracteres</small><input class="in" type="password" name="p" minlength="8" autocomplete="new-password" required></label>
+ <form class="nbf" novalidate>${campoClave('Contraseña nueva <small>Mínimo 8 caracteres</small>','new-password')}
  <p class="er" role="alert"></p><div class="row"><button class="b p" type="submit">Guardar contraseña</button></div></form>`);
  const f=d.querySelector('form'),er=d.querySelector('.er');
  f.onsubmit=async e=>{e.preventDefault();if(f.p.value.length<8){er.textContent='La contraseña debe tener al menos 8 caracteres.';return}

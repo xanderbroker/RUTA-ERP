@@ -114,6 +114,22 @@ async function humo(b, base) {
 
 /* ---------- sitio: página pública, íconos, vista previa al compartir y modo sin conexión ---------- */
 /* con las cabeceras reales de vercel.json: desde la segunda visita todo pasa por el service worker, que se rige por connect-src */
+/* contraseña con botón «Mostrar», en un celular */
+async function clave(b) {
+  const srv = await servirRepo(), base = 'http://127.0.0.1:' + srv.address().port, ctx = await b.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true }), p = await ctx.newPage(), errs = [];
+  p.on('pageerror', e => errs.push(e.message)); await ctx.route(/supabase\.co/, r => r.abort());
+  await p.goto(base + '/app'); await p.waitForSelector('#nubev #nbp');
+  const est = () => p.evaluate(() => { const i = document.getElementById('nbp'), b = document.querySelector('#nubev .pwv'), r = b.getBoundingClientRect(); return { t: i.type, v: i.value, foco: document.activeElement === i, cur: i.selectionStart, txt: b.innerText, al: b.getAttribute('aria-label'), alto: r.height, ancho: r.width } });
+  for (const modo of ['entrar', 'crear']) {
+    if (modo === 'crear') { await p.click('#nubev [data-m=crear]'); await p.waitForSelector('#nubev #nbp') }
+    const a0 = await est(); await p.tap('#nbp'); await p.keyboard.type('abc123de'); for (let i = 0; i < 3; i++) await p.keyboard.press('ArrowLeft');
+    await p.tap('#nubev .pwv'); const a1 = await est(); await p.keyboard.type('X'); await p.tap('#nubev .pwv'); const a2 = await est();
+    prueba(`Contraseña (${modo}): «Mostrar» la deja ver y «Ocultar» la tapa, sin perder el foco ni el lugar del cursor`, a0.t === 'password' && a0.txt === 'Mostrar' && a1.t === 'text' && a1.txt === 'Ocultar' && a1.al === 'Ocultar contraseña' && a1.foco && a1.cur === 5 && a2.t === 'password' && a2.v === 'abc12X3de' && a2.foco && a1.alto >= 42 && a1.ancho >= 44, JSON.stringify([a0, a1, a2]));
+  }
+  await p.fill('#nubev [name=e]', 'a@b.cl'); await p.tap('#nubev .pwv'); await p.click('#nubev [type=submit]'); const a3 = await est();
+  prueba('Contraseña: al enviar se vuelve a ocultar', a3.t === 'password' && !errs.length, JSON.stringify([a3, errs]));
+  await ctx.close(); srv.close();
+}
 async function segundaVisita(b) {
   const cab = Object.fromEntries(JSON.parse(fs.readFileSync(path.join(RAIZ, 'vercel.json'), 'utf8')).headers.find(h => h.source === '/(.*)').headers.filter(h => h.key === 'Content-Security-Policy').map(h => [h.key, h.value]));
   const srv = await servirRepo(cab), base = 'http://127.0.0.1:' + srv.address().port, ctx = await b.newContext(), p = await ctx.newPage();
@@ -138,7 +154,7 @@ async function segundaVisita(b) {
   await ctx.close(); srv.closeAllConnections(); srv.close();
 }
 async function sitio(b) {
-  await segundaVisita(b);
+  await Promise.all([segundaVisita(b), clave(b)]);
   const srv = await servirRepo(), base = 'http://127.0.0.1:' + srv.address().port;
   const ctx = await b.newContext({ viewport: { width: 390, height: 900 } }), p = await ctx.newPage(), faltan = [], errs = [];
   p.on('response', r => { if (r.status() === 404) faltan.push(new URL(r.url()).pathname) });
