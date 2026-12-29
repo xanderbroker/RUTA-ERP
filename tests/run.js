@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /* Pruebas de navegador de Ruta ERP (Playwright, sin dependencias nuevas).
    Uso:  node tests/run.js            → todas
-         node tests/run.js humo       → solo las de un grupo (humo | tactil | sitio | remuneraciones | archivos | folios | proveedores | importar)
+         node tests/run.js humo       → solo las de un grupo (humo | tactil | sitio | remuneraciones | archivos | folios | proveedores | importar | numeros | criticas | nube)
    Sirve una copia de app.html con un gancho de prueba (window.__t) desde una carpeta temporal:
    el app.html del repositorio no se modifica. Sale con código 1 si alguna prueba falla. */
 const fs = require('fs'), os = require('os'), path = require('path'), http = require('http');
@@ -16,7 +16,7 @@ function copiaConGancho() {
   const s = fs.readFileSync(path.join(RAIZ, 'app.html'), 'utf8');
   const i = s.lastIndexOf('}\n\n</script>');
   if (i < 0) throw new Error('No encontré el cierre del script principal en app.html');
-  const gancho = 'window.__t={get S(){return S},set S(v){S=v},liqCalc,go,render,ui,R,remArch,remT,remGenMes,TREM,dteTimbrar,DTE,setSii:f=>{siiFn=f},setCert:c=>{CERT=c},setTok:t=>{TOKEN=t},recSubir,ACT_SII,rutN,finCalc,licMes,remDias,habiles,ferSin,afc11,recACxp,f29Mes,f29Rem,licBase,afIngreso,polE,POL_DEF,afTr,dj1887,ACT,SCAN,EQ,vRemun,vLiq,SUS,setNemp:v=>{NEMP=v}};\n';
+  const gancho = 'window.__t={get S(){return S},set S(v){S=v},liqCalc,go,render,ui,R,remArch,remT,remGenMes,TREM,dteTimbrar,DTE,setSii:f=>{siiFn=f},setCert:c=>{CERT=c},setTok:t=>{TOKEN=t},recSubir,ACT_SII,rutN,finCalc,licMes,remDias,habiles,ferSin,afc11,recACxp,f29Mes,f29Rem,licBase,afIngreso,polE,POL_DEF,afTr,dj1887,ACT,SCAN,EQ,vRemun,vLiq,SUS,setNemp:v=>{NEMP=v},hoy:()=>HOY,dteNuevo,dteEnviar,CONF,CERTK,asientos,prep,cert:()=>CERT};\n';
   fs.writeFileSync(path.join(TMP, 'app.html'), s.slice(0, i) + gancho + s.slice(i));
 }
 
@@ -624,14 +624,161 @@ async function numeros(b, base) {
   await ctx.close();
 }
 
+/* ---------- errores críticos corregidos en diciembre de 2026 (con datos de ejemplo) ---------- */
+async function criticas(b, base) {
+  const { p, ctx, errs } = await abrir(b, base, 1280);
+  // 1. confirmar un despacho no le quita lo reservado a otro pedido
+  const des = await p.evaluate(() => {
+    const T = window.__t, S = T.S, foto = JSON.stringify(S), e = S.en.find(x => !x.sm), v = S.va.find(x => x.n === e.va), q = e.pos[0], m = q.m, a = e.a;
+    // otro pedido, con todo lo que queda libre reservado: el stock justo alcanza para los dos
+    S.va = [v]; S.en = [e]; e.pos = [q]; q.q = 10; const lin = v.pos.find(x => x.p === q.vp); lin.q = 10; lin.conf = 10; lin.ent = 0; v.pos = [lin];
+    const otro = JSON.parse(JSON.stringify(v)); otro.n = '99901'; otro.pos[0].q = otro.pos[0].conf = 20; S.va.push(otro);
+    S.st[m][a] = 30; if (S.lot[m]) S.lot[m][a] = [{ l: 'L1', v: '2027-12-31', q: 30 }];
+    T.ui.sel.en = e.n; T.ui.pick = {}; T.ui.pickS = {}; T.go('despachos'); T.ACT.pgi();
+    const o = { sm: e.sm, st: S.st[m][a], otro: S.va.find(x => x.n === '99901').pos[0].conf };
+    T.S = JSON.parse(foto); T.prep(); T.ui.pick = {}; return o;
+  });
+  prueba('Confirmar un despacho rebaja el stock y no toca lo reservado para otro pedido', des.sm && des.sm !== '…' && des.st === 20 && des.otro === 20, JSON.stringify(des));
+
+  // 3. ningún texto de los datos se interpreta como código, en ninguna pantalla
+  const xss = await p.evaluate(async () => {
+    const T = window.__t, foto = JSON.stringify(T.S), P = `"'><i data-roto></i>`, S = T.S, mal = [];
+    for (const x of S.mats) { x.d += P; x.gr += P; x.ean += P; x.prov += P }
+    for (const k in S.alm) S.alm[k] += P;
+    for (const k of ['pc', 'fac', 'en', 'docs', 'fp']) for (const x of S[k] || []) x.n += P;
+    for (const x of S.en) if (x.sm) x.sm += P; for (const x of S.va) x.or = 'Web' + P; for (const x of S.log) { x.h += P; x.u += P; x.t += P }
+    for (const k in S.cli) S.cli[k].n += P; for (const x of S.bank) x.id += P; for (const x of S.users.slice(1)) x.u += P;
+    S.cfg.logo = 'data:' + P; T.prep();
+    const vistas = new Set(); for (const r in T.R) { T.go(r); await new Promise(ok => setTimeout(ok, 40)); vistas.add(document.querySelector('#main h1')?.textContent); if (document.querySelector('[data-roto]')) mal.push(r) }
+    const csp = await new Promise(ok => { window.__x = 0; const d = document.createElement('div'); d.innerHTML = '<img src=x onerror="window.__x=1">'; document.body.append(d); setTimeout(() => { d.remove(); ok(window.__x) }, 400) });
+    T.S = JSON.parse(foto); T.prep(); T.go('inicio'); return { mal, csp, vistas: vistas.size };
+  });
+  prueba('Los textos de productos, bodegas, documentos y clientes se muestran como texto en todas las pantallas', !xss.mal.length && xss.vistas > 30, `${xss.vistas} pantallas · ${xss.mal.join(', ')}`);
+  prueba('El navegador no ejecuta código puesto en atributos', xss.csp === 0);
+
+  // 9. tasas, finiquito y contabilidad de proveedores
+  const cal = await p.evaluate(() => {
+    const T = window.__t, S = T.S, o = {}, w = { fi: '2020-01-01', con: 'ind', base: 600000, gra: false, aus: [] }, f = (fi, ft) => T.finCalc({ ...w, fi }, { ft, causal: '161', aviso: true });
+    o.ias = [['2025-01-01', '2025-12-31'], ['2025-01-01', '2025-12-30'], ['2023-01-01', '2025-06-30'], ['2023-01-01', '2025-07-01'], ['2020-01-01', '2021-12-31']].map(([a, z]) => f(a, z).ias);
+    const nf = S.fp.length, bal = () => { const t = {}; for (const e of T.asientos()) for (const l of e.L || e.l || e.lines || []) { t[l.c] = (t[l.c] || 0) + (l.d || 0) - (l.h || 0) } return t }, a = bal();
+    S.fp.push({ n: 9001, td: 33, folio: 1, rs: 'Bebidas', f: '2026-11-10', neto: 100000, exe: 0, iva: 19000, m: 129000 }, { n: 9002, td: 61, folio: 2, rs: 'Bebidas', f: '2026-11-11', neto: -10000, exe: 0, iva: -1900, m: -11900 });
+    const z = bal(), E = T.asientos(); o.dif = ['1103', '1105', '2101'].map(c => Math.round((z[c] || 0) - (a[c] || 0))); o.cuadra = Math.round(Object.values(z).reduce((x, y) => x + y, 0) - Object.values(a).reduce((x, y) => x + y, 0));
+    o.neg = E.some(e => (e.L || e.l || e.lines || []).some(l => l.d < 0 || l.h < 0)); o.claves = Object.keys(E[0]).join(); S.fp.length = nf; return o;
+  });
+  prueba('Finiquito: el último día cuenta (1 ene a 31 dic es un año) y la fracción solo suma si pasa de 6 meses', cal.ias.join() === '1,0,2,3,2', cal.ias.join());
+  prueba('Factura con impuesto adicional y nota de crédito de proveedor: el asiento queda completo y cuadra', cal.dif.join() === '17100,10000,-117100' && cal.cuadra === 0 && !cal.neg, JSON.stringify(cal));
+  await p.evaluate(() => { window.__t.ui.rem = { tab: 'tasas', mes: '2026-11' }; window.__t.go('remuneraciones') });
+  const tasas = await p.evaluate(() => {
+    const T = window.__t, S = T.S, t0 = JSON.stringify(S.remT ?? null), lee = v => { T.ui.rt = JSON.parse(JSON.stringify(T.remT())); const u = T.ui.rt.utm, k = Object.keys(u).sort().pop(); u[k] = v; T.ACT.rtSave(); const r = T.remT().utm[k]; S.remT = JSON.parse(t0); return r };
+    return [lee('72.802'), lee('72802'), lee('72.802,5'), lee('72,8')];
+  });
+  prueba('UTM con punto de miles se lee en pesos, y un valor imposible no se guarda', tasas.slice(0, 3).join() === '72802,72802,72802.5' && tasas[3] >= 10000, tasas.join(' · '));
+
+  // 4. documentos electrónicos: el envío automático solo firma lo emitido por esta persona
+  const dte = await p.evaluate(async () => {
+    const T = window.__t, S = T.S, d = n => ({ td: 33, f: n, k: 'fac', n: 'F' + n, est: 'timbrado', rs: 'Cliente ' + n, cli: 'x', d: { folio: n, fecha: '2026-12-02', emisor: {}, receptor: { rs: 'Cliente ' + n }, items: [{ qty: 1, prc: 1000 }], refs: [] } });
+    S.dte = [d(1), d(2)]; S.sii = { ...(S.sii || {}), nro: 0, fch: '2026-01-01', renv: '11111111-1' }; T.setCert({ rut: '11111111-1' });
+    await T.dteEnviar(true); const auto = S.dte.map(x => x.est + (x.err ? '!' : '')).join(), c = T.CONF.dteEnviar ? T.CONF.dteEnviar() : null; S.dte = []; T.setCert(null); return { auto, c: c && c[0] };
+  });
+  prueba('Firma automática: no toca documentos que emitió otra persona', dte.auto === 'timbrado,timbrado', dte.auto);
+  prueba('«Firmar y enviar» pide confirmar y muestra cliente, folio y monto', !!dte.c && /Cliente 1 por \$1\.190/.test(dte.c) && /Cliente 2/.test(dte.c), dte.c || 'sin confirmación');
+
+  // 8. la fecha avanza si la app queda abierta
+  await p.evaluate(() => window.__t.go('ajustar'));
+  await ctx.clock.setFixedTime(new Date('2026-12-03T08:00:00'));
+  await p.locator('main h1').click();
+  const hoy = await p.evaluate(() => ({ h: window.__t.hoy(), np: window.__t.ui.np && window.__t.ui.np.f }));
+  prueba('Con la app abierta de un día para otro, la fecha se actualiza antes de registrar', hoy.h === '2026-12-03', JSON.stringify(hoy));
+  const js = errs.filter(e => !/Failed to load resource|ERR_TUNNEL|supabase|Content Security Policy|script-src-attr/i.test(e));
+  prueba('Críticas sin errores de JavaScript', !js.length, js.join(' | '));
+  await ctx.close();
+}
+
+/* ---------- guardado en línea, con un servidor simulado ---------- */
+async function nube(b, base) {
+  const db = { data: null, version: 1, ups: 0, cae: false };
+  const abrirNube = async (previo = {}) => {
+    const ctx = await b.newContext({ viewport: { width: 1280, height: 900 } }); await ctx.route(/jsdelivr|googleapis|gstatic/, r => r.abort());
+    const p = await ctx.newPage(), errs = []; p.on('pageerror', e => errs.push(e.message)); p.on('dialog', d => d.accept());
+    await ctx.exposeFunction('__rpc', (n, a) => {
+      if (n === 'iniciar_cuenta') { if (!db.data) db.data = a.p_vacio; return null }
+      if (n !== 'guardar_datos') return null;
+      if (db.cae) return { __err: { message: 'sin conexión' } };
+      if (a.p_version !== db.version) return { __err: { code: 'RU409', message: 'conflicto' } };
+      db.version++; db.data = a.p_data; db.ups++; return [{ version: db.version, updated_at: '2026-12-29T10:00:00Z' }];
+    });
+    await ctx.exposeFunction('__sel', t => t === 'datos' ? { data: db.data, version: db.version, updated_at: '2026-12-29T10:00:00Z', updated_by: 'u2' } : t === 'remuneraciones' ? { data: { trab: [{ id: 1, n: 'Trabajador Reservado', rut: '11111111-1', fi: '2024-01-01', base: 777777, con: 'ind', afp: 'uno', sal: 'fonasa', aus: [] }], liq: {}, remT: null }, version: 3 } : null);
+    await ctx.addInitScript(prev => {
+      if (!localStorage.getItem('__ya')) { localStorage.setItem('__ya', '1'); localStorage.setItem('ruta-v4-auth', '1'); localStorage.setItem('ruta-v4-tour', '1'); for (const k in prev) localStorage.setItem(k, prev[k]) }
+      const rows = t => t === 'miembros' ? [{ empresa_id: 'e1', user_id: 'u1', email: 'a@b.cl', nombre: 'Ana', rol: 'admin', empresas: { nombre: 'Mi empresa', plan: 'corporativo', prueba_hasta: '2099-01-10', created_at: '2026-12-28' } }, { empresa_id: 'e1', user_id: 'u2', email: 'c@d.cl', nombre: 'Beto', rol: 'bodega' }].slice(0, 2) : [];
+      const q = t => { const o = {}; let una = 0; for (const k of ['select', 'eq', 'order', 'update', 'insert', 'delete']) o[k] = a => { if (k === 'select' && /empresas\(/.test(a || '')) una = 1; return o }; o.maybeSingle = async () => ({ data: await __sel(t) }); o.then = (f, g) => Promise.resolve({ data: una ? rows(t).slice(0, 1) : rows(t) }).then(f, g); return o };
+      const ch = { on: (e, c, f) => { window.__vivo = f; return ch }, subscribe: () => ch };
+      const mk = { createClient: () => ({ auth: { onAuthStateChange(f) { window.__auth = f; setTimeout(() => f('INITIAL_SESSION', { user: { id: 'u1', email: 'a@b.cl' } }), 50) }, signOut: async () => { window.__auth('SIGNED_OUT', null); return {} } }, rpc: async (n, a) => { const r = await __rpc(n, a); return r && r.__err ? { error: r.__err } : { data: r } }, from: q, channel: () => ch, removeChannel() {}, functions: { invoke: async () => ({ data: {} }) } }) };
+      Object.defineProperty(window, 'supabase', { get: () => mk, set() {} });
+    }, previo);
+    await p.goto(base + '/app.html'); await p.waitForFunction(() => window.__t && window.__t.EQ.yo && /Guardado en línea/.test((document.getElementById('nube') || {}).innerText || ''));
+    return { p, ctx, errs };
+  };
+  const chip = p => p.evaluate(() => document.getElementById('nube').innerText);
+  const guarda = async (p, txt) => { const n = db.ups; await p.evaluate(t => { const T = window.__t; T.S.cfg.nota = t; T.ui.ncl = null; T.ui.prod.d = t; T.ui.prod.pr = 100; T.ui.prod.cost = 50; T.go('nuevo-producto'); T.ACT.prodSave() }, txt); for (let i = 0; i < 80 && db.ups === n; i++) await p.waitForTimeout(100); await p.waitForTimeout(300); return db.ups > n };
+
+  let { p, ctx, errs } = await abrirNube();
+  await p.evaluate(() => { window.__t.S.alm['0001'] = window.__t.S.alm['0001'] || 'Central' });
+  const ok0 = await guarda(p, 'Producto uno');
+  prueba('En línea: un producto nuevo llega al servidor', ok0 && db.data.mats.some(m => m.d === 'Producto uno'), await chip(p));
+
+  // 7. llega un cambio del equipo mientras se escribe
+  await p.evaluate(() => { const T = window.__t; T.go('nuevo-producto'); T.ui.prod.d = 'A medio escribir'; T.ui.pick = { 800: { 1: 3 } }; T.ui.pickS = { '800|1': 1 }; T.ui.ncl = { n: 'Cliente a medias' } });
+  db.data = JSON.parse(JSON.stringify(db.data)); db.data.cfg.nota = 'del equipo'; db.version++;
+  await p.evaluate(() => { Object.defineProperty(document, 'visibilityState', { get: () => 'visible', configurable: true }); document.dispatchEvent(new Event('visibilitychange')) });
+  await p.waitForFunction(() => window.__t.S.cfg.nota === 'del equipo'); await p.waitForTimeout(200);
+  const f7 = await p.evaluate(() => ({ d: window.__t.ui.prod.d, ncl: window.__t.ui.ncl && window.__t.ui.ncl.n, pick: JSON.stringify(window.__t.ui.pick), s: JSON.stringify(window.__t.ui.pickS) }));
+  prueba('Cuando guarda otra persona no se borra lo que se está escribiendo', f7.d === 'A medio escribir' && f7.ncl === 'Cliente a medias', JSON.stringify(f7));
+  prueba('Lo escaneado y su marca se conservan o se borran siempre juntos', f7.pick === '{}' && f7.s === '{}', JSON.stringify(f7));
+  // el despacho a medio escanear sigue igual si nadie lo tocó, y se reinicia con aviso si cambió
+  const desp = { n: '800', va: '500', a: '0001', pos: [{ p: 1, vp: 1, m: db.data.mats[0].m, q: 10 }] }, ped = { n: '500', cli: 'c1', f: '2026-12-01', fe: '2026-12-30', a: '0001', pos: [{ p: 1, m: db.data.mats[0].m, q: 10, conf: 10, ent: 0, pr: 100 }] };
+  const otro = async cambia => { const d = JSON.parse(JSON.stringify(db.data)); cambia(d); db.data = d; db.version++; d.cfg.nota = 'v' + db.version; await p.evaluate(() => document.dispatchEvent(new Event('visibilitychange'))); await p.waitForFunction(n => window.__t.S.cfg.nota === n, d.cfg.nota); await p.waitForTimeout(200) };
+  await otro(d => { d.cli.c1 = { n: 'Cliente', c: 'Maipú', lim: 0, desc: 0 }; d.va = [ped]; d.en = [desp] });
+  await p.evaluate(() => { const T = window.__t; T.ui.sel.en = '800'; T.ui.pick = { 800: { 1: 3 } }; T.ui.pickS = { '800|1': 1 }; T.go('despachos') });
+  await otro(() => {}); const s1 = await p.evaluate(() => (window.__t.ui.pick['800'] || {})[1]);
+  await otro(d => { d.en[0].pos[0].q = 8 }); const s2 = await p.evaluate(() => ({ s: JSON.stringify(window.__t.ui.pickS), t: document.getElementById('tw').innerText }));
+  prueba('Despacho a medio escanear (3 de 10): sigue en 3 si nadie lo tocó, y avisa si otra persona lo cambió', +s1 === 3 && s2.s === '{}' && /800/.test(s2.t), JSON.stringify([s1, s2]));
+
+  // 2. datos que no caben en el navegador
+  const pesado = d => { for (let i = 0; i < 5000; i++) { d.mats.push({ m: 'P' + i, d: 'Producto ' + i + 'x'.repeat(1100), um: 'CJ', gr: 'ABARR', ean: '', cost: 100, pr: 200, min: 0, prov: '', lot: false }); d.st['P' + i] = { '0001': 0 } } };
+  await otro(pesado); const n0 = db.data.mats.length;
+  const e1 = await p.evaluate(() => ({ n: window.__t.S.mats.length, d: !!localStorage.getItem(Object.keys(localStorage).find(k => /-d-e1$|-e1-d$/.test(k)) || 'x') }));
+  prueba('Empresa con más datos que los que caben en el navegador: se ven completos', e1.n === n0, JSON.stringify(e1));
+  const okG = await guarda(p, 'Producto con muchos datos');
+  prueba('…y lo que se guarda llega completo al servidor', okG && db.data.mats.length === n0 + 1 && db.data.mats.some(m => m.d === 'Producto con muchos datos'), `${db.data.mats.length} de ${n0 + 1} · ${await chip(p)}`);
+  await p.reload(); await p.waitForFunction(() => window.__t && /Guardado en línea/.test((document.getElementById('nube') || {}).innerText || ''));
+  const e2 = await p.evaluate(() => window.__t.S.mats.length); prueba('…y al recargar sigue todo', e2 === n0 + 1 && db.data.mats.length === n0 + 1, `${e2}`);
+  db.cae = true; await p.evaluate(() => { const T = window.__t; T.ui.prod.d = 'Sin red'; T.ui.prod.pr = 100; T.ui.prod.cost = 50; T.go('nuevo-producto'); T.ACT.prodSave() }); await p.waitForTimeout(2500);
+  const c2 = await chip(p); prueba('Si el servidor no guarda, no dice «Guardado en línea»', !/Guardado en línea/.test(c2), c2); db.cae = false;
+  await ctx.close();
+
+  // 6. cerrar sesión limpia el computador
+  db.data = JSON.parse(JSON.stringify(db.data)); db.data.mats = db.data.mats.slice(0, 1); db.data.st = {}; db.version++;
+  for (const como of ['botón', 'otra pestaña']) {
+    const s = await abrirNube({}); await s.p.waitForFunction(() => (window.__t.S.trab || []).length); await s.p.evaluate(() => { localStorage.setItem(window.__t.CERTK(), 'cert'); window.__t.setCert({ rut: '1-9' }) });
+    const antes = await s.p.evaluate(() => Object.values(localStorage).some(v => /Trabajador Reservado/.test(v)));
+    if (como === 'botón') { await s.p.locator('#nube').click(); await s.p.locator('button', { hasText: /Cerrar sesión/ }).first().click() } else await s.p.evaluate(() => window.__auth('SIGNED_OUT', null));
+    await s.p.waitForTimeout(500);
+    const q = await s.p.evaluate(() => ({ quedan: Object.keys(localStorage).filter(k => /e1/.test(k) || k === window.__t.CERTK()), sueldos: Object.values(localStorage).some(v => /Trabajador Reservado/.test(v)), mem: JSON.stringify(window.__t.S.trab || []).includes('Reservado'), cert: !!window.__t.cert() }));
+    prueba(`Cerrar sesión (${como}) no deja sueldos, certificado ni datos en el computador`, antes && !q.quedan.length && !q.sueldos && !q.mem && !q.cert, JSON.stringify({ antes, ...q }));
+    errs.push(...s.errs); await s.ctx.close();
+  }
+  prueba('En línea sin errores de JavaScript', !errs.length, errs.join(' | '));
+}
+
 (async () => {
   copiaConGancho();
   const srv = await servir(), base = 'http://127.0.0.1:' + srv.address().port;
   // el entorno puede tener un proxy de salida: el servidor local se pide directo
   const b = await chromium.launch({ args: ['--proxy-bypass-list=127.0.0.1;localhost'] });
-  const G = { humo, tactil, sitio, remuneraciones, archivos, folios, proveedores, importar, numeros };
+  const G = { humo, tactil, sitio, remuneraciones, archivos, folios, proveedores, importar, numeros, criticas, nube };
   try {
-    for (const [k, f] of Object.entries(G)) if (!GRUPO || GRUPO === k) await f(b, base);
+    for (const [k, f] of Object.entries(G)) if (!GRUPO || GRUPO === k) try { await f(b, base) } catch (e) { prueba(`El grupo «${k}» llega hasta el final`, false, String(e.message).split('\n')[0]) }
   } finally { await b.close(); srv.close(); fs.rmSync(TMP, { recursive: true, force: true }) }
   for (const x of res) console.log(`${x.c ? 'PASA ' : 'FALLA'} · ${x.n}${x.d ? ' · ' + x.d : ''}`);
   const f = res.filter(x => !x.c).length;
