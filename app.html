@@ -3219,7 +3219,8 @@ function nuevaClave(bienv){const d=ventana(`<h2>${bienv?'Bienvenido a Ruta: crea
 /* ---------- inicio ---------- */
 function iniciar(){
  if(!window.supabase||!window.supabase.createClient){setE('err');lastErr='no se pudo cargar la conexión';return}
- SBC=()=>sb;sb=window.supabase.createClient(SB_URL,SB_KEY,{auth:{flowType:'pkce',persistSession:true,autoRefreshToken:true,detectSessionInUrl:true,storageKey:PFX+'auth'}});
+ /* flujo «implicit»: el enlace de las invitaciones lo crea el servidor y con «pkce» el cliente lo rechaza (docs/seguridad-supabase.md) */
+ SBC=()=>sb;sb=window.supabase.createClient(SB_URL,SB_KEY,{auth:{flowType:'implicit',persistSession:true,autoRefreshToken:true,detectSessionInUrl:true,storageKey:PFX+'auth'}});
  let primera=true;
  sb.auth.onAuthStateChange((ev,ses)=>{
   if(ev==='PASSWORD_RECOVERY'){setTimeout(nuevaClave,0)}

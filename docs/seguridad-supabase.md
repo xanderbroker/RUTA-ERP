@@ -46,3 +46,9 @@ No se encontraron accesos de una empresa a los datos de otra. La aislación entr
 ## Mora (pago atrasado)
 
 Desde el 2026-12-09, `privado.empresa_activa` da **10 días de gracia** después de `pagado_hasta` (migración `docs/migraciones/2026-12-09-mora-10-dias.sql`). Pasado ese plazo, la cuenta queda en solo lectura. La función `sii` (timbrar) aplica la misma regla, y la app muestra un aviso a los usuarios de la empresa durante la gracia. La prueba gratis no tiene gracia.
+
+## Por qué el inicio de sesión usa el flujo «implicit»
+
+Las invitaciones se crean en el servidor (`inviteUserByEmail`), y Supabase no admite PKCE en ese caso: con `flowType: 'pkce'` la app rechaza
+el enlace y la persona invitada no puede entrar. Para pasar a PKCE hay que cambiar antes las plantillas de correo de Supabase
+(enlace con `token_hash`) y canjearlo en la app con `verifyOtp`.
