@@ -157,7 +157,8 @@ tr[data-go]{cursor:pointer}tr[data-go]:hover td{background:var(--hov)}
  .abajo .cnt{position:absolute;top:2px;left:calc(50% + 6px);min-width:16px;padding:0 4px;border-radius:8px;background:var(--bad);color:#fff;font-size:10.5px;line-height:16px;text-align:center}
  main{padding-bottom:calc(84px + env(safe-area-inset-bottom))}.toast{bottom:calc(68px + env(safe-area-inset-bottom))!important}}
 @media(max-width:900px){.app{grid-template-columns:minmax(0,1fr)}.ib{display:grid}.brand{width:auto}.me .nm{display:none}
- .nav{position:fixed;top:60px;left:0;bottom:0;height:auto;width:min(290px,86vw);z-index:30;transform:translateX(-105%);transition:transform .2s;box-shadow:4px 0 20px rgba(0,0,0,.18)}
+ /* align-self:stretch: con el «start» de escritorio el menú toma el alto de su contenido y no se puede desplazar */
+ .nav{position:fixed;top:60px;left:0;bottom:0;height:auto;align-self:stretch;overscroll-behavior:contain;width:min(290px,86vw);z-index:30;transform:translateX(-105%);transition:transform .2s;box-shadow:4px 0 20px rgba(0,0,0,.18)}
  .nav.open{transform:none}.nav.open+.scrim{display:block;position:fixed;inset:60px 0 0;background:rgba(0,0,0,.3);z-index:25}}
 @media(max-width:600px){.brand span,.srch kbd,.me{display:none}.top{gap:8px;padding:0 10px}.steps{grid-template-columns:repeat(3,minmax(0,1fr))}.ph{align-items:flex-start}.pa{width:100%}.pa .b{flex:1 1 auto}.ch .b{width:100%}
  th,td{padding:10px 8px;font-size:14px}.hs{display:none}.in.q{width:76px}.toast{bottom:10px}}
