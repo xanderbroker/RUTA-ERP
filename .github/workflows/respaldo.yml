@@ -1,6 +1,8 @@
 # Respaldo diario de la base de datos de Ruta (plan gratis de Supabase, que no trae respaldos).
-# Guarda una copia cifrada como artefacto de GitHub por 30 días. El repositorio es público:
-# cualquiera con cuenta de GitHub puede bajar el artefacto, por eso va cifrado con RESPALDO_CLAVE.
+# Guarda una copia CIFRADA como artefacto de GitHub por 30 días. El repositorio es público:
+# cualquiera con cuenta de GitHub puede bajar el artefacto, por eso va cifrado de forma ASIMÉTRICA
+# (age): se cifra con una clave PÚBLICA y solo se abre con la PRIVADA, que el dueño guarda fuera de
+# GitHub. Aunque el artefacto se filtre, no hay contraseña que adivinar para abrirlo.
 # Además mantiene el proyecto activo (Supabase gratis se pausa tras una semana sin uso).
 # Cómo configurarlo, bajarlo y restaurarlo: docs/respaldos.md
 name: Respaldo diario
@@ -23,15 +25,21 @@ jobs:
     timeout-minutes: 20
     env:
       SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
-      RESPALDO_CLAVE: ${{ secrets.RESPALDO_CLAVE }}
+      AGE_PUBLICA: ${{ vars.RESPALDO_AGE_PUBLICA }}
     steps:
-      - name: Revisar secretos
+      - name: Revisar configuración
         run: |
           falta=0
           [ -n "$SUPABASE_DB_URL" ] || { echo "::error::Falta el secreto SUPABASE_DB_URL (ver docs/respaldos.md)"; falta=1; }
-          [ -n "$RESPALDO_CLAVE" ] || { echo "::error::Falta el secreto RESPALDO_CLAVE (ver docs/respaldos.md)"; falta=1; }
-          [ ${#RESPALDO_CLAVE} -ge 20 ] || [ -z "$RESPALDO_CLAVE" ] || { echo "::error::RESPALDO_CLAVE debe tener al menos 20 caracteres"; falta=1; }
+          [ -n "$AGE_PUBLICA" ] || { echo "::error::Falta la variable RESPALDO_AGE_PUBLICA con la clave pública age (ver docs/respaldos.md)"; falta=1; }
+          case "$AGE_PUBLICA" in
+            ""|age1*) ;;
+            *) echo "::error::RESPALDO_AGE_PUBLICA no parece una clave pública age (debe empezar con age1)"; falta=1;;
+          esac
           exit $falta
+
+      - name: Instalar age
+        run: sudo apt-get update && sudo apt-get install -y age
 
       - name: Volcar la base de datos
         run: |
@@ -49,15 +57,16 @@ jobs:
           grep -q "CREATE TABLE public.datos" salida/esquemas.sql || { echo "::error::El volcado no trae la tabla public.datos"; exit 1; }
           grep -q "COPY auth.users" salida/auth.sql || { echo "::error::El volcado no trae auth.users"; exit 1; }
           tar -czf "$f.tar.gz" -C salida .
-          gpg --batch --yes --symmetric --cipher-algo AES256 --passphrase-fd 0 -o "$f.tar.gz.gpg" "$f.tar.gz" <<< "$RESPALDO_CLAVE"
+          # cifrado asimétrico: solo la clave privada (offline, del dueño) puede abrirlo
+          age -r "$AGE_PUBLICA" -o "$f.tar.gz.age" "$f.tar.gz"
           rm -rf salida "$f.tar.gz"
-          ls -l "$f.tar.gz.gpg"
+          ls -l "$f.tar.gz.age"
 
       - name: Guardar el respaldo cifrado (30 días)
         uses: actions/upload-artifact@v4
         with:
           name: ${{ env.NOMBRE }}
-          path: ${{ env.NOMBRE }}.tar.gz.gpg
+          path: ${{ env.NOMBRE }}.tar.gz.age
           retention-days: 30
           if-no-files-found: error
 
