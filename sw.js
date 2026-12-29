@@ -3,26 +3,32 @@
    Las librerías de cdn.jsdelivr.net también van primero a la red: así una copia envenenada no se queda
    pegada en la caché (algunas, como @zxing, se importan sin control de integridad SRI).
    Ojo: lo que este archivo pide a la red se rige por connect-src de su propia CSP (vercel.json), no por script-src ni font-src.
-   Por eso cdn.jsdelivr.net y fonts.* están ahí; si se quitan, dejan de cargar desde la segunda visita.
-   La librería de la cuenta (supabase) se sirve desde /lib para que entrar no dependa de otro servidor. */
-const CACHE = 'ruta-v4';
+   Por eso cdn.jsdelivr.net está ahí; si se quita, deja de cargar desde la segunda visita.
+   La librería de la cuenta (supabase) y las tipografías se sirven desde este mismo sitio. Su nombre lleva la versión, así que
+   nunca cambian: se usan siempre desde la caché. Al actualizar una, se le cambia el nombre.
+   Si la red demora más de ESPERA en traer una página, se abre la copia guardada y la nueva queda para la próxima vez. */
+const CACHE = 'ruta-v5', ESPERA = 2000;
 /* cada archivo se guarda por separado: si uno falla, el resto igual queda para usar sin conexión */
-const BASE = ['/', '/app', '/manifest.webmanifest', '/icon-192.png', '/icon-512.png', '/lib/supabase-2.120.0.js'];
+const BASE = ['/', '/app', '/manifest.webmanifest', '/icon-192.png', '/icon-512.png', '/lib/supabase-2.120.0.js', '/fonts/archivo-v25.woff2', '/fonts/plexmono-400-v23.woff2', '/fonts/plexmono-500-v23.woff2', '/fonts/plexmono-600-v23.woff2'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => Promise.all(BASE.map(u => c.add(u).catch(() => {})))).then(() => self.skipWaiting())); });
 self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim())); });
 self.addEventListener('fetch', e => {
   const r = e.request, u = new URL(r.url);
   if (r.method !== 'GET') return;
   if (u.hostname.endsWith('supabase.co')) return;
-  const propio = u.origin === self.location.origin, recurso = u.hostname === 'cdn.jsdelivr.net' || u.hostname.startsWith('fonts.');
+  const propio = u.origin === self.location.origin, recurso = u.hostname === 'cdn.jsdelivr.net';
   if (!propio && !recurso) return;
   if (u.hostname === 'cdn.jsdelivr.net') {
     e.respondWith(fetch(r).then(res => { if (res.ok || res.type === 'opaque') { const c = res.clone(); caches.open(CACHE).then(k => k.put(r, c)); } return res; }).catch(() => caches.match(r)));
     return;
   }
-  if (r.mode === 'navigate' || (propio && /\.(html|webmanifest|js)$|\/$|\/app$/.test(u.pathname))) {
-    e.respondWith(fetch(r).then(res => { const c = res.clone(); caches.open(CACHE).then(k => k.put(r, c)); return res; })
-      .catch(() => caches.match(r).then(x => x || caches.match(u.pathname.startsWith('/app') ? '/app' : '/'))));
+  const fijo = propio && /^\/(lib|fonts)\//.test(u.pathname);
+  if (r.mode === 'navigate' || (propio && !fijo && /\.(html|webmanifest|js)$|\/$|\/app$/.test(u.pathname))) {
+    const red = fetch(r).then(res => { if (res.ok) { const c = res.clone(); e.waitUntil(caches.open(CACHE).then(k => k.put(r, c))); } return res; });
+    const copia = () => caches.match(r).then(x => x || (r.mode === 'navigate' ? caches.match(u.pathname.startsWith('/app') ? '/app' : '/') : undefined));
+    const lenta = new Promise(ok => setTimeout(ok, ESPERA)).then(copia).then(x => x || red);
+    e.waitUntil(red.catch(() => {}));
+    e.respondWith(Promise.race([red.catch(() => copia().then(x => x || Response.error())), lenta]));
     return;
   }
   e.respondWith(caches.match(r).then(x => x || fetch(r).then(res => { if (res.ok || res.type === 'opaque') { const c = res.clone(); caches.open(CACHE).then(k => k.put(r, c)); } return res; })));

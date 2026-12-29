@@ -11,8 +11,8 @@
 <link rel="icon" href="/icon-192.png" type="image/png">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;500;600;700;800&family=IBM+Plex+Mono:wght@400;500;600&display=swap">
+<link rel="preload" href="/fonts/archivo-v25.woff2" as="font" type="font/woff2" crossorigin>
+<style>@font-face{font-family:'Archivo';font-weight:400 800;font-display:swap;src:url(/fonts/archivo-v25.woff2) format('woff2');unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}@font-face{font-family:'IBM Plex Mono';font-weight:400;font-display:swap;src:url(/fonts/plexmono-400-v23.woff2) format('woff2');unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}@font-face{font-family:'IBM Plex Mono';font-weight:500;font-display:swap;src:url(/fonts/plexmono-500-v23.woff2) format('woff2');unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}@font-face{font-family:'IBM Plex Mono';font-weight:600;font-display:swap;src:url(/fonts/plexmono-600-v23.woff2) format('woff2');unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}</style>
 <style>
 /* VOICE  a work tool for a small distributor: plain words, calm, exact; says what to do next
    IDEA   the dispatch office whiteboard: what came in, what is reserved, what goes out, who owes; every move has a numbered slip
@@ -3045,8 +3045,8 @@ async function subirRem(k,rem){const rj=JSON.stringify(rem);if(rj===LS.get(L('re
  if(res.error&&res.error.code==='RU409'){await bajarRem(k,true);toast('w','Otro administrador guardó remuneraciones al mismo tiempo. Ves su versión: revisa y vuelve a hacer tu último cambio.');return false}
  if(res.error){lastErr=res.error.message||String(res.error);setE('err');return false}
  const row=Array.isArray(res.data)?res.data[0]:res.data;LS.set(L('remver',k),row.version);LS.set(L('remj',k),rj);return true}
-async function bajarRem(k,forzar){if(!esAdm()){try{localStorage.removeItem(L('remj',k));localStorage.removeItem(L('remver',k))}catch(e){}return}
- let res;try{res=await sb.from('remuneraciones').select('data,version').eq('empresa_id',k).maybeSingle()}catch(e){res={error:e}}
+async function bajarRem(k,forzar,pre){if(!esAdm()){try{localStorage.removeItem(L('remj',k));localStorage.removeItem(L('remver',k))}catch(e){}return}
+ const res=await(pre||pedir(()=>sb.from('remuneraciones').select('data,version').eq('empresa_id',k).maybeSingle()));
  if(res.error||!res.data||NEMP!==k)return;if(!forzar&&res.data.version===(+LS.get(L('remver',k))||0))return;
  LS.set(L('remj',k),JSON.stringify(res.data.data));LS.set(L('remver',k),res.data.version);Object.assign(S,res.data.data);save0();if(READY)render()}
 
@@ -3069,8 +3069,15 @@ function aplicar(data,conserva){const antes=S;const rl=esAdm()&&LS.get(L('remj')
 async function conflicto(k,j){const c=LS.set(L('copia',k),j);LS.set(L('dirty',k),'0');await pull(true);
  toast('w','Otra persona del equipo guardó cambios al mismo tiempo. Ves su versión'+(c?', y tu último cambio quedó como copia en «Guardado en línea».':': vuelve a hacer tu último cambio.'))}
 let APLI='';
-async function pull(forzar,vivo){const k=NEMP;if(!k)return;pulled=k;setE('sync');let res;
- try{res=await sb.from('datos').select('data,version,updated_at,updated_by').eq('empresa_id',k).maybeSingle()}catch(e){res={error:e}}
+/* consulta que no lanza errores: así se puede pedir antes y leer el resultado después */
+const pedir=async f=>{try{return await f()}catch(e){return{error:e}}};
+/* si este navegador ya tiene una versión, los datos completos solo bajan cuando en línea hay otra */
+const pedirDatos=(k,ver)=>pedir(()=>{let q=sb.from('datos').select('data,version,updated_at,updated_by').eq('empresa_id',k);if(ver)q=q.neq('version',ver);return q.maybeSingle()});
+/* pre: datos que ya se pidieron al entrar ({ver, datos, rem}) */
+async function pull(forzar,vivo,pre){const k=NEMP;if(!k)return;pulled=k;setE('sync');const pv=pre?pre.ver:forzar?0:verDe(k);let res=await(pre?pre.datos:pedirDatos(k,pv));
+ /* mientras llegaba la respuesta cambió la versión de aquí (se guardó algo): esa respuesta ya no sirve */
+ if(NEMP===k&&!forzar&&!res.error&&verDe(k)!==pv)return pull(forzar,vivo);
+ if(!res.error&&!res.data&&pv)res={data:{version:pv}};
  if(NEMP!==k)return;
  if(res.error||!res.data){lastErr=res.error?(res.error.message||String(res.error)):'no se encontró la empresa';pulled='';setE('err');return}
  const r=res.data,ver=verDe(k),dirty=LS.get(L('dirty',k))==='1'&&!!local(k);
@@ -3078,26 +3085,34 @@ async function pull(forzar,vivo){const k=NEMP;if(!k)return;pulled=k;setE('sync')
  if(r.version===ver&&!forzar){if(dirty)await upload(k,local(k));else setE('ok');APLI=k;return}
  if(dirty&&!forzar&&ver){const c=LS.set(L('copia',k),local(k));toast('w','Había cambios en este navegador que no alcanzaron a guardarse y otra persona guardó después. Ves la versión en línea'+(c?', y la tuya quedó como copia en «Guardado en línea».':': vuelve a hacer tus últimos cambios.'))}
  else if(vivo){const q=EQ.miembros.find(x=>x.user_id===r.updated_by);toast('i',`${q?(q.nombre||q.email):'Otra persona del equipo'} guardó cambios. Ya los ves aquí.`)}
- aplicar(r.data,!forzar&&APLI===k);APLI=k;LS.set(L('ver',k),r.version);LS.set(L('sync',k),r.updated_at);LS.set(L('dirty',k),'0');setE('ok');await bajarRem(k)}
+ aplicar(r.data,!forzar&&APLI===k);APLI=k;LS.set(L('ver',k),r.version);LS.set(L('sync',k),r.updated_at);LS.set(L('dirty',k),'0');setE('ok');await bajarRem(k,false,pre&&pre.rem)}
 
 /* al entrar: acepta invitaciones, trae los datos de la versión anterior y elige la empresa */
 function entrar(){if(!entrando)entrando=entrar0().finally(()=>{entrando=null});return entrando}
-async function entrar0(){setE('sync');const r=await sb.rpc('iniciar_cuenta',{p_vacio:vacio('Mi empresa')});
+async function entrar0(){setE('sync');
+ /* iniciar_cuenta devuelve en cuántas empresas está la persona: si la lista pedida a la vez trae otra cantidad, se pide de nuevo */
+ const eq=pedirEquipo(),r=await pedir(()=>sb.rpc('iniciar_cuenta',{p_vacio:vacio('Mi empresa')}));
  if(r.error){lastErr=r.error.message;setE('err');return}
- if(!await cargarEquipo())return;
+ const [m]=await eq;if(!await cargarEquipo(!m.error&&m.data&&m.data.length===r.data?eq:null))return;
  if(!EQ.empresas.some(e=>e.id===NEMP))NEMP=EQ.empresas[0].id;LS.set(PFX+'nemp',NEMP);
- await cargarMiembros();pulled='';load0();await pull();suscribir();setTimeout(dteTimbrar,0);if(!LS.get(PFX+'tour')&&!document.getElementById('nubev'))setTimeout(()=>tour(0),500)}
-async function cargarEquipo(){const r=await sb.from('miembros').select('empresa_id,rol,empresas(nombre,plan,prueba_hasta,pagado_hasta,created_at)').eq('user_id',user.id);
+ const k=NEMP,ver=verDe(k),adm=EQ.empresas.find(e=>e.id===k).rol==='admin';
+ const pre={ver,datos:pedirDatos(k,ver),rem:adm&&!ver?pedir(()=>sb.from('remuneraciones').select('data,version').eq('empresa_id',k).maybeSingle()):null};
+ await cargarMiembros(adm);pulled='';load0();await pull(false,false,NEMP===k?pre:null);suscribir();setTimeout(dteTimbrar,0);if(!LS.get(PFX+'tour')&&!document.getElementById('nubev'))setTimeout(()=>tour(0),500)}
+const pedirEquipo=()=>Promise.all([pedir(()=>sb.from('miembros').select('empresa_id,rol,empresas(nombre,plan,prueba_hasta,pagado_hasta,created_at)').eq('user_id',user.id)),
+ pedir(()=>sb.from('duenos').select('user_id').eq('user_id',user.id)),pedir(()=>sb.from('ajustes').select('valor').eq('clave','pago'))]);
+async function cargarEquipo(pre){const [r,d,a]=await(pre||pedirEquipo());
  if(r.error||!r.data||!r.data.length){lastErr=r.error?r.error.message:'sin empresa';setE('err');return false}
  EQ.empresas=r.data.map(x=>({id:x.empresa_id,nombre:x.empresas&&x.empresas.nombre||'Empresa',rol:x.rol,plan:x.empresas&&x.empresas.plan||'empresa',prueba_hasta:x.empresas&&x.empresas.prueba_hasta,pagado_hasta:x.empresas&&x.empresas.pagado_hasta,creada:x.empresas&&x.empresas.created_at})).sort((a,b)=>a.nombre.localeCompare(b.nombre));
- const [d,a]=await Promise.all([sb.from('duenos').select('user_id').eq('user_id',user.id),sb.from('ajustes').select('valor').eq('clave','pago')]);EQ.dueno=!!(d.data&&d.data.length);EQ.pago=a.data&&a.data[0]?a.data[0].valor:'';
+ EQ.dueno=!!(d.data&&d.data.length);EQ.pago=a.data&&a.data[0]?a.data[0].valor:'';
  aplicarPlan();return true}
 /* el plan de la empresa activa lo decide el servidor, no el navegador */
 function aplicarPlan(){const e=EQ.empresas.find(x=>x.id===NEMP);if(e&&e.plan&&PL.includes(e.plan))PLAN=e.plan}
-async function cargarMiembros(){if(!NEMP||!user)return;const r=await sb.from('miembros').select('user_id,email,nombre,rol').eq('empresa_id',NEMP).order('created_at');
+const pedirInv=()=>Promise.all([sb.from('invitaciones').select('email,rol,created_at').eq('empresa_id',NEMP).order('created_at'),sb.from('solicitudes').select('plan,created_at').eq('empresa_id',NEMP).eq('atendida',false)].map(q=>pedir(()=>q)));
+/* adm: ya se sabe que es administrador, así que las invitaciones se piden a la vez */
+async function cargarMiembros(adm=esAdm()){if(!NEMP||!user)return;const inv=adm?pedirInv():null,r=await pedir(()=>sb.from('miembros').select('user_id,email,nombre,rol').eq('empresa_id',NEMP).order('created_at'));
  if(r.error)return;EQ.miembros=r.data||[];EQ.yo=EQ.miembros.find(x=>x.user_id===user.id)||null;
  if(!EQ.yo){toast('w','Ya no eres parte de esta empresa.');borrarLocal(NEMP);ENMEM='';NEMP='';LS.set(PFX+'nemp','');return entrar()}
- EQ.inv=[];EQ.solic=[];if(EQ.yo.rol==='admin'){const [i,so]=await Promise.all([sb.from('invitaciones').select('email,rol,created_at').eq('empresa_id',NEMP).order('created_at'),sb.from('solicitudes').select('plan,created_at').eq('empresa_id',NEMP).eq('atendida',false)]);EQ.inv=i.data||[];EQ.solic=so.data||[]}
+ EQ.inv=[];EQ.solic=[];if(EQ.yo.rol==='admin'){const [i,so]=await(inv||pedirInv());EQ.inv=i.data||[];EQ.solic=so.data||[]}
  aplicarPlan();
  if(ui.minom&&!ui.minom.n)ui.minom.n=EQ.yo.nombre||'';if(S){prep();if(READY){dlQ();render()}}}
 /* cambios en vivo de otras personas del equipo */

@@ -23,24 +23,25 @@ function copiaConGancho() {
 function servir() {
   return new Promise(ok => {
     const srv = http.createServer((req, res) => {
-      const u = decodeURIComponent(req.url.split('?')[0].split('#')[0]).replace(/^\/+/, '') || 'app.html', lib = /^lib\/[\w.-]+$/.test(u);
+      const u = decodeURIComponent(req.url.split('?')[0].split('#')[0]).replace(/^\/+/, '') || 'app.html', lib = /^(lib|fonts)\/[\w.-]+$/.test(u);
       const f = path.join(lib ? RAIZ : TMP, u);
-      fs.readFile(f, (e, d) => { if (e) { res.writeHead(404); res.end(); return } res.writeHead(200, { 'Content-Type': lib ? 'text/javascript' : 'text/html; charset=utf-8' }); res.end(d) });
+      fs.readFile(f, (e, d) => { if (e) { res.writeHead(404); res.end(); return } res.writeHead(200, { 'Content-Type': lib ? TIPOS[path.extname(u)] : 'text/html; charset=utf-8' }); res.end(d) });
     });
     srv.listen(0, '127.0.0.1', () => ok(srv));
   });
 }
 
 /* servidor del repositorio tal cual, como Vercel con cleanUrls (/app → app.html), para probar el sitio público */
-const TIPOS = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.png': 'image/png', '.webmanifest': 'application/manifest+json', '.json': 'application/json' };
+const TIPOS = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.png': 'image/png', '.webmanifest': 'application/manifest+json', '.woff2': 'font/woff2', '.json': 'application/json' };
 function servirRepo(cabeceras) {
   return new Promise(ok => {
     const srv = http.createServer((req, res) => {
       let u = decodeURIComponent(req.url.split('?')[0].split('#')[0]).replace(/^\/+/, '') || 'index.html';
+      if (srv.caida) return req.socket.destroy();
       if (!path.extname(u)) u += '.html';
       const f = path.join(RAIZ, u);
       if (!f.startsWith(RAIZ)) { res.writeHead(403); res.end(); return }
-      fs.readFile(f, (e, d) => { if (e) { res.writeHead(404); res.end(); return } res.writeHead(200, { ...cabeceras, 'Content-Type': TIPOS[path.extname(f)] || 'application/octet-stream' }); res.end(d) });
+      fs.readFile(f, (e, d) => { if (e) { res.writeHead(404); res.end(); return } setTimeout(() => { if (res.destroyed) return; res.writeHead(200, { ...cabeceras, 'Content-Type': TIPOS[path.extname(f)] || 'application/octet-stream' }); res.end(d) }, srv.demora || 0) });
     });
     srv.listen(0, '127.0.0.1', () => ok(srv));
   });
@@ -123,11 +124,18 @@ async function segundaVisita(b) {
   prueba('Segunda visita: con el service worker activo se puede entrar a la cuenta', v.sw && v.lib === 'function', JSON.stringify(v));
   const mal = await ctx.serviceWorkers()[0].evaluate(async () => {
     const x = []; self.addEventListener('securitypolicyviolation', e => x.push(e.blockedURI));
-    for (const u of ['https://cdn.jsdelivr.net/npm/x', 'https://fonts.googleapis.com/x', 'https://fonts.gstatic.com/x']) await fetch(u, { mode: 'no-cors' }).catch(() => {});
+    for (const u of ['https://cdn.jsdelivr.net/npm/x', 'https://cdn.jsdelivr.net/npm/y']) await fetch(u, { mode: 'no-cors' }).catch(() => {});
     await new Promise(r => setTimeout(r, 200)); return x;
   });
-  prueba('Segunda visita: la política de seguridad no bloquea librerías ni tipografías', !mal.length, mal.join(', '));
-  await ctx.close(); srv.close();
+  prueba('Segunda visita: la política de seguridad no bloquea las librerías', !mal.length, mal.join(', '));
+  const letra = await p.evaluate(async () => { await document.fonts.ready; return { ok: [...document.fonts].some(f => f.family.includes('Archivo') && f.status === 'loaded'), fuera: performance.getEntriesByType('resource').map(r => r.name).filter(u => !u.startsWith(location.origin)) } });
+  prueba('Segunda visita: las tipografías salen del propio sitio y abrir la app no pide nada a otros servidores', letra.ok && !letra.fuera.length, JSON.stringify(letra));
+  // red muy lenta: se abre la copia guardada en vez de dejar la pantalla en blanco; la versión nueva queda para la próxima
+  srv.demora = 6000; const t0 = Date.now(); await p.goto(base + '/app', { waitUntil: 'commit' }); await p.waitForSelector('#abajo', { state: 'attached' }); const t = Date.now() - t0;
+  prueba('Red lenta: la app abre con la copia guardada sin esperar a la red', t > 1500 && t < 4500, t + ' ms');
+  srv.demora = 0; srv.caida = true; await p.goto(base + '/app'); const sinRed = await p.evaluate(() => !!document.getElementById('abajo'));
+  prueba('Sin conexión: la app abre igual', sinRed);
+  await ctx.close(); srv.closeAllConnections(); srv.close();
 }
 async function sitio(b) {
   await segundaVisita(b);
@@ -748,17 +756,17 @@ async function nube(b, base) {
     const ctx = await b.newContext({ viewport: { width: 1280, height: 900 } }); await ctx.route(/jsdelivr|googleapis|gstatic/, r => r.abort());
     const p = await ctx.newPage(), errs = []; p.on('pageerror', e => errs.push(e.message)); p.on('dialog', d => d.accept());
     await ctx.exposeFunction('__rpc', (n, a) => {
-      if (n === 'iniciar_cuenta') { if (!db.data) db.data = a.p_vacio; return null }
+      if (n === 'iniciar_cuenta') { if (!db.data) db.data = a.p_vacio; return 1 }
       if (n !== 'guardar_datos') return null;
       if (db.cae) return { __err: { message: 'sin conexión' } };
       if (a.p_version !== db.version) return { __err: { code: 'RU409', message: 'conflicto' } };
       db.version++; db.data = a.p_data; db.ups++; return [{ version: db.version, updated_at: '2026-12-29T10:00:00Z' }];
     });
-    await ctx.exposeFunction('__sel', t => t === 'datos' ? { data: db.data, version: db.version, updated_at: '2026-12-29T10:00:00Z', updated_by: 'u2' } : t === 'remuneraciones' ? { data: { trab: [{ id: 1, n: 'Trabajador Reservado', rut: '11111111-1', fi: '2024-01-01', base: 777777, con: 'ind', afp: 'uno', sal: 'fonasa', aus: [] }], liq: {}, remT: null }, version: 3 } : null);
+    await ctx.exposeFunction('__sel', (t, ya) => t === 'datos' ? ya === db.version ? null : (db.bajadas = (db.bajadas || 0) + 1, { data: db.data, version: db.version, updated_at: '2026-12-29T10:00:00Z', updated_by: 'u2' }) : t === 'remuneraciones' ? { data: { trab: [{ id: 1, n: 'Trabajador Reservado', rut: '11111111-1', fi: '2024-01-01', base: 777777, con: 'ind', afp: 'uno', sal: 'fonasa', aus: [] }], liq: {}, remT: null }, version: 3 } : null);
     await ctx.addInitScript(prev => {
       if (!localStorage.getItem('__ya')) { localStorage.setItem('__ya', '1'); localStorage.setItem('ruta-v4-auth', '1'); localStorage.setItem('ruta-v4-tour', '1'); for (const k in prev) localStorage.setItem(k, prev[k]) }
       const rows = t => t === 'miembros' ? [{ empresa_id: 'e1', user_id: 'u1', email: 'a@b.cl', nombre: 'Ana', rol: 'admin', empresas: { nombre: 'Mi empresa', plan: 'corporativo', prueba_hasta: '2099-01-10', created_at: '2026-12-28' } }, { empresa_id: 'e1', user_id: 'u2', email: 'c@d.cl', nombre: 'Beto', rol: 'bodega' }].slice(0, 2) : [];
-      const q = t => { const o = {}; let una = 0; for (const k of ['select', 'eq', 'order', 'update', 'insert', 'delete']) o[k] = a => { if (k === 'select' && /empresas\(/.test(a || '')) una = 1; return o }; o.maybeSingle = async () => ({ data: await __sel(t) }); o.then = (f, g) => Promise.resolve({ data: una ? rows(t).slice(0, 1) : rows(t) }).then(f, g); return o };
+      const q = t => { const o = {}; let una = 0; for (const k of ['select', 'eq', 'order', 'update', 'insert', 'delete']) o[k] = a => { if (k === 'select' && /empresas\(/.test(a || '')) una = 1; return o }; let ya; o.neq = (c, v) => { ya = v; return o }; o.maybeSingle = async () => ({ data: await __sel(t, ya) }); o.then = (f, g) => Promise.resolve({ data: una ? rows(t).slice(0, 1) : rows(t) }).then(f, g); return o };
       const ch = { on: (e, c, f) => { window.__vivo = f; return ch }, subscribe: () => ch };
       const mk = { createClient: () => ({ auth: { onAuthStateChange(f) { window.__auth = f; setTimeout(() => f('INITIAL_SESSION', { user: { id: 'u1', email: 'a@b.cl' } }), 50) }, signOut: async () => { window.__auth('SIGNED_OUT', null); return {} } }, rpc: async (n, a) => { const r = await __rpc(n, a); return r && r.__err ? { error: r.__err } : { data: r } }, from: q, channel: () => ch, removeChannel() {}, functions: { invoke: async () => ({ data: {} }) } }) };
       Object.defineProperty(window, 'supabase', { get: () => mk, set() {} });
@@ -773,6 +781,10 @@ async function nube(b, base) {
   await p.evaluate(() => { window.__t.S.alm['0001'] = window.__t.S.alm['0001'] || 'Central' });
   const ok0 = await guarda(p, 'Producto uno');
   prueba('En línea: un producto nuevo llega al servidor', ok0 && db.data.mats.some(m => m.d === 'Producto uno'), await chip(p));
+
+  // volver a la app sin cambios en línea no descarga los datos otra vez
+  const baj = db.bajadas; await p.evaluate(() => { Object.defineProperty(document, 'visibilityState', { get: () => 'visible', configurable: true }); document.dispatchEvent(new Event('visibilitychange')) }); await p.waitForTimeout(400);
+  prueba('Volver a la app: si nadie cambió nada, no se descargan los datos de nuevo', db.bajadas === baj && /Guardado en línea/.test(await chip(p)), `${baj} → ${db.bajadas}`);
 
   // 7. llega un cambio del equipo mientras se escribe
   await p.evaluate(() => { const T = window.__t; T.go('nuevo-producto'); T.ui.prod.d = 'A medio escribir'; T.ui.pick = { 800: { 1: 3 } }; T.ui.pickS = { '800|1': 1 }; T.ui.ncl = { n: 'Cliente a medias' } });
