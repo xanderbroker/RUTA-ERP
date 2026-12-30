@@ -24,42 +24,59 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     env:
-      SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+      CLAVE_BD: ${{ secrets.SUPABASE_DB_PASSWORD }}
       AGE_PUBLICA: ${{ vars.RESPALDO_AGE_PUBLICA }}
+      PROYECTO: npqdbpltdwmtoojoomlx # es público: está en app.html
+      IMAGEN: postgres:17
     steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
       - name: Revisar configuración
         run: |
+          # al pegar desde el teléfono se cuela a veces un espacio o un salto de línea
+          CLAVE_BD=$(tr -d '[:space:]' <<< "$CLAVE_BD"); AGE_PUBLICA=$(tr -d '[:space:]' <<< "$AGE_PUBLICA")
           falta=0
-          [ -n "$SUPABASE_DB_URL" ] || { echo "::error::Falta el secreto SUPABASE_DB_URL (ver docs/respaldos.md)"; falta=1; }
-          [ -n "$AGE_PUBLICA" ] || { echo "::error::Falta la variable RESPALDO_AGE_PUBLICA con la clave pública age (ver docs/respaldos.md)"; falta=1; }
+          [ -n "$CLAVE_BD" ] || { echo "::error::Falta el secreto SUPABASE_DB_PASSWORD (ver docs/respaldos.md)"; falta=1; }
+          [ -n "$AGE_PUBLICA" ] || { echo "::error::Falta la variable RESPALDO_AGE_PUBLICA con la clave pública (ver docs/respaldos.md)"; falta=1; }
           case "$AGE_PUBLICA" in
+            AGE-SECRET*) echo "::error::RESPALDO_AGE_PUBLICA tiene la clave PRIVADA. Bórrala, crea un par nuevo y pon la pública (empieza con age1)"; falta=1;;
             ""|age1*) ;;
-            *) echo "::error::RESPALDO_AGE_PUBLICA no parece una clave pública age (debe empezar con age1)"; falta=1;;
+            *) echo "::error::RESPALDO_AGE_PUBLICA no parece una clave pública (debe empezar con age1)"; falta=1;;
           esac
           exit $falta
 
       - name: Instalar age
         run: sudo apt-get update && sudo apt-get install -y age
 
+      - name: Conectar con la base de datos
+        run: |
+          set -euo pipefail
+          docker pull -q "$IMAGEN"
+          # la contraseña va en un archivo y no en la línea de comandos. El servidor de conexiones es uno de estos dos
+          printf 'PGPASSWORD=%s\nPGUSER=postgres.%s\nPGDATABASE=postgres\nPGPORT=5432\nPGSSLMODE=require\nPGCONNECT_TIMEOUT=20\n' "$(tr -d '[:space:]' <<< "$CLAVE_BD")" "$PROYECTO" > "$RUNNER_TEMP/pg.env"
+          for h in aws-1-sa-east-1 aws-0-sa-east-1; do
+            if docker run --rm --env-file "$RUNNER_TEMP/pg.env" -e "PGHOST=$h.pooler.supabase.com" "$IMAGEN" psql -XAtq -c 'select 1' >/dev/null 2>"$RUNNER_TEMP/$h.txt"; then
+              echo "PGHOST=$h.pooler.supabase.com" >> "$RUNNER_TEMP/pg.env"; echo "Conectado"; exit 0
+            fi
+          done
+          if grep -qi "password authentication failed" "$RUNNER_TEMP"/aws-*.txt; then echo "::error::La contraseña de SUPABASE_DB_PASSWORD no es la de la base de datos"
+          else echo "::error::No se pudo conectar con la base de datos"; cat "$RUNNER_TEMP"/aws-*.txt; fi
+          exit 1
+
       - name: Volcar la base de datos
         run: |
           set -euo pipefail
-          mkdir -p salida
           f=ruta-$(date -u +%Y-%m-%dT%H%MZ)
           echo "NOMBRE=$f" >> "$GITHUB_ENV"
-          # esquemas propios (estructura, permisos y datos) y las cuentas de usuario (solo datos)
-          docker run --rm -e PGURL="$SUPABASE_DB_URL" -v "$PWD/salida:/salida" postgres:17 bash -c '
-            set -euo pipefail
-            pg_dump "$PGURL" --schema=public --schema=privado --no-owner -f /salida/esquemas.sql
-            pg_dump "$PGURL" --data-only --table=auth.users --table=auth.identities -f /salida/auth.sql
-          '
-          # comprobar que trae lo esencial antes de guardarlo
-          grep -q "CREATE TABLE public.datos" salida/esquemas.sql || { echo "::error::El volcado no trae la tabla public.datos"; exit 1; }
-          grep -q "COPY auth.users" salida/auth.sql || { echo "::error::El volcado no trae auth.users"; exit 1; }
+          mkdir salida
+          docker run --rm --env-file "$RUNNER_TEMP/pg.env" -v "$PWD/salida:/salida" -v "$PWD/.github/respaldo:/r:ro" "$IMAGEN" bash /r/volcar.sh /salida
+          sudo chown -R "$(id -u)" salida
           tar -czf "$f.tar.gz" -C salida .
           # cifrado asimétrico: solo la clave privada (offline, del dueño) puede abrirlo
-          age -r "$AGE_PUBLICA" -o "$f.tar.gz.age" "$f.tar.gz"
-          rm -rf salida "$f.tar.gz"
+          age -r "$(tr -d '[:space:]' <<< "$AGE_PUBLICA")" -o "$f.tar.gz.age" "$f.tar.gz"
+          rm -rf salida "$f.tar.gz" "$RUNNER_TEMP/pg.env"
           ls -l "$f.tar.gz.age"
 
       - name: Guardar el respaldo cifrado (30 días)

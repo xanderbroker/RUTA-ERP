@@ -2,7 +2,25 @@
 -- Solo DDL: funciones, tablas, RLS, triggers y grants. Sin datos ni secretos.
 -- Fuente de referencia para auditar/reconstruir; las migraciones por fecha aplican los cambios encima.
 
+-- Se puede cargar completo en una base que ya tenga auth.users y los roles de Supabase (lo hace tests/respaldo.sh).
+create schema if not exists privado;
+set check_function_bodies = off;
+
 -- == TABLAS ==
+create table public.empresas (
+  id uuid default gen_random_uuid() not null,
+  nombre text not null,
+  creada_por uuid,
+  created_at timestamp with time zone default now() not null,
+  plan text default 'empresa'::text not null,
+  prueba_hasta timestamp with time zone default (now() + '14 days'::interval) not null,
+  pagado_hasta timestamp with time zone,
+  PRIMARY KEY (id),
+  FOREIGN KEY (creada_por) REFERENCES auth.users(id) ON DELETE SET NULL,
+  CHECK ((plan = ANY (ARRAY['basico'::text, 'pro'::text, 'empresa'::text, 'corporativo'::text]))),
+  CHECK (((char_length(nombre) >= 1) AND (char_length(nombre) <= 80)))
+);
+
 create table public.ajustes (
   clave text not null,
   valor text not null,
@@ -60,20 +78,6 @@ create table public.duenos (
   user_id uuid not null,
   PRIMARY KEY (user_id),
   FOREIGN KEY (user_id) REFERENCES auth.users(id) ON DELETE CASCADE
-);
-
-create table public.empresas (
-  id uuid default gen_random_uuid() not null,
-  nombre text not null,
-  creada_por uuid,
-  created_at timestamp with time zone default now() not null,
-  plan text default 'empresa'::text not null,
-  prueba_hasta timestamp with time zone default (now() + '14 days'::interval) not null,
-  pagado_hasta timestamp with time zone,
-  PRIMARY KEY (id),
-  FOREIGN KEY (creada_por) REFERENCES auth.users(id) ON DELETE SET NULL,
-  CHECK ((plan = ANY (ARRAY['basico'::text, 'pro'::text, 'empresa'::text, 'corporativo'::text]))),
-  CHECK (((char_length(nombre) >= 1) AND (char_length(nombre) <= 80)))
 );
 
 create table public.folios (
@@ -711,30 +715,31 @@ alter table public.miembros enable row level security;
 alter table public.remuneraciones enable row level security;
 alter table public.ruta_datos enable row level security;
 alter table public.solicitudes enable row level security;
-create policy 'leer ajustes' on public.ajustes as PERMISSIVE for SELECT to authenticated using (true);
-create policy 'miembros ven sus rangos de folios' on public.caf_llaves as PERMISSIVE for SELECT to authenticated using (privado.es_miembro(empresa_id));
-create policy 'miembros leen datos' on public.datos as PERMISSIVE for SELECT to authenticated using (privado.es_miembro(empresa_id));
-create policy 'miembros guardan dte' on public.dte_xml as PERMISSIVE for INSERT to authenticated with check ((privado.es_miembro(empresa_id) AND (created_by = ( SELECT auth.uid() AS uid))));
-create policy 'miembros leen sus dte' on public.dte_xml as PERMISSIVE for SELECT to authenticated using (privado.es_miembro(empresa_id));
-create policy 'me veo como dueno' on public.duenos as PERMISSIVE for SELECT to authenticated using ((user_id = ( SELECT auth.uid() AS uid)));
-create policy 'admin renombra' on public.empresas as PERMISSIVE for UPDATE to authenticated using (privado.es_admin(id)) with check (privado.es_admin(id));
-create policy 'ver mis empresas' on public.empresas as PERMISSIVE for SELECT to authenticated using (privado.es_miembro(id));
-create policy 'miembros ven sus folios' on public.folios as PERMISSIVE for SELECT to authenticated using (privado.es_miembro(empresa_id));
-create policy 'admin cancela invitacion' on public.invitaciones as PERMISSIVE for DELETE to authenticated using (privado.es_admin(empresa_id));
-create policy 'admin invita' on public.invitaciones as PERMISSIVE for INSERT to authenticated with check ((privado.es_admin(empresa_id) AND (invitado_por = ( SELECT auth.uid() AS uid))));
-create policy 'admin ve invitaciones' on public.invitaciones as PERMISSIVE for SELECT to authenticated using (privado.es_admin(empresa_id));
-create policy 'admin cambia rol' on public.miembros as PERMISSIVE for UPDATE to authenticated using (privado.es_admin(empresa_id)) with check (privado.es_admin(empresa_id));
-create policy 'admin quita a otros' on public.miembros as PERMISSIVE for DELETE to authenticated using ((privado.es_admin(empresa_id) AND (user_id <> ( SELECT auth.uid() AS uid))));
-create policy 'ver miembros de mi empresa' on public.miembros as PERMISSIVE for SELECT to authenticated using (privado.es_miembro(empresa_id));
-create policy 'solo admin lee remuneraciones' on public.remuneraciones as PERMISSIVE for SELECT to authenticated using (privado.es_admin(empresa_id));
-create policy 'borrar mis datos' on public.ruta_datos as PERMISSIVE for DELETE to authenticated using ((( SELECT auth.uid() AS uid) = user_id));
-create policy 'crear mis datos' on public.ruta_datos as PERMISSIVE for INSERT to authenticated with check ((( SELECT auth.uid() AS uid) = user_id));
-create policy 'editar mis datos' on public.ruta_datos as PERMISSIVE for UPDATE to authenticated using ((( SELECT auth.uid() AS uid) = user_id)) with check ((( SELECT auth.uid() AS uid) = user_id));
-create policy 'ver mis datos' on public.ruta_datos as PERMISSIVE for SELECT to authenticated using ((( SELECT auth.uid() AS uid) = user_id));
-create policy 'admin pide plan' on public.solicitudes as PERMISSIVE for INSERT to authenticated with check ((privado.es_admin(empresa_id) AND (user_id = ( SELECT auth.uid() AS uid)) AND (atendida = false)));
-create policy 'admin ve sus solicitudes' on public.solicitudes as PERMISSIVE for SELECT to authenticated using (privado.es_admin(empresa_id));
+create policy "leer ajustes" on public.ajustes as PERMISSIVE for SELECT to authenticated using (true);
+create policy "miembros ven sus rangos de folios" on public.caf_llaves as PERMISSIVE for SELECT to authenticated using (privado.es_miembro(empresa_id));
+create policy "miembros leen datos" on public.datos as PERMISSIVE for SELECT to authenticated using (privado.es_miembro(empresa_id));
+create policy "miembros guardan dte" on public.dte_xml as PERMISSIVE for INSERT to authenticated with check ((privado.es_miembro(empresa_id) AND (created_by = ( SELECT auth.uid() AS uid))));
+create policy "miembros leen sus dte" on public.dte_xml as PERMISSIVE for SELECT to authenticated using (privado.es_miembro(empresa_id));
+create policy "me veo como dueno" on public.duenos as PERMISSIVE for SELECT to authenticated using ((user_id = ( SELECT auth.uid() AS uid)));
+create policy "admin renombra" on public.empresas as PERMISSIVE for UPDATE to authenticated using (privado.es_admin(id)) with check (privado.es_admin(id));
+create policy "ver mis empresas" on public.empresas as PERMISSIVE for SELECT to authenticated using (privado.es_miembro(id));
+create policy "miembros ven sus folios" on public.folios as PERMISSIVE for SELECT to authenticated using (privado.es_miembro(empresa_id));
+create policy "admin cancela invitacion" on public.invitaciones as PERMISSIVE for DELETE to authenticated using (privado.es_admin(empresa_id));
+create policy "admin invita" on public.invitaciones as PERMISSIVE for INSERT to authenticated with check ((privado.es_admin(empresa_id) AND (invitado_por = ( SELECT auth.uid() AS uid))));
+create policy "admin ve invitaciones" on public.invitaciones as PERMISSIVE for SELECT to authenticated using (privado.es_admin(empresa_id));
+create policy "admin cambia rol" on public.miembros as PERMISSIVE for UPDATE to authenticated using (privado.es_admin(empresa_id)) with check (privado.es_admin(empresa_id));
+create policy "admin quita a otros" on public.miembros as PERMISSIVE for DELETE to authenticated using ((privado.es_admin(empresa_id) AND (user_id <> ( SELECT auth.uid() AS uid))));
+create policy "ver miembros de mi empresa" on public.miembros as PERMISSIVE for SELECT to authenticated using (privado.es_miembro(empresa_id));
+create policy "solo admin lee remuneraciones" on public.remuneraciones as PERMISSIVE for SELECT to authenticated using (privado.es_admin(empresa_id));
+create policy "borrar mis datos" on public.ruta_datos as PERMISSIVE for DELETE to authenticated using ((( SELECT auth.uid() AS uid) = user_id));
+create policy "crear mis datos" on public.ruta_datos as PERMISSIVE for INSERT to authenticated with check ((( SELECT auth.uid() AS uid) = user_id));
+create policy "editar mis datos" on public.ruta_datos as PERMISSIVE for UPDATE to authenticated using ((( SELECT auth.uid() AS uid) = user_id)) with check ((( SELECT auth.uid() AS uid) = user_id));
+create policy "ver mis datos" on public.ruta_datos as PERMISSIVE for SELECT to authenticated using ((( SELECT auth.uid() AS uid) = user_id));
+create policy "admin pide plan" on public.solicitudes as PERMISSIVE for INSERT to authenticated with check ((privado.es_admin(empresa_id) AND (user_id = ( SELECT auth.uid() AS uid)) AND (atendida = false)));
+create policy "admin ve sus solicitudes" on public.solicitudes as PERMISSIVE for SELECT to authenticated using (privado.es_admin(empresa_id));
 
 -- == GRANTS (anon / authenticated) ==
+grant usage on schema privado to authenticated, service_role;
 grant execute on function public.crear_empresa(p_nombre text, p_data jsonb) to authenticated;
 grant execute on function privado.empresa_activa(e uuid) to authenticated;
 grant execute on function privado.empresa_activa(e uuid) to anon;

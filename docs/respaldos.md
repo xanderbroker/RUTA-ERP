@@ -15,24 +15,26 @@ Para cubrir las dos cosas sin costo, el workflow `.github/workflows/respaldo.yml
 
 ## Configurarlo (una vez)
 
-**1. Crea el par de claves de cifrado (en tu computador, una sola vez):**
+**1. Crea el par de claves de cifrado, una sola vez.** Con [`age`](https://github.com/FiloSottile/age) instalado:
 
 ```bash
 age-keygen -o ruta-respaldo-clave.txt
 ```
 
-Esto imprime la clave **pública** (`Public key: age1…`) y guarda la **privada** en `ruta-respaldo-clave.txt`. Guarda ese archivo fuera de GitHub (un gestor de contraseñas o un lugar seguro). **Sin la clave privada no se puede abrir ningún respaldo, y nadie la puede recuperar.** (En Mac/Linux: `brew install age` o el gestor de paquetes; en Windows, descárgalo de su [página de releases](https://github.com/FiloSottile/age/releases).)
+Muestra la clave **pública** (`Public key: age1…`) y deja la **privada** (`AGE-SECRET-KEY-1…`) en el archivo. Guarda la privada fuera de GitHub, en un gestor de contraseñas. **Sin ella no se puede abrir ningún respaldo, y nadie la puede recuperar.**
 
-**2. Crea un secreto y una variable en GitHub**, en el repositorio → **Settings → Secrets and variables → Actions**:
+**2. Crea una variable y un secreto en GitHub**, en el repositorio → **Settings → Secrets and variables → Actions**:
 
 | Nombre | Dónde | Valor |
 |---|---|---|
-| `SUPABASE_DB_URL` | pestaña **Secrets** → New repository secret | La conexión a la base de datos. En Supabase, abre el proyecto, pulsa **Connect** (arriba), elige **Session pooler** y copia la URI. Tiene la forma `postgresql://postgres.npqdbpltdwmtoojoomlx:[CONTRASEÑA]@aws-…-sa-east-1.pooler.supabase.com:5432/postgres`. Reemplaza `[CONTRASEÑA]` por la contraseña de la base de datos. Si no la recuerdas, se cambia en Project Settings → Database. Usa el *Session pooler*, porque la conexión directa es solo IPv6 y GitHub Actions no la alcanza. |
-| `RESPALDO_AGE_PUBLICA` | pestaña **Variables** → New repository variable | La clave **pública** del paso 1 (empieza con `age1…`). Es pública, no es secreta. |
+| `RESPALDO_AGE_PUBLICA` | pestaña **Variables** → New repository variable | La clave **pública** del paso 1 (empieza con `age1…`). No es secreta. |
+| `SUPABASE_DB_PASSWORD` | pestaña **Secrets** → New repository secret | La contraseña de la base de datos. Si no la recuerdas, se cambia en Supabase, en los ajustes de la base de datos. No es la contraseña con la que entras a Ruta, y la app no la usa. |
+
+El workflow arma el resto de la conexión. Usa el *Session pooler*, porque la conexión directa es solo IPv6 y GitHub Actions no la alcanza.
 
 Después, en **Actions → Respaldo diario → Run workflow**, córrelo una vez a mano y revisa que termine en verde.
 
-Nunca pegues `SUPABASE_DB_URL` ni la clave **privada** en un chat, un issue ni un archivo del repositorio. (La clave pública sí puede ir a la vista.)
+Nunca pegues la contraseña de la base de datos ni la clave **privada** en un chat, un issue ni un archivo del repositorio.
 
 ## Revisar que funciona
 
@@ -49,30 +51,29 @@ Nunca pegues `SUPABASE_DB_URL` ni la clave **privada** en un chat, un issue ni u
    age -d -i ruta-respaldo-clave.txt ruta-AAAA-MM-DDTHHMMZ.tar.gz.age | tar -xzf -
    ```
 
-   Quedan dos archivos: `esquemas.sql` (estructura y datos de Ruta) y `auth.sql` (cuentas de usuario).
+   Quedan cuatro archivos: `esquemas.sql` (estructura y datos de Ruta), `auth.sql` (cuentas de usuario), `envivo.sql` (tablas que avisan cambios en vivo) y `filas.txt` (cuántas filas tenía cada tabla, para comprobar).
 
 ## Restaurar
 
-> **Aún no probado de punta a punta.** Antes de depender de esto, conviene hacer un ensayo una vez en un proyecto de Supabase nuevo y vacío.
+`tests/respaldo.sh` ensaya el ciclo completo con datos inventados sobre PostgreSQL 17: volcar, cifrar, abrir, restaurar y comparar. **Falta ensayarlo en un proyecto real de Supabase**, nuevo y vacío.
 
-Restaura siempre en un proyecto **nuevo**, nunca encima del que está funcionando.
+Restaura siempre en un proyecto **nuevo**, nunca encima del que está funcionando. El script se niega si el proyecto ya tiene datos.
 
-1. Crea un proyecto nuevo en Supabase (plan gratis) y copia su URI de *Session pooler* como arriba.
-2. El volcado trae `CREATE SCHEMA public;`, y ese esquema ya existe en todo proyecto de Supabase. Coméntalo:
-
-   ```bash
-   sed -i 's/^CREATE SCHEMA public;/-- &/' esquemas.sql
-   ```
-
-3. Carga primero las cuentas y después los datos de Ruta. Las tablas de Ruta apuntan a los usuarios.
+1. Crea un proyecto nuevo en Supabase (plan gratis). En **Connect → Session pooler** están el servidor y el usuario.
+2. Con `psql` 17 instalado, abre una terminal en la carpeta del repositorio. Indica la conexión. La contraseña se escribe aparte para que no quede en el historial:
 
    ```bash
-   psql "URI_DEL_PROYECTO_NUEVO" --single-transaction -v ON_ERROR_STOP=1 \
-     -c 'SET session_replication_role = replica' -f auth.sql
-   psql "URI_DEL_PROYECTO_NUEVO" --single-transaction -v ON_ERROR_STOP=1 -f esquemas.sql
+   export PGHOST=aws-…-sa-east-1.pooler.supabase.com PGPORT=5432 PGDATABASE=postgres PGUSER=postgres.ID_DEL_PROYECTO_NUEVO PGSSLMODE=require
+   read -rs PGPASSWORD && export PGPASSWORD
    ```
 
-4. Vuelve a desplegar la función `sii` (`supabase/functions/sii`). Copia los ajustes de Auth del proyecto anterior: confirmación de correo, largo mínimo de contraseña y URLs del sitio.
+3. Restaura, indicando la carpeta donde quedaron los cuatro archivos. Al final compara las filas de cada tabla con las del respaldo:
+
+   ```bash
+   .github/respaldo/restaurar.sh CARPETA
+   ```
+
+4. Vuelve a desplegar las funciones de `supabase/functions` y sus secretos. Copia los ajustes de Auth del proyecto anterior: confirmación de correo, largo mínimo de contraseña y URLs del sitio.
 5. Cambia `SB_URL` y `SB_KEY` en `app.html` por los del proyecto nuevo y publica.
 
 ## Qué no cubre
