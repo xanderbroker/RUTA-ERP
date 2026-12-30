@@ -51,11 +51,11 @@ Nunca pegues la contraseña de la base de datos ni la clave **privada** en un ch
    age -d -i ruta-respaldo-clave.txt ruta-AAAA-MM-DDTHHMMZ.tar.gz.age | tar -xzf -
    ```
 
-   Quedan cuatro archivos: `esquemas.sql` (estructura y datos de Ruta), `auth.sql` (cuentas de usuario), `envivo.sql` (tablas que avisan cambios en vivo) y `filas.txt` (cuántas filas tenía cada tabla, para comprobar).
+   Quedan cinco archivos: `esquemas.sql` (estructura y datos de Ruta), `auth.sql` (cuentas de usuario), `envivo.sql` (tablas que avisan cambios en vivo), `filas.txt` (cuántas filas tenía cada tabla) y `permisos.txt` (qué puede hacer cada rol). Los dos últimos sirven para comprobar la restauración.
 
 ## Restaurar
 
-`tests/respaldo.sh` ensaya el ciclo completo con datos inventados sobre PostgreSQL 17: volcar, cifrar, abrir, restaurar y comparar. **Falta ensayarlo en un proyecto real de Supabase**, nuevo y vacío.
+`tests/respaldo.sh` ensaya el ciclo completo con datos inventados sobre PostgreSQL 17: volcar, cifrar, abrir, restaurar y comparar. El 30 de diciembre de 2026 se ensayó también en un proyecto de Supabase nuevo, con datos inventados: volvieron las filas y los permisos, y un usuario restaurado pudo entrar, ver solo su empresa y guardar. En ese ensayo los pasos se enviaron con otro programa, no con `psql`. Falta abrir y restaurar un respaldo real, porque necesita la clave privada.
 
 Restaura siempre en un proyecto **nuevo**, nunca encima del que está funcionando. El script se niega si el proyecto ya tiene datos.
 
@@ -67,7 +67,7 @@ Restaura siempre en un proyecto **nuevo**, nunca encima del que está funcionand
    read -rs PGPASSWORD && export PGPASSWORD
    ```
 
-3. Restaura, indicando la carpeta donde quedaron los cuatro archivos. Al final compara las filas de cada tabla con las del respaldo:
+3. Restaura, indicando la carpeta donde quedaron los cinco archivos. Al final compara las filas y los permisos con los del respaldo. Si avisa que algo es distinto, no uses ese proyecto:
 
    ```bash
    .github/respaldo/restaurar.sh CARPETA

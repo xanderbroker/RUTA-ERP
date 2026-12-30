@@ -5,6 +5,10 @@
 -- Se puede cargar completo en una base que ya tenga auth.users y los roles de Supabase (lo hace tests/respaldo.sh).
 create schema if not exists privado;
 set check_function_bodies = off;
+-- un proyecto nuevo de Supabase abre a todos lo que se crea; aquí los permisos son solo los de la sección GRANTS
+alter default privileges for role postgres in schema public revoke all on tables from anon, authenticated, service_role;
+alter default privileges for role postgres in schema public revoke all on functions from anon, authenticated, service_role;
+alter default privileges for role postgres in schema public revoke all on sequences from anon, authenticated, service_role;
 
 -- == TABLAS ==
 create table public.empresas (
@@ -740,31 +744,6 @@ create policy "admin ve sus solicitudes" on public.solicitudes as PERMISSIVE for
 
 -- == GRANTS (anon / authenticated) ==
 grant usage on schema privado to authenticated, service_role;
-grant execute on function public.crear_empresa(p_nombre text, p_data jsonb) to authenticated;
-grant execute on function privado.empresa_activa(e uuid) to authenticated;
-grant execute on function privado.empresa_activa(e uuid) to anon;
-grant execute on function privado.es_admin(e uuid) to authenticated;
-grant execute on function privado.es_dueno() to anon;
-grant execute on function privado.es_dueno() to authenticated;
-grant execute on function privado.es_miembro(e uuid) to authenticated;
-grant execute on function public.extender_prueba(p_empresa uuid, p_dias integer) to authenticated;
-grant execute on function public.fijar_ajuste(p_clave text, p_valor text) to authenticated;
-grant execute on function public.fijar_plan(p_empresa uuid, p_plan text, p_meses integer) to authenticated;
-grant execute on function public.guardar_datos(p_empresa uuid, p_data jsonb, p_version bigint) to authenticated;
-grant execute on function public.guardar_remuneraciones(p_empresa uuid, p_data jsonb, p_version bigint) to authenticated;
-grant execute on function public.iniciar_cuenta(p_vacio jsonb) to authenticated;
-grant execute on function public.mi_nombre(p_nombre text) to authenticated;
-grant execute on function privado.mov_fijo(d jsonb) to authenticated;
-grant execute on function privado.mov_fijo(d jsonb) to anon;
-grant execute on function privado.mov_stock(docs jsonb) to authenticated;
-grant execute on function privado.mov_stock(docs jsonb) to anon;
-grant execute on function public.panel_empresas() to authenticated;
-grant execute on function privado.revisar_stock(o jsonb, n jsonb) to anon;
-grant execute on function privado.revisar_stock(o jsonb, n jsonb) to authenticated;
-grant execute on function public.ruta_set_updated_at() to anon;
-grant execute on function public.ruta_set_updated_at() to authenticated;
-grant execute on function privado.sin_llaves(d jsonb) to authenticated;
-grant execute on function privado.sin_llaves(d jsonb) to anon;
 grant SELECT on public.ajustes to authenticated;
 grant SELECT on public.datos to authenticated;
 grant INSERT on public.dte_xml to authenticated;
@@ -791,6 +770,46 @@ grant SELECT on public.solicitudes to authenticated;
 grant update (nombre) on public.empresas to authenticated;
 grant update (rol) on public.miembros to authenticated;
 -- usuario_por_correo: solo service_role (ver migración 2026-12-29-revoca-usuario-por-correo.sql)
-revoke execute on function public.usuario_por_correo(text) from public, anon, authenticated;
-revoke execute on function privado.usuario_por_correo(text) from public, anon, authenticated;
+-- funciones: nadie las ejecuta salvo lo que dice aquí
+revoke all on function privado.dte_fijo(jsonb) from public, anon, authenticated, service_role;
+revoke all on function privado.es_admin(uuid) from public, anon, authenticated, service_role;
+revoke all on function privado.es_miembro(uuid) from public, anon, authenticated, service_role;
+revoke all on function privado.lista(jsonb) from public, anon, authenticated, service_role;
+revoke all on function privado.mats_fijos(jsonb) from public, anon, authenticated, service_role;
+revoke all on function privado.revisar_dte(text, jsonb, jsonb) from public, anon, authenticated, service_role;
+revoke all on function privado.revisar_forma(jsonb, jsonb) from public, anon, authenticated, service_role;
+revoke all on function privado.usuario_por_correo(text) from public, anon, authenticated, service_role;
+revoke all on function public.crear_empresa(text, jsonb) from public, anon, authenticated, service_role;
+revoke all on function public.extender_prueba(uuid, integer) from public, anon, authenticated, service_role;
+revoke all on function public.fijar_ajuste(text, text) from public, anon, authenticated, service_role;
+revoke all on function public.fijar_plan(uuid, text, integer) from public, anon, authenticated, service_role;
+revoke all on function public.folio_libre(uuid, smallint) from public, anon, authenticated, service_role;
+revoke all on function public.guardar_datos(uuid, jsonb, bigint) from public, anon, authenticated, service_role;
+revoke all on function public.guardar_remuneraciones(uuid, jsonb, bigint) from public, anon, authenticated, service_role;
+revoke all on function public.iniciar_cuenta(jsonb) from public, anon, authenticated, service_role;
+revoke all on function public.mi_nombre(text) from public, anon, authenticated, service_role;
+revoke all on function public.miembros_ultimo_admin() from public, anon, authenticated, service_role;
+revoke all on function public.panel_empresas() from public, anon, authenticated, service_role;
+revoke all on function public.reservar_folio(uuid, smallint, bigint, text, uuid) from public, anon, authenticated, service_role;
+revoke all on function public.reservar_folio_doc(uuid, smallint, bigint, text, uuid, text, text, text, text, text) from public, anon, authenticated, service_role;
+revoke all on function public.usuario_por_correo(text) from public, anon, authenticated, service_role;
+grant execute on function public.crear_empresa(text, jsonb) to authenticated, service_role;
+grant execute on function public.extender_prueba(uuid, integer) to authenticated, service_role;
+grant execute on function public.fijar_ajuste(text, text) to authenticated, service_role;
+grant execute on function public.fijar_plan(uuid, text, integer) to authenticated, service_role;
+grant execute on function public.guardar_datos(uuid, jsonb, bigint) to authenticated, service_role;
+grant execute on function public.guardar_remuneraciones(uuid, jsonb, bigint) to authenticated, service_role;
+grant execute on function public.iniciar_cuenta(jsonb) to authenticated, service_role;
+grant execute on function public.mi_nombre(text) to authenticated, service_role;
+grant execute on function public.panel_empresas() to authenticated, service_role;
+grant execute on function privado.es_admin(uuid) to authenticated, service_role;
+grant execute on function privado.es_miembro(uuid) to authenticated, service_role;
+grant execute on function public.folio_libre(uuid, smallint) to service_role;
+grant execute on function public.miembros_ultimo_admin() to service_role;
+grant execute on function privado.usuario_por_correo(text) to service_role;
 grant execute on function public.usuario_por_correo(text) to service_role;
+grant execute on function public.reservar_folio(uuid, smallint, bigint, text, uuid) to service_role;
+grant execute on function public.reservar_folio_doc(uuid, smallint, bigint, text, uuid, text, text, text, text, text) to service_role;
+-- estas las puede ejecutar cualquiera (permiso por defecto de Postgres): privado.empresa_activa(uuid), privado.es_dueno(), privado.mov_fijo(jsonb), privado.mov_stock(jsonb), privado.revisar_stock(jsonb, jsonb), privado.sin_llaves(jsonb), public.ruta_set_updated_at()
+grant execute on function public.ruta_set_updated_at() to anon, authenticated, service_role;
+grant all on all tables in schema public to service_role;

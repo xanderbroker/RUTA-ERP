@@ -15,7 +15,10 @@ select format('select %L, count(*) from %I.%I;', schemaname || '.' || tablename,
 from pg_tables where schemaname in ('public','privado') or (schemaname = 'auth' and tablename in ('users','identities')) order by schemaname, tablename
 \gexec
 SQL
+# huella de permisos y reglas (sin datos), para comparar al restaurar
+psql -XAtq -v ON_ERROR_STOP=1 -o "$S/permisos.txt" -f "$(dirname "$0")/permisos.sql"
 # comprobar que trae lo esencial
 grep -q "CREATE TABLE public.datos" "$S/esquemas.sql" || { echo "::error::El volcado no trae la tabla public.datos"; exit 1; }
 grep -q "COPY auth.users" "$S/auth.sql" || { echo "::error::El volcado no trae auth.users"; exit 1; }
 grep -q "^public.datos|" "$S/filas.txt" || { echo "::error::No se pudieron contar las filas"; exit 1; }
+grep -q "^funcion " "$S/permisos.txt" || { echo "::error::No se pudieron leer los permisos"; exit 1; }
