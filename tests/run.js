@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /* Pruebas de navegador de Ruta ERP (Playwright, sin dependencias nuevas).
    Uso:  node tests/run.js            → todas
-         node tests/run.js humo       → solo las de un grupo (humo | tactil | sitio | remuneraciones | archivos | folios | proveedores | importar | numeros | precios | criticas | nube)
+         node tests/run.js humo       → solo las de un grupo (humo | tactil | sitio | remuneraciones | archivos | folios | proveedores | importar | numeros | precios | metas | criticas | nube)
    Sirve una copia de app.html con un gancho de prueba (window.__t) desde una carpeta temporal:
    el app.html del repositorio no se modifica. Sale con código 1 si alguna prueba falla. */
 const fs = require('fs'), os = require('os'), path = require('path'), http = require('http');
@@ -738,6 +738,48 @@ async function precios(b, base) {
   prueba('Listas de precios sin errores de JavaScript', !errs.length, errs.join(' | ')); await ctx.close();
 }
 
+/* ---------- metas de venta por vendedor ---------- */
+async function metas(b, base) {
+  const { p, ctx, errs } = await abrir(b, base, 390, false, true);
+  const S = (f, a) => p.evaluate(f, a), txt = () => p.evaluate(() => document.querySelector('main').innerText);
+  const ir = async r => { await p.evaluate(r => window.__t.go(r), r); await p.waitForTimeout(60); return txt() };
+  const pesos = n => '$' + Math.round(n).toLocaleString('es-CL'), fila = n => p.locator('#t-mt tbody tr', { hasText: n }).innerText();
+  // lo vendido en noviembre, calculado aparte desde los despachos y los precios de cada pedido
+  const esperado = await S(() => { const S = window.__t.S, o = {}; for (const e of S.en) if (e.sm && e.f.slice(0, 7) === '2026-11') { const v = S.va.find(x => x.n === e.va); for (const q of e.pos) { const k = S.cli[v.cli].ven || '-'; o[k] = (o[k] || 0) + q.q * v.pos.find(x => x.p === q.vp).pr } } return o });
+  await ir('metas'); await p.selectOption('[data-b="mt.mes"]', '2026-11'); await p.waitForTimeout(60);
+  const c = await fila('Camila Rojas'), m = await fila('Matías Soto');
+  prueba('Metas: lo vendido por cada vendedor en un mes calza con sus despachos', esperado.V1 > 0 && esperado.V2 > 0 && c.includes(pesos(esperado.V1)) && m.includes(pesos(esperado.V2)), JSON.stringify(esperado) + ' ' + c.replace(/\s+/g, ' '));
+  prueba('Metas: la comisión del mes sale de lo vendido', c.includes(pesos(esperado.V1 * .02)) && m.includes(pesos(esperado.V2 * .015)));
+  prueba('Metas: un mes cerrado no se puede cambiar', await p.locator('#t-mt [data-x]').count() === 0 && /Cumplida|No cumplida/.test(c));
+  // una devolución descuenta
+  await S(() => { const S = window.__t.S, v = S.va.find(x => S.cli[x.cli].ven === 'V1' && x.pos[0].ent > 0); S.docs.push({ n: 'DEV1', f: '2026-11-30', h: '10:00', u: 'X', txt: '', pos: [{ i: 1, bw: '651', m: v.pos[0].m, a: '0001', q: 1, va: v.n }] }); window.__dev = v.pos[0].pr; window.__t.render() });
+  prueba('Metas: una devolución se descuenta', (await fila('Camila Rojas')).includes(pesos(esperado.V1 - await S(() => window.__dev))));
+  // cambiar la meta de diciembre no toca la de noviembre
+  await p.selectOption('[data-b="mt.mes"]', '2026-12'); await p.waitForTimeout(60); const caja = p.locator('#t-mt [data-x="ven.0.mt.2026-12"]'); await caja.fill('5500000'); await caja.blur(); await p.waitForTimeout(60);
+  const dic = await txt(); await p.selectOption('[data-b="mt.mes"]', '2026-11'); await p.waitForTimeout(60);
+  prueba('Metas: cambiar la de este mes no altera los meses pasados', /de \$8,5 M en diciembre/.test(dic) && (await fila('Camila Rojas')).includes('$4.000.000'), dic.slice(0, 260).replace(/\s+/g, ' '));
+  // la meta sigue vigente el mes siguiente
+  prueba('Metas: la portada muestra el avance del equipo', /Meta de diciembre/.test(await ir('inicio')));
+  // cumplida, atrasada y vendedor sin metas de una versión anterior
+  await S(() => { const T = window.__t, S = T.S; T.ui.mt = { mes: '2026-12' }; S.ven.push({ id: 'V3', n: '<img src=x onerror=window.__xss=1>', com: 0 }); const c = Object.keys(S.cli).find(k => S.cli[k].ven === 'V1'); S.docs.push({ n: 'VTA1', f: '2026-12-02', h: '10:00', u: 'X', txt: '', pos: [{ i: 1, bw: '601', m: '100001', a: '0001', q: 1000, va: S.va.find(v => v.cli === c).n }] }) });
+  await ir('metas'); const nueva = p.locator('#t-mt [data-x="ven.2.mt.2026-12"]'); await nueva.fill('1000000'); await nueva.blur(); await p.waitForTimeout(60);
+  prueba('Metas: marca la cumplida, la que va bien y la atrasada', /Cumplida/.test(await fila('Camila Rojas')) && /Va bien/.test(await fila('Matías Soto')) && /Atrasada/.test(await fila('<img src=x')), (await txt()).slice(0, 500).replace(/\s+/g, ' '));
+  prueba('Metas: un vendedor sin metas guardadas recibe la primera', await S(() => window.__t.S.ven[2].mt['2026-12'] === 1000000)); prueba('Metas: avisa si un vendedor no tiene clientes', /no tiene clientes asignados/.test(await txt()));
+  // permisos: el servidor rechaza a quien no es administrador si la sección «ven» cambia, así que verla no debe modificarla
+  const como = async r => { await S(r => { const s = document.querySelector('[data-g=who]'); s.value = window.__t.S.users.find(u => u.r === r).u; s.dispatchEvent(new Event('change', { bubbles: true })) }, r); await p.waitForTimeout(60) }, foto = () => S(() => JSON.stringify(window.__t.S.ven));
+  await como('ventas'); const a0 = await foto(); const v = await ir('metas');
+  prueba('Metas: un vendedor las ve y no las puede cambiar', /Camila Rojas/.test(v) && await p.locator('main [data-x],main [data-a=venAdd]').count() === 0 && a0 === await foto());
+  await como('bodega'); const inB = await ir('inicio'), boB = await ir('metas'); prueba('Metas: bodega no las ve', !/Meta de/.test(inB) && !/Camila Rojas/.test(boB)); await como('admin');
+  prueba('Metas: el nombre del vendedor se muestra como texto', !(await S(() => window.__xss)));
+  // sin metas no hay tarjeta en la portada; sin vendedores se ofrece agregar uno
+  await S(() => { for (const v of window.__t.S.ven) delete v.mt }); const sinM = await ir('inicio'), pide = await ir('metas'); await S(() => { window.__t.S.ven = []; });
+  prueba('Metas: sin metas la portada no cambia y la pantalla las pide', !/Meta de/.test(sinM) && /Escribe la meta/.test(pide));
+  await ir('metas'); await p.fill('[data-b="vnn.n"]', 'Ana Torres'); await p.locator('[data-a=venAdd]').click(); await p.waitForTimeout(60);
+  prueba('Metas: se puede agregar el primer vendedor ahí mismo', await S(() => window.__t.S.ven.length === 1) && /Ana Torres/.test(await txt()));
+  await ir('planes'); await p.locator('[data-a=setPlan]', { hasText: 'Básico' }).click(); prueba('Metas: en el plan Básico ofrece el plan Pro', /función es del plan Pro/.test(await ir('metas')));
+  prueba('Metas sin errores de JavaScript', !errs.length, errs.join(' | ')); await ctx.close();
+}
+
 async function criticas(b, base) {
   const { p, ctx, errs } = await abrir(b, base, 1280);
   // 1. confirmar un despacho no le quita lo reservado a otro pedido
@@ -916,7 +958,7 @@ async function nube(b, base) {
   const srv = await servir(), base = 'http://127.0.0.1:' + srv.address().port;
   // el entorno puede tener un proxy de salida: el servidor local se pide directo
   const b = await chromium.launch({ args: ['--proxy-bypass-list=127.0.0.1;localhost'] });
-  const G = { humo, tactil, sitio, remuneraciones, archivos, folios, proveedores, importar, numeros, precios, criticas, nube };
+  const G = { humo, tactil, sitio, remuneraciones, archivos, folios, proveedores, importar, numeros, precios, metas, criticas, nube };
   try {
     for (const [k, f] of Object.entries(G)) if (!GRUPO || GRUPO === k) try { await f(b, base) } catch (e) { prueba(`El grupo «${k}» llega hasta el final`, false, String(e.message).split('\n')[0]) }
   } finally { await b.close(); srv.close(); fs.rmSync(TMP, { recursive: true, force: true }) }
