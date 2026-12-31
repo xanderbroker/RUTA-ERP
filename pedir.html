@@ -1,0 +1,158 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="script-src-attr 'none'; object-src 'none'; frame-src 'none'; base-uri 'none'">
+<meta name="robots" content="noindex, nofollow">
+<meta name="referrer" content="no-referrer">
+<meta name="format-detection" content="telephone=no">
+<title>Haz tu pedido</title>
+<meta property="og:title" content="Haz tu pedido">
+<meta property="og:description" content="Tus productos y tus precios, en un enlace solo para ti.">
+<meta name="theme-color" content="#FFFDF8" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#1D2024" media="(prefers-color-scheme: dark)">
+<link rel="icon" href="/icon-192.png" type="image/png">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<link rel="preload" href="/fonts/archivo-v25.woff2" as="font" type="font/woff2" crossorigin>
+<style>@font-face{font-family:'Archivo';font-weight:400 800;font-display:swap;src:url(/fonts/archivo-v25.woff2) format('woff2');unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}@font-face{font-family:'IBM Plex Mono';font-weight:500;font-display:swap;src:url(/fonts/plexmono-500-v23.woff2) format('woff2');unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}</style>
+<style>
+/* Página donde el cliente de una distribuidora hace su pedido con su enlace privado. Mismos colores y letras que la app. */
+:root{color-scheme:light dark;
+--bg:light-dark(#F3EFE6,#15171A);--card:light-dark(#FFFDF8,#1D2024);--ink:light-dark(#17191C,#ECE7DD);--mut:light-dark(#5E5A52,#A39D92);--line:light-dark(#DDD6C8,#33373D);--fld:light-dark(#A79E8B,#5D636B);
+--onpri:light-dark(#FFFDF8,#15171A);--lnk:light-dark(#A8481A,#EE7A42);--org:light-dark(#D9622B,#EE7A42);--sel:light-dark(#F7E3D6,#3A2619);
+--ok:light-dark(#2D6A3E,#7CC48F);--okb:light-dark(#DDEEDF,#1E3326);--warn:light-dark(#8A5300,#E0B060);--warnb:light-dark(#F6E8CC,#3A2E14);--bad:light-dark(#A8231B,#F08A80);--badb:light-dark(#F5DAD6,#3E1E1B);--inf:light-dark(#2B4C7E,#8FB0E6);--infb:light-dark(#DFE7F3,#1C2A40);
+--num:"IBM Plex Mono",ui-monospace,Menlo,monospace}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.45 "Archivo",system-ui,-apple-system,sans-serif;-webkit-font-smoothing:antialiased;min-height:100vh;min-height:100dvh}
+button,input,textarea{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:3px solid var(--org);outline-offset:2px}
+.w{max-width:640px;margin:auto;padding-inline:max(16px,env(safe-area-inset-left)) max(16px,env(safe-area-inset-right))}
+header{background:var(--card);border-bottom:1px solid var(--line);padding:18px 0 0}header:has(#tabs[hidden]){padding-bottom:16px}
+h1{font-size:23px;line-height:1.15;margin:0;overflow-wrap:anywhere}
+h2{font-size:20px;line-height:1.2;margin:0 0 4px}
+.mut{color:var(--mut)}.sm{font-size:14px}
+header p{margin:3px 0 0}
+.tabs{display:flex;gap:22px;margin-top:12px}
+.tabs button{border:0;background:none;padding:0;min-height:46px;font-weight:600;color:var(--mut);border-bottom:3px solid transparent}
+.tabs [aria-selected=true]{color:var(--ink);border-color:var(--org)}
+main{padding-block:16px calc(120px + env(safe-area-inset-bottom))}
+.in{width:100%;min-height:48px;padding:10px 14px;border:1px solid var(--fld);border-radius:12px;background:var(--card);font-size:16px}
+.in:focus{outline:0;border-color:var(--org);box-shadow:0 0 0 3px var(--sel)}
+.li{list-style:none;margin:14px 0 0;padding:0;background:var(--card);border:1px solid var(--line);border-radius:14px;overflow:hidden}
+.li>li{display:flex;align-items:center;gap:12px;padding:13px 14px;border-top:1px solid var(--line)}
+.li>li:first-child{border-top:0}
+.li>li.on{box-shadow:inset 4px 0 0 var(--org)}
+.li .tx{flex:1}.li strong{display:block;line-height:1.25;overflow-wrap:anywhere}
+.pr{font:500 15px var(--num);font-variant-numeric:tabular-nums;white-space:nowrap}
+.st{display:inline-block;font-size:13px;font-weight:600;padding:2px 8px;border-radius:7px;background:var(--infb);color:var(--inf)}
+.st.ok{background:var(--okb);color:var(--ok)}.st.warn{background:var(--warnb);color:var(--warn)}.st.bad{background:var(--badb);color:var(--bad)}
+.q{flex:none;display:flex;align-items:center;border:1px solid var(--fld);border-radius:12px;overflow:hidden;background:var(--card)}
+.q button{width:44px;height:46px;border:0;background:none;font-size:22px;line-height:1}
+.q button:disabled{color:var(--mut);opacity:.45}
+.q input{width:46px;height:46px;border:0;background:none;text-align:center;font:500 16px var(--num);padding:0}
+.q input:focus{outline:0;background:var(--sel)}
+.q:focus-within{border-color:var(--org)}
+.b{display:inline-flex;align-items:center;justify-content:center;min-height:50px;padding:0 20px;border:1px solid var(--fld);border-radius:12px;background:var(--card);color:var(--ink);font-weight:600;text-decoration:none}
+.b.p{background:var(--ink);border-color:var(--ink);color:var(--onpri)}
+.b.s{min-height:44px;padding:0 14px;font-size:15px}
+.b:disabled{opacity:.55}
+.bar{position:fixed;inset:auto 0 0;background:var(--card);border-top:1px solid var(--line);padding:12px 0 calc(12px + env(safe-area-inset-bottom))}
+.bar .w{display:flex;align-items:center;justify-content:space-between;gap:14px}
+.bar b{display:block;font:500 19px/1.2 var(--num)}
+.tot{margin:14px 0 0;display:grid;gap:6px}.tot div{display:flex;justify-content:space-between;gap:12px}.tot dd,.tot dt{margin:0}.tot dd{font-family:var(--num)}.tot .t{font-weight:700;font-size:18px}
+.av{margin:0 0 14px;padding:12px 14px;border-radius:12px;background:var(--warnb);color:var(--ink)}
+.av.bad{background:var(--badb)}
+.fin{text-align:center;padding:38px 0}.fin svg{color:var(--ok)}.fin .b{margin-top:10px}.fin h2{font-size:24px;margin:10px 0 6px}
+.ped{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;margin-top:12px}
+.ped .c{display:flex;justify-content:space-between;align-items:flex-start;gap:10px}.ped ul{margin:10px 0;padding-left:18px}.ped .c+ul+div{display:flex;justify-content:space-between;align-items:center;gap:10px}
+label{display:block;font-weight:600;margin:18px 0 6px}
+footer{text-align:center;padding:26px 0 0;font-size:14px;color:var(--mut)}a{color:var(--lnk)}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<header><div class="w"><h1 id="emp">Haz tu pedido</h1><p class="mut" id="cli"></p><div class="tabs" role="tablist" id="tabs" hidden></div></div></header>
+<main class="w" id="m" tabindex="-1" style="outline:0"><p class="mut" role="status">Cargando productos…</p></main>
+<div class="bar" id="bar" hidden></div>
+<script>
+{
+/* La clave del enlace va después del # : el navegador no la manda al servidor del sitio ni queda en sus registros. */
+const URLB='https://npqdbpltdwmtoojoomlx.supabase.co/rest/v1/rpc/',KEY='sb_publishable_3BtUzzhgX5-JvgmIiMLPZg_zlAoWQ6m',GK='ruta-pedir',IVA=.19;
+const $=i=>document.getElementById(i),esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const N=n=>Number(n||0).toLocaleString('es-CL'),CLP=n=>'$'+N(Math.round(n));
+const UM={CJ:['caja','cajas'],FAR:['fardo','fardos'],PAK:['pack','packs'],UN:['unidad','unidades']},um=(u,q)=>(UM[u]||UM.UN)[q===1?0:1];
+const norm=s=>String(s).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'');
+const uuid=()=>{if(crypto.randomUUID)return crypto.randomUUID();const b=crypto.getRandomValues(new Uint8Array(16));b[6]=b[6]&15|64;b[8]=b[8]&63|128;const h=[...b].map(x=>x.toString(16).padStart(2,'0')).join('');return[h.slice(0,8),h.slice(8,12),h.slice(12,16),h.slice(16,20),h.slice(20)].join('-')};
+/* lo elegido queda en este celular hasta enviarlo: si se cierra la página, no se pierde */
+let C={t:'',q:{},nota:'',id:'',duda:false};
+const leer=()=>{try{const x=JSON.parse(localStorage.getItem(GK));return x&&typeof x==='object'&&x.q&&typeof x.q==='object'?x:null}catch(e){return null}};
+const guardar=()=>{try{localStorage.setItem(GK,JSON.stringify(C))}catch(e){}};
+let D=null,V='pedir',B='',AV='',enviando=false;
+async function rpc(f,a){const c=new AbortController(),t=setTimeout(()=>c.abort(),25000);
+ try{const r=await fetch(URLB+f,{method:'POST',headers:{apikey:KEY,'Content-Type':'application/json'},body:JSON.stringify(a),signal:c.signal,referrerPolicy:'no-referrer',cache:'no-store'});let j=null;try{j=await r.json()}catch(e){}
+  return r.ok&&j?{data:j}:{error:j&&j.code||'red'}}catch(e){return{error:'red'}}finally{clearTimeout(t)}}
+const P=m=>D.productos.find(p=>p.m===m),LIN=()=>D.productos.filter(p=>C.q[p.m]>0),neto=()=>LIN().reduce((a,p)=>a+p.pr*C.q[p.m],0);
+const wa=t=>{let d=String(t||'').replace(/\D/g,'');if(d.length===9&&d[0]==='9')d='56'+d;else if(d.length===8)d='569'+d;return d.length>=10?d:''};
+const contacto=()=>D&&wa(D.tel)?`<a class="b s" href="https://wa.me/${wa(D.tel)}" target="_blank" rel="noopener noreferrer">Escribir por WhatsApp</a>`:'';
+function aviso(t,x,b){$('tabs').hidden=true;$('bar').hidden=true;$('m').innerHTML=`<div class="fin"><h2>${t}</h2><p class="mut">${x}</p>${b||''}</div>`}
+const ERR={RU404:['Este enlace ya no sirve','Pídele a tu distribuidor que te envíe uno nuevo.'],RU402:['Los pedidos por enlace están en pausa','Escríbele a tu distribuidor para hacer tu pedido.'],RU429:['Este enlace se abrió demasiadas veces hoy','Vuelve a intentar mañana o escríbele a tu distribuidor.']};
+async function cargar(){const r=await rpc('portal_ver',{p_token:C.t});
+ if(r.error){if(D&&r.error==='red')return false;const e=ERR[r.error];if(r.error==='RU404'){D=null;try{localStorage.removeItem(GK)}catch(x){}}
+  aviso(...(e||['No se pudo cargar','Revisa tu conexión a internet y vuelve a intentar.']),e?'':'<button class="b p" data-a="otra">Reintentar</button>');return false}
+ D=r.data;$('emp').textContent=D.empresa;$('cli').textContent='Pedidos de '+D.cliente;document.title='Haz tu pedido · '+D.empresa;
+ const fuera=Object.keys(C.q).filter(m=>!P(m));if(fuera.length){for(const m of fuera)delete C.q[m];AV='Sacamos de tu pedido un producto que ya no está disponible.'}guardar();return true}
+const EST={nuevo:['','Por confirmar'],confirmado:['ok','Confirmado'],despachado:['ok','Despachado'],cancelado:['bad','Cancelado'],rechazado:['bad','No se pudo tomar']};
+const fila=p=>{const q=C.q[p.m]||0;return`<li${q?' class="on"':''} data-m="${esc(p.m)}"><div class="tx"><strong>${esc(p.d)}</strong><span class="mut sm">${p.cont?esc(p.cont)+' por '+um(p.um,1):'Por '+um(p.um,1)}</span><div><span class="pr">${CLP(p.pr)}</span> <span class="mut sm">+ IVA</span>${p.disp==='no'?' <span class="st warn">Sin stock por ahora</span>':p.disp==='pocas'?' <span class="st warn">Quedan pocas</span>':''}</div></div>
+ <div class="q" role="group" aria-label="Cantidad de ${esc(p.d)}"><button type="button" data-a="menos" aria-label="Quitar"${q?'':' disabled'}>−</button><input inputmode="numeric" maxlength="4" value="${q||''}" placeholder="0" aria-label="Cantidad de ${esc(p.d)}"><button type="button" data-a="mas" aria-label="Agregar">+</button></div></li>`};
+function lista(){const b=norm(B.trim()),L=D.productos.filter(p=>!b||norm(p.d+' '+p.cont).includes(b));$('l').innerHTML=L.length?L.map(fila).join(''):`<li><span class="mut">${b?`No encontramos «${esc(B.trim())}».`:'Todavía no hay productos con precio.'}</span></li>`}
+function barra(){const n=LIN().length,b=$('bar');b.hidden=!(n&&V==='pedir');if(!b.hidden)b.innerHTML=`<div class="w"><div role="status"><span class="mut sm">${N(n)} ${n===1?'producto':'productos'} · IVA incluido</span><b>${CLP(neto()*(1+IVA))}</b></div><button class="b p" data-a="revisar">Revisar pedido</button></div>`}
+function pinta(foco){const pend=D.pedidos.filter(p=>p.est==='nuevo').length;
+ $('tabs').hidden=V==='fin'||V==='revisar';$('tabs').innerHTML=[['pedir','Pedir'],['mis','Mis pedidos'+(pend?` (${pend} por confirmar)`:'')]].map(([k,t])=>`<button type="button" role="tab" data-a="tab" data-v="${k}" aria-selected="${V===k}">${t}</button>`).join('');
+ const av=AV?`<p class="av" role="alert">${esc(AV)}</p>`:'';AV='';
+ if(V==='pedir'){$('m').innerHTML=av+(D.productos.length>6?`<input class="in" id="b" type="search" placeholder="Buscar un producto" aria-label="Buscar un producto" autocomplete="off" value="${esc(B)}">`:'')+'<ul class="li" id="l"></ul>'+pie();lista()}
+ else if(V==='revisar'){const n=neto();$('m').innerHTML=av+`<h2>Revisa tu pedido</h2><p class="mut" style="margin:0">${esc(D.empresa)} lo confirma antes de despacharlo.</p><ul class="li">${LIN().map(p=>`<li><div class="tx"><strong>${esc(p.d)}</strong><span class="mut sm">${N(C.q[p.m])} ${um(p.um,C.q[p.m])} × ${CLP(p.pr)}${p.disp==='no'?' · sin stock por ahora':''}</span></div><span class="pr">${CLP(p.pr*C.q[p.m])}</span></li>`).join('')}</ul>
+  <dl class="tot"><div><dt class="mut">Neto</dt><dd>${CLP(n)}</dd></div><div><dt class="mut">IVA</dt><dd>${CLP(Math.round(n*(1+IVA))-n)}</dd></div><div class="t"><dt>Total</dt><dd>${CLP(n*(1+IVA))}</dd></div></dl>
+  <label for="nota">Nota para ${esc(D.empresa)} (opcional)</label><textarea class="in" id="nota" rows="3" maxlength="300" placeholder="Ej.: entregar antes de las 12">${esc(C.nota)}</textarea>
+  <div style="display:grid;gap:10px;margin-top:18px"><button class="b p" data-a="enviar">Enviar pedido</button><button class="b" data-a="tab" data-v="pedir">Seguir eligiendo</button></div>`}
+ else if(V==='fin')$('m').innerHTML=`<div class="fin"><svg width="60" height="60" viewBox="0 0 60 60" aria-hidden="true"><circle cx="30" cy="30" r="27" fill="none" stroke="currentColor" stroke-width="3"/><path d="M18 31l8 8 16-18" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/></svg><h2>Pedido enviado</h2><p class="mut">Ahora ${esc(D.empresa)} tiene que confirmarlo. Abre este mismo enlace cuando quieras para ver cómo va.</p><button class="b p" data-a="tab" data-v="mis">Ver mis pedidos</button></div>`;
+ else $('m').innerHTML=av+(D.pedidos.length?D.pedidos.map((p,i)=>{const[c,t]=EST[p.est]||EST.nuevo;return`<section class="ped"><div class="c"><div><strong>${esc(new Date(p.f).toLocaleDateString('es-CL',{day:'numeric',month:'long'}))}</strong>${p.n?`<div class="mut sm">Pedido ${esc(p.n)}</div>`:''}</div><span class="st ${c}">${t}</span></div><ul>${p.items.map(x=>`<li>${N(x.q)} × ${esc(x.d)}</li>`).join('')}</ul><div><span class="pr">${CLP(p.items.reduce((a,x)=>a+x.q*x.pr,0)*(1+IVA))}</span><button class="b s" data-a="repetir" data-v="${i}">Pedir lo mismo</button></div></section>`}).join(''):'<p class="mut">Aquí vas a ver tus pedidos y si ya los confirmaron.</p>')+(contacto()?`<p style="margin-top:18px">${contacto()}</p>`:'')+pie();
+ barra();if(foco){scrollTo(0,0);$('m').focus({preventScroll:true})}}
+const pie=()=>'<footer>Pedidos con <a href="/">Ruta</a> · <a href="/privacidad">Privacidad</a></footer>';
+function cant(m,v,li){v=Math.max(0,Math.min(9999,Math.floor(+v)||0));if(v)C.q[m]=v;else delete C.q[m];guardar();li.classList.toggle('on',!!v);li.querySelector('[data-a=menos]').disabled=!v;barra();return v}
+async function enviar(){if(enviando||!LIN().length)return;enviando=true;const b=document.querySelector('[data-a=enviar]');b.disabled=true;b.textContent='Enviando…';
+ const falla=t=>{enviando=false;AV=t;pinta(true)},listo=async()=>{C={t:C.t,q:{},nota:'',id:'',duda:false};guardar();await cargar();enviando=false;if(D){V='fin';pinta(true)}};
+ /* si el envío anterior quedó en duda (se cortó la señal), primero se mira si llegó: así no se pide dos veces */
+ if(C.duda){const r=await rpc('portal_ver',{p_token:C.t});if(r.error)return falla('No hay conexión. Tu pedido sigue guardado en este celular: vuelve a intentar.');if(r.data.pedidos.some(p=>p.id===C.id))return listo();C.duda=false}
+ C.id=C.id||uuid();C.duda=true;guardar();
+ const r=await rpc('portal_pedir',{p_token:C.t,p_id:C.id,p_items:LIN().map(p=>({m:p.m,q:C.q[p.m]})),p_nota:C.nota,p_neto:neto()});
+ if(!r.error)return listo();
+ if(r.error==='red')return falla('No sabemos si tu pedido llegó, porque se cortó la conexión. Vuelve a tocar «Enviar pedido»: no se va a repetir.');
+ C.duda=false;C.id='';guardar();
+ if(r.error==='RU409'){enviando=false;if(await cargar()){AV='Cambió un precio o un producto. Revisa el nuevo total y vuelve a enviarlo.';if(!LIN().length)V='pedir';pinta(true)}return}
+ if(r.error==='RU429')return falla('Tienes varios pedidos sin confirmar. Espera a que los confirmen o escríbele a tu distribuidor.');
+ if(r.error==='RU404'||r.error==='RU402'){enviando=false;return cargar()}
+ falla('No se pudo enviar. Vuelve a intentar en un momento.')}
+document.addEventListener('click',e=>{const b=e.target.closest('[data-a]');if(!b||b.disabled||enviando)return;const a=b.dataset.a,li=b.closest('[data-m]');
+ if(li){const i=li.querySelector('input'),v=cant(li.dataset.m,(C.q[li.dataset.m]||0)+(a==='mas'?1:-1),li);i.value=v||'';return}
+ if(a==='tab'){V=b.dataset.v;pinta(true);if(V==='mis')cargar().then(ok=>{if(ok&&V==='mis')pinta()})}
+ else if(a==='revisar'){V='revisar';pinta(true)}
+ else if(a==='enviar')enviar();
+ else if(a==='otra')abrir();
+ else if(a==='repetir'){const p=D.pedidos[+b.dataset.v],hay=p.items.filter(x=>P(x.m)&&x.q>0);C.q=Object.fromEntries(hay.map(x=>[x.m,Math.min(9999,x.q)]));guardar();B='';V=hay.length?'revisar':'pedir';AV=hay.length===p.items.length?'':'Algunos productos de ese pedido ya no están disponibles.';pinta(true)}});
+document.addEventListener('input',e=>{const t=e.target;if(t.id==='b'){B=t.value;lista()}else if(t.id==='nota'){C.nota=t.value;guardar()}else{const li=t.closest('[data-m]');if(li){const d=t.value.replace(/\D/g,'');if(d!==t.value)t.value=d;cant(li.dataset.m,d,li)}}});
+document.addEventListener('focusout',e=>{const li=e.target.closest&&e.target.closest('[data-m]');if(li&&e.target.tagName==='INPUT')e.target.value=C.q[li.dataset.m]||''});
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&D&&V==='mis'&&!enviando)cargar().then(ok=>{if(ok&&V==='mis')pinta()})});
+window.addEventListener('hashchange',()=>location.reload());
+async function abrir(){const h=location.hash.slice(1),x=leer(),t=/^[A-Za-z0-9_-]{22}$/.test(h)?h:!h&&x&&x.t||'';if(!t)return aviso(...ERR.RU404);
+ if(x&&x.t===t)C={t,q:x.q,nota:String(x.nota||''),id:String(x.id||''),duda:!!x.duda};else C={t,q:{},nota:'',id:'',duda:false};
+ $('m').innerHTML='<p class="mut" role="status">Cargando productos…</p>';if(!await cargar())return;
+ if(C.duda){if(D.pedidos.some(p=>p.id===C.id)){C={t,q:{},nota:'',id:'',duda:false};V='mis'}else C.duda=false;guardar()}
+ pinta()}
+abrir();
+}
+</script>
+</body>
+</html>

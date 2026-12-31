@@ -25,7 +25,7 @@ self.addEventListener('fetch', e => {
   const fijo = propio && /^\/(lib|fonts)\//.test(u.pathname);
   if (r.mode === 'navigate' || (propio && !fijo && /\.(html|webmanifest|js)$|\/$|\/app$/.test(u.pathname))) {
     const red = fetch(r).then(res => { if (res.ok) { const c = res.clone(); e.waitUntil(caches.open(CACHE).then(k => k.put(r, c))); } return res; });
-    const copia = () => caches.match(r).then(x => x || (r.mode === 'navigate' ? caches.match(u.pathname.startsWith('/app') ? '/app' : '/') : undefined));
+    const copia = () => caches.match(r).then(x => x || (r.mode === 'navigate' ? caches.match(u.pathname.startsWith('/app') ? '/app' : u.pathname === '/pedir' ? '/pedir' : '/') : undefined));
     const lenta = new Promise(ok => setTimeout(ok, ESPERA)).then(copia).then(x => x || red);
     e.waitUntil(red.catch(() => {}));
     e.respondWith(Promise.race([red.catch(() => copia().then(x => x || Response.error())), lenta]));

@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /* Pruebas de navegador de Ruta ERP (Playwright, sin dependencias nuevas).
    Uso:  node tests/run.js            → todas
-         node tests/run.js humo       → solo las de un grupo (humo | tactil | sitio | remuneraciones | archivos | folios | proveedores | importar | numeros | precios | metas | permisos | criticas | nube | dospasos | errores)
+         node tests/run.js humo       → solo las de un grupo (humo | tactil | sitio | remuneraciones | archivos | folios | proveedores | importar | numeros | precios | metas | permisos | criticas | nube | dospasos | errores | portal)
    Todos los grupos a la vez: tests/navegador.sh
    Sirve una copia de app.html con un gancho de prueba (window.__t) desde una carpeta temporal:
    el app.html del repositorio no se modifica. Sale con código 1 si alguna prueba falla. */
@@ -17,8 +17,9 @@ function copiaConGancho() {
   const s = fs.readFileSync(path.join(RAIZ, 'app.html'), 'utf8');
   const i = s.lastIndexOf('}\n\n</script>');
   if (i < 0) throw new Error('No encontré el cierre del script principal en app.html');
-  const gancho = 'window.__t={get S(){return S},set S(v){S=v},liqCalc,go,render,ui,R,remArch,remT,remGenMes,TREM,dteTimbrar,DTE,setSii:f=>{siiFn=f},setSubir:f=>{subirYa=f},setCert:c=>{CERT=c},setTok:t=>{TOKEN=t},recSubir,ACT_SII,rutN,finCalc,licMes,remDias,habiles,ferSin,afc11,recACxp,f29Mes,f29Rem,licBase,afIngreso,polE,POL_DEF,afTr,dj1887,ACT,SCAN,EQ,vRemun,vLiq,SUS,setNemp:v=>{NEMP=v},hoy:()=>HOY,dteNuevo,dteEnviar,CONF,CERTK,asientos,prep,cert:()=>CERT,save:()=>save(),anotar,errLimpio,errDonde};\n';
+  const gancho = 'window.__t={get S(){return S},set S(v){S=v},liqCalc,go,render,ui,R,remArch,remT,remGenMes,TREM,dteTimbrar,DTE,setSii:f=>{siiFn=f},setSubir:f=>{subirYa=f},setCert:c=>{CERT=c},setTok:t=>{TOKEN=t},recSubir,ACT_SII,rutN,finCalc,licMes,remDias,habiles,ferSin,afc11,recACxp,f29Mes,f29Rem,licBase,afIngreso,polE,POL_DEF,afTr,dj1887,ACT,SCAN,EQ,vRemun,vLiq,SUS,setNemp:v=>{NEMP=v},hoy:()=>HOY,dteNuevo,dteEnviar,CONF,CERTK,asientos,prep,cert:()=>CERT,save:()=>save(),anotar,errLimpio,errDonde,penPed};\n';
   fs.writeFileSync(path.join(TMP, 'app.html'), s.slice(0, i) + gancho + s.slice(i));
+  fs.copyFileSync(path.join(RAIZ, 'pedir.html'), path.join(TMP, 'pedir.html'));
 }
 
 function servir() {
@@ -1098,7 +1099,75 @@ async function errores(b, base) {
   await ctx.close();
 }
 
-const G = { humo, tactil, sitio, remuneraciones, archivos, folios, proveedores, importar, numeros, precios, metas, permisos, criticas, nube, dospasos, errores };
+/* ---------- portal con enlace: lo que ve el cliente y cómo llega el pedido (los permisos y precios los prueba tests/portal.sql) ---------- */
+async function portal(b, base) {
+  const K = 'AbCdEfGhIjKlMnOpQrSt12', tel = { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true };
+  // --- el cliente
+  const ctx = await b.newContext(tel), p = await ctx.newPage(), errs = [], Z = { ped: [], envios: 0, urls: [] }; p.on('pageerror', e => errs.push(e.message)); p.on('request', r => Z.urls.push(r.url()));
+  Z.prod = [{ m: 'P1', d: 'Arroz <b>1 kg</b>', cont: '12 bolsas', um: 'CJ', pr: 10000, disp: 'si' }, { m: 'P2', d: 'Aceite', cont: '', um: 'UN', pr: 2005, disp: 'no' }];
+  const j = (r, o, s = 200) => r.fulfill({ status: s, contentType: 'application/json', headers: { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' }, body: JSON.stringify(o) });
+  await ctx.route('**/rest/v1/rpc/*', async r => {
+    if (r.request().method() === 'OPTIONS') return j(r, {}); const a = r.request().postDataJSON(), f = r.request().url().split('/').pop();
+    if (Z.sinRed) return r.abort(); if (a.p_token !== K) return j(r, { code: 'RU404' }, 400);
+    if (f === 'portal_ver') return j(r, { empresa: 'Distribuidora <i>Sur</i>', tel: '912345678', cliente: 'Almacén Sol', productos: Z.prod, pedidos: Z.ped });
+    Z.envios++; if (Z.error) { const c = Z.error; Z.error = ''; return j(r, { code: c }, 400) }
+    if (!Z.ped.some(x => x.id === a.p_id)) Z.ped.unshift({ id: a.p_id, f: '2026-12-31T12:00:00Z', est: 'nuevo', n: null, nota: a.p_nota, neto: a.p_neto, items: a.p_items.map(x => ({ ...x, ...Z.prod.find(y => y.m === x.m) })) });
+    if (Z.corta) { Z.corta = false; return r.abort() } return j(r, { id: a.p_id });
+  });
+  const txt = () => p.evaluate(() => document.querySelector('main').innerText), fila = i => p.locator('li[data-m]').nth(i), total = () => p.innerText('.tot .t dd');
+  await p.goto(base + '/pedir.html#' + K); await p.waitForSelector('li[data-m]');
+  prueba('Portal: el cliente ve sus productos y precios sin cuenta, y los textos no ejecutan código', /\$10\.000/.test(await txt()) && /Sin stock por ahora/.test(await txt()) && !(await p.locator('main li b, h1 i').count()));
+  await fila(0).locator('[data-a=mas]').click(); await fila(0).locator('[data-a=mas]').click(); await fila(1).locator('input').fill('3x'); await p.reload(); await p.waitForSelector('.bar b');
+  prueba('Portal: lo elegido sigue ahí si se cierra la página', /2 productos/.test(await p.innerText('.bar')) && /\$30\.958/.test(await p.innerText('.bar')), await p.innerText('.bar'));
+  await p.click('[data-a=revisar]'); await p.fill('#nota', 'Antes de las 12'); prueba('Portal: neto, IVA y total cuadran', (await p.innerText('.tot')).replace(/\s+/g, ' ') === 'Neto $26.015 IVA $4.943 Total $30.958', await p.innerText('.tot'));
+  Z.corta = true; await p.click('[data-a=enviar]'); await p.waitForSelector('.av'); const av = await p.innerText('.av'); await p.click('[data-a=enviar]'); await p.waitForSelector('.fin');
+  prueba('Portal: si se corta la señal al enviar, reintentar no repite el pedido', /no se va a repetir/.test(av) && Z.ped.length === 1 && Z.envios === 1 && Z.ped[0].neto === 26015 && Z.ped[0].nota === 'Antes de las 12', JSON.stringify([av, Z.envios, Z.ped]));
+  await p.click('[data-a=tab][data-v=mis]:visible'); const m1 = await txt(); Z.ped[0].est = 'confirmado'; Z.ped[0].n = '77'; await p.click('[data-a=tab][data-v=mis]:visible'); await p.waitForFunction(() => /Confirmado/.test(document.querySelector('main').innerText)).catch(() => {});
+  prueba('Portal: el cliente ve cuándo lo confirman', /Por confirmar/.test(m1) && /Pedido 77/.test(await txt()), await txt());
+  await p.click('[data-a=repetir]'); Z.prod = [{ ...Z.prod[0], pr: 11000 }, Z.prod[1]]; Z.error = 'RU409'; await p.click('[data-a=enviar]'); await p.waitForSelector('.av');
+  prueba('Portal: si cambió un precio, avisa y muestra el nuevo total antes de enviar', /Cambió un precio/.test(await p.innerText('.av')) && /33\.338/.test(await total()) && Z.ped.length === 1, await total());
+  Z.error = 'RU429'; await p.click('[data-a=enviar]'); await p.waitForFunction(() => /varios pedidos sin confirmar/.test(document.querySelector('main').innerText)); Z.sinRed = true; await p.click('[data-a=enviar]'); await p.waitForFunction(() => /conexión/.test((document.querySelector('.av') || {}).innerText)); Z.sinRed = false; await p.click('[data-a=enviar]'); await p.waitForSelector('.fin');
+  prueba('Portal: sin internet el pedido se conserva y sale después', Z.ped.length === 2); prueba('Portal: la clave del enlace no viaja en ninguna dirección', !Z.urls.some(u => u.includes(K)));
+  const p2 = await (await b.newContext(tel)).newPage(); await p2.route('**/rest/v1/rpc/*', r => j(r, { code: 'RU404' }, 400)); await p2.goto(base + '/pedir.html#' + 'x'.repeat(22)); await p2.waitForSelector('.fin'); const no = await p2.innerText('main');
+  prueba('Portal: un enlace que no sirve explica qué hacer', /ya no sirve/.test(no) && /Pídele a tu distribuidor/.test(no), no); prueba('Portal: cabe en el celular y sin errores', !errs.length && await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), errs.join()); await ctx.close(); await p2.context().close();
+
+  // --- el equipo de la distribuidora
+  const equipo = async rol => {
+    const c = await b.newContext(tel); await c.route(/jsdelivr|googleapis|gstatic/, r => r.abort()); const q = await c.newPage(); q.on('dialog', d => d.accept());
+    await c.addInitScript(rol => {
+      localStorage.setItem('ruta-v4-tour', '1'); localStorage.setItem('ruta-v4-auth', '1');
+      const Z = window.__z = { ver: 1, resuelve: [], enl: [], pen: ['i1', 'i2'].map((id, i) => ({ id, cli: '1', nota: i ? '' : 'Portón <b>azul</b>', creado: '2026-12-31T12:00:00Z', items: [{ m: 'P1', d: 'Arroz', um: 'CJ', q: 2, pr: 9000 }, { m: 'NO', d: 'Borrado', um: 'UN', q: 1, pr: 500 }] })) };
+      const m = [{ empresa_id: 'e1', user_id: 'u1', email: 'a@b.cl', nombre: 'Ana', rol, empresas: { nombre: 'Mi empresa', plan: 'empresa', prueba_hasta: '2099-01-10', created_at: '2026-12-28' } }];
+      const q = t => { const o = {}; for (const k of ['select', 'eq', 'order', 'limit', 'neq']) o[k] = () => o; o.maybeSingle = async () => ({ data: t === 'datos' ? { data: JSON.parse(JSON.stringify(Z.d)), version: Z.ver, updated_at: '2026-12-29T10:00:00Z', updated_by: 'u1' } : null }); o.then = (f, g) => Promise.resolve({ data: t === 'miembros' ? m : t === 'pedidos_enlace' ? Z.pen.filter(x => !x.fin) : [] }).then(f, g); return o };
+      const ch = { on: (a, b, f) => { if (b.table === 'pedidos_enlace') Z.vivo = f; return ch }, subscribe: () => ch };
+      const mk = { createClient: () => ({ auth: { onAuthStateChange(f) { setTimeout(() => f('INITIAL_SESSION', { user: { id: 'u1', email: 'a@b.cl' } }), 50) } }, from: q, channel: () => ch, removeChannel() {}, functions: { invoke: async () => ({ data: {} }) },
+        rpc: async (n, a) => {
+          if (n === 'iniciar_cuenta') { Z.d = Z.d || { ...a.p_vacio, alm: { '0001': 'Central', '0002': 'Norte' }, cli: { 1: { n: 'Almacén Sol', c: 'Maipú', rut: '', tel: '9 1234 5678', lim: 0, desc: 0 } }, mats: [{ m: 'P1', d: 'Arroz', um: 'CJ', cont: '12', gr: 'ABARR', pr: 10000, cost: 1, min: 0, prov: '' }], st: { P1: { '0001': 1, '0002': 5 } }, seq: { ...a.p_vacio.seq, cli: 2 } }; return { data: 1 } }
+          if (n === 'guardar_datos') { if (Z.choca) { Z.choca = false; Z.ver++; return { error: { code: 'RU409', message: 'conflicto' } } } Z.d = a.p_data; return { data: [{ version: ++Z.ver, updated_at: '2026-12-29T10:00:00Z' }] } }
+          if (n === 'pedido_resolver') { Z.resuelve.push(a); const x = Z.pen.find(y => y.id === a.p_id), va = Z.d.va.some(v => v.pid === a.p_id); if (!va && !a.p_rechazar) return { data: 'nuevo' }; x.fin = 1; return { data: va ? 'confirmado' : 'rechazado' } }
+          if (n === 'enlaces_ver') return { data: Z.enl }; if (n === 'enlace_crear') { Z.enl = [{ cli: a.p_cli, token: 'AbCdEfGhIjKlMnOpQrSt12', nombre: 'Almacén Sol', creado: '2026-12-31T12:00:00Z', ultimo: null }]; return { data: 'x' } } if (n === 'enlace_anular') { Z.enl = []; return { data: null } } return { data: null } } }) };
+      Object.defineProperty(window, 'supabase', { get: () => mk, set() {} });
+    }, rol);
+    await q.goto(base + '/app.html'); await q.waitForFunction(() => window.__t && document.getElementById('nube').dataset.e === 'ok'); return q;
+  };
+  let q = await equipo('admin'); const ver = () => q.evaluate(() => document.querySelector('main').innerText), ir = async r => { await q.evaluate(r => window.__t.go(r), r); await q.waitForTimeout(150); return ver() };
+  await q.waitForFunction(() => window.__t.penPed().length === 2); let t = await ir('inicio'); prueba('Portal: Inicio avisa cada pedido por confirmar', /Almacén Sol mandó un pedido por \$22\.015/.test(t), t.slice(0, 300));
+  t = await ir('pedidos'); prueba('Portal: Pedidos muestra el detalle, la nota y lo que ya no existe', /2 pedidos por confirmar/.test(t) && /Portón <b>azul<\/b>/.test(t) && /ya no está en tus productos/.test(t) && await q.evaluate(() => document.documentElement.scrollWidth <= innerWidth), t.slice(0, 400));
+  // otra persona guardó a la vez: el pedido no se pierde ni se repite
+  await q.evaluate(() => { window.__z.choca = true }); await q.click('[data-a=penOk][data-v=i1]'); await q.waitForFunction(() => !window.__z.choca && window.__t.penPed().length === 2, null, { timeout: 8000 }).catch(() => {});
+  prueba('Portal: si el guardado choca con el de otra persona, el pedido vuelve a la lista', await q.evaluate(() => window.__t.penPed().length === 2 && !window.__t.S.va.length));
+  await ir('pedidos'); await q.click('[data-a=penOk][data-v=i1]'); await q.waitForFunction(() => window.__z.pen[0].fin, null, { timeout: 8000 }).catch(() => {});
+  const v = await q.evaluate(() => ({ va: window.__z.d.va, r: window.__z.resuelve.at(-1), n: window.__t.penPed().length }));
+  prueba('Portal: al confirmar queda el pedido con el precio que vio el cliente, en la bodega que tiene stock', v.va.length === 1 && v.va[0].pid === 'i1' && v.va[0].a === '0002' && v.va[0].pos.length === 1 && v.va[0].pos[0].pr === 9000 && v.va[0].pos[0].conf === 2 && v.r.p_rechazar === false && v.n === 1, JSON.stringify(v));
+  await ir('pedidos'); await q.click('[data-a=penNo]'); await q.click('[data-a=cfmOk]'); await q.waitForFunction(() => !window.__t.penPed().length).catch(() => {}); prueba('Portal: rechazar pide confirmación y no crea un pedido', await q.evaluate(() => window.__z.d.va.length === 1 && window.__z.resuelve.at(-1).p_rechazar === true));
+  await q.evaluate(() => { window.__z.pen.push({ ...window.__z.pen[1], id: 'i3', fin: 0 }); window.__z.vivo() }); await q.waitForFunction(() => /mandó un pedido/.test(document.getElementById('tw').innerText)).catch(() => {}); prueba('Portal: un pedido nuevo avisa en vivo', /Almacén Sol mandó un pedido/.test(await q.innerText('#tw')));
+  await ir('portal'); await q.click('[data-a=enlCrear]'); await q.waitForSelector('main a[href*="wa.me"]'); const wa = decodeURIComponent(await q.getAttribute('main a[href*="wa.me"]', 'href'));
+  prueba('Portal: crear el enlace deja listo el mensaje de WhatsApp', wa.includes('wa.me/56912345678') && /\/pedir#AbCdEfGhIjKlMnOpQrSt12/.test(wa), wa); if (process.env.FOTO) { await q.evaluate(() => { document.getElementById('tw').innerHTML = '' }); await q.screenshot({ path: process.env.FOTO }) }
+  await q.click('[data-a=enlAnular]'); await q.click('[data-a=cfmOk]'); await q.waitForSelector('[data-a=enlCrear]'); prueba('Portal: anular el enlace lo quita', !(await q.locator('main a[href*="pedir#"]').count())); await q.context().close();
+  q = await equipo('bodega'); await q.waitForTimeout(400); t = await ir('inicio'); prueba('Portal: bodega no ve estos pedidos ni sus precios', !/mandó un pedido/.test(t) && !/mandó|por confirmar/.test(await ir('pedidos')) && !/Enlace/.test(await ir('portal'))); await q.context().close();
+}
+
+const G = { humo, tactil, sitio, remuneraciones, archivos, folios, proveedores, importar, numeros, precios, metas, permisos, criticas, nube, dospasos, errores, portal };
 if (GRUPO === '--grupos') { console.log(Object.keys(G).join('\n')); fs.rmSync(TMP, { recursive: true, force: true }); process.exit(0) }
 if (GRUPO && !G[GRUPO]) { console.error(`No existe el grupo «${GRUPO}».`); process.exit(2) }
 

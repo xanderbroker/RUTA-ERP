@@ -74,7 +74,7 @@ Restaura siempre en un proyecto **nuevo**, nunca encima del que está funcionand
    ```
 
 4. Vuelve a desplegar las funciones de `supabase/functions` y sus secretos. Copia los ajustes de Auth del proyecto anterior: confirmación de correo, largo mínimo de contraseña y URLs del sitio.
-5. Cambia `SB_URL` y `SB_KEY` en `app.html` por los del proyecto nuevo y publica.
+5. Cambia `SB_URL` y `SB_KEY` en `app.html`, y `URLB` y `KEY` en `pedir.html`, por los del proyecto nuevo y publica.
 
 ## Qué no cubre
 
