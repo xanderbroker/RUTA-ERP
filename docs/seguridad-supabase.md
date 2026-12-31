@@ -15,13 +15,14 @@ No se encontraron accesos de una empresa a los datos de otra. La aislación entr
 | RLS en las tablas de `public` | Activado en las 12 tablas. |
 | Lectura de datos | Solo miembros de la empresa (`privado.es_miembro`). Remuneraciones, solo administradores. |
 | Escritura de datos | No hay políticas de INSERT/UPDATE sobre `datos`. Se escribe solo con `guardar_datos`, que exige ser miembro, que la empresa esté activa y que no se borren movimientos ni historial, y limita lo que cada rol puede cambiar. La contabilidad solo la crea y la cambia un administrador. |
-| Funciones con permisos elevados (SECURITY DEFINER) que puede llamar un usuario | Las 9 validan quién llama antes de actuar. `fijar_plan`, `extender_prueba`, `fijar_ajuste` y `panel_empresas` exigen ser dueño de Ruta. Todas fijan `search_path`. |
+| Funciones con permisos elevados (SECURITY DEFINER) que puede llamar un usuario | Las 12 validan quién llama antes de actuar. `fijar_plan`, `extender_prueba`, `fijar_ajuste`, `panel_empresas`, `panel_errores` y `error_resuelto` exigen ser dueño de Ruta. Todas fijan `search_path`. |
 | Funciones sin validación propia (`usuario_por_correo`, `reservar_folio`, `reservar_folio_doc`, `folio_libre`) | Solo las puede ejecutar el servidor (`service_role`). Ni `anon` ni `authenticated` tienen permiso. |
 | Esquema `privado` | `anon` no tiene acceso. |
 | Función `invitar` | Exige sesión. La invitación se crea con los permisos de quien invita (la base exige que sea administrador). Límite: 20 por hora por empresa. CORS: solo el sitio. |
 | Función `sii` | Exige sesión y ser miembro. Subir CAF y aceptar o reclamar documentos exige ser administrador. La llave del CAF nunca vuelve al navegador. Revisa que la empresa esté activa antes de timbrar. Solo timbra documentos ya guardados como borrador en la empresa, y cada documento usa un solo folio. |
 | Confirmación de correo | Activada: el único usuario recibió el correo de confirmación. Esto es importante porque al entrar se aceptan las invitaciones pendientes para ese correo. |
 | Verificación en dos pasos | Voluntaria, con una app de códigos. A quien la activó, la base de datos no le deja leer ni guardar nada hasta que escribe el código (`privado.sesion_ok`, en las 12 tablas y en las funciones). Tampoco puede cambiar su correo o contraseña sin el código. Una tabla nueva en `public` necesita su política «pide el segundo paso»: `tests/segundo-paso.sql` falla si falta. |
+| Aviso de errores | Quien tiene cuenta solo puede anotar errores (`anotar_errores`), con topes por persona y en total. Verlos y resolverlos exige ser dueño de Ruta. Las tablas están en `privado`, sin acceso directo para nadie. El mensaje se limpia de textos, correos y números en la app y otra vez en la base. |
 | Archivos (Storage) | No hay buckets. |
 
 ## Avisos de Supabase

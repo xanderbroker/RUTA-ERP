@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /* Pruebas de navegador de Ruta ERP (Playwright, sin dependencias nuevas).
    Uso:  node tests/run.js            → todas
-         node tests/run.js humo       → solo las de un grupo (humo | tactil | sitio | remuneraciones | archivos | folios | proveedores | importar | numeros | precios | metas | permisos | criticas | nube | dospasos)
+         node tests/run.js humo       → solo las de un grupo (humo | tactil | sitio | remuneraciones | archivos | folios | proveedores | importar | numeros | precios | metas | permisos | criticas | nube | dospasos | errores)
    Todos los grupos a la vez: tests/navegador.sh
    Sirve una copia de app.html con un gancho de prueba (window.__t) desde una carpeta temporal:
    el app.html del repositorio no se modifica. Sale con código 1 si alguna prueba falla. */
@@ -17,7 +17,7 @@ function copiaConGancho() {
   const s = fs.readFileSync(path.join(RAIZ, 'app.html'), 'utf8');
   const i = s.lastIndexOf('}\n\n</script>');
   if (i < 0) throw new Error('No encontré el cierre del script principal en app.html');
-  const gancho = 'window.__t={get S(){return S},set S(v){S=v},liqCalc,go,render,ui,R,remArch,remT,remGenMes,TREM,dteTimbrar,DTE,setSii:f=>{siiFn=f},setSubir:f=>{subirYa=f},setCert:c=>{CERT=c},setTok:t=>{TOKEN=t},recSubir,ACT_SII,rutN,finCalc,licMes,remDias,habiles,ferSin,afc11,recACxp,f29Mes,f29Rem,licBase,afIngreso,polE,POL_DEF,afTr,dj1887,ACT,SCAN,EQ,vRemun,vLiq,SUS,setNemp:v=>{NEMP=v},hoy:()=>HOY,dteNuevo,dteEnviar,CONF,CERTK,asientos,prep,cert:()=>CERT,save:()=>save()};\n';
+  const gancho = 'window.__t={get S(){return S},set S(v){S=v},liqCalc,go,render,ui,R,remArch,remT,remGenMes,TREM,dteTimbrar,DTE,setSii:f=>{siiFn=f},setSubir:f=>{subirYa=f},setCert:c=>{CERT=c},setTok:t=>{TOKEN=t},recSubir,ACT_SII,rutN,finCalc,licMes,remDias,habiles,ferSin,afc11,recACxp,f29Mes,f29Rem,licBase,afIngreso,polE,POL_DEF,afTr,dj1887,ACT,SCAN,EQ,vRemun,vLiq,SUS,setNemp:v=>{NEMP=v},hoy:()=>HOY,dteNuevo,dteEnviar,CONF,CERTK,asientos,prep,cert:()=>CERT,save:()=>save(),anotar,errLimpio,errDonde};\n';
   fs.writeFileSync(path.join(TMP, 'app.html'), s.slice(0, i) + gancho + s.slice(i));
 }
 
@@ -1033,7 +1033,72 @@ async function dospasos(b, base) {
   await ctx.close();
 }
 
-const G = { humo, tactil, sitio, remuneraciones, archivos, folios, proveedores, importar, numeros, precios, metas, permisos, criticas, nube, dospasos };
+/* ---------- aviso de errores, con un servidor simulado (los permisos y topes los prueba tests/errores.sql) ---------- */
+async function errores(b, base) {
+  const abre = async (cuenta, dueno, errs = []) => {
+    const ctx = await b.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X)' }); await ctx.route(/jsdelivr|googleapis|gstatic/, r => r.abort());
+    const p = await ctx.newPage(); p.on('dialog', d => d.accept());
+    await ctx.addInitScript(({ cuenta, dueno, errs }) => {
+      localStorage.setItem('ruta-v4-tour', '1'); if (cuenta) localStorage.setItem('ruta-v4-auth', '1'); else localStorage.setItem('ruta-v4-nube-no', '1');
+      const Z = window.__z = { env: [], sinRed: false, malo: false, ok: [], errs }; let datos = null, ver = 1;
+      const m = [{ empresa_id: 'e1', user_id: 'u1', email: 'a@b.cl', nombre: 'Ana', rol: 'admin', empresas: { nombre: 'Mi empresa', plan: 'corporativo', prueba_hasta: '2099-01-10', created_at: '2026-12-28' } }];
+      const q = t => { const o = {}; for (const k of ['select', 'eq', 'order', 'update', 'insert', 'delete', 'neq']) o[k] = () => o; o.maybeSingle = async () => ({ data: t === 'datos' ? { data: datos, version: ver, updated_at: '2026-12-29T10:00:00Z', updated_by: 'u1' } : null }); o.then = (f, g) => Promise.resolve({ data: t === 'miembros' ? m : t === 'duenos' && dueno ? [{ user_id: 'u1' }] : [] }).then(f, g); return o };
+      const ch = { on: () => ch, subscribe: () => ch };
+      const mk = { createClient: () => ({ auth: { onAuthStateChange(f) { setTimeout(() => f('INITIAL_SESSION', cuenta ? { user: { id: 'u1', email: 'a@b.cl' } } : null), 50) } },
+        rpc: async (n, a) => {
+          if (n === 'iniciar_cuenta') { datos = datos || a.p_vacio; return { data: 1 } }
+          if (n === 'guardar_datos') { if (Z.malo) return { error: { code: '22023', message: 'datos_invalidos: Juan Pérez' } }; datos = a.p_data; return { data: [{ version: ++ver, updated_at: '2026-12-29T10:00:00Z' }] } }
+          if (n === 'anotar_errores') { if (Z.sinRed) return { error: { message: 'Failed to fetch' } }; Z.env.push(...a.p); return { data: null } }
+          if (n === 'panel_errores') return { data: Z.errs }; if (n === 'error_resuelto') { Z.ok.push(a.p_huella); return { data: null } } if (n === 'panel_empresas') return { data: [] }; return { data: null } },
+        from: q, channel: () => ch, removeChannel() {}, functions: { invoke: async () => ({ data: {} }) } }) };
+      Object.defineProperty(window, 'supabase', { get: () => mk, set() {} });
+    }, { cuenta, dueno, errs });
+    await p.goto(base + '/app.html'); await p.waitForFunction(c => window.__t && document.getElementById('nube').dataset.e === (c ? 'ok' : 'local'), cuenta);
+    return { p, ctx };
+  };
+  const cola = p => p.evaluate(() => JSON.parse(localStorage.getItem('ruta-v4-errs') || '[]')), env = p => p.evaluate(() => window.__z.env);
+  const llegan = (p, n) => p.waitForFunction(n => window.__z.env.length >= n, n, { timeout: 6000 }).then(() => true, () => false);
+
+  let { p, ctx } = await abre(true, false);
+  const lim = await p.evaluate(() => { const T = window.__t, f = s => { try { JSON.parse(s) } catch (e) { return T.errLimpio(e.message) } }; return [f('Juan Pérez, RUT 12.345.678-9'), f('{"n":"Juan Pérez"'), T.errLimpio('x "Juan Pérez" juan@correo.cl +56 987654321 $1.234.567 \'Pérez\' `Juan`'), T.errLimpio("Cannot read properties of undefined (reading 'fp')"), T.errLimpio("undefined is not an object (evaluating 'S.va.find(v=>v.n===n).pos')")] });
+  prueba('El mensaje va sin textos, correos ni números, y conserva lo técnico', !/Juan|Pérez|juan|345|987|234/.test(lim.join()) && lim[3] === "Cannot read properties of undefined (reading 'fp')" && lim[4].includes("evaluating 'S.va.find(v=>v.n===n).pos'"), JSON.stringify(lim));
+  const don = await p.evaluate(() => { const T = window.__t, o = location.origin, f = s => T.errDonde({ stack: s }); return [f(`vStock@${o}/app:120:33\nrender@${o}/app:2944:10\n[native code]`), f(`TypeError: x\n    at Object.prodSave (${o}/app.html:77:1)\n    at async HTMLDocument.<anonymous> (${o}/app.html:9:2)`), f('TypeError: x\n    at z (chrome-extension://abc/x.js:1:2)')] });
+  prueba('Dice la función y la línea, en iPhone y en Chrome, e ignora extensiones', don[0] === 'vStock:120 render:2944' && don[1] === 'Object.prodSave:77 HTMLDocument.<anonymous>:9' && don[2] === null, JSON.stringify(don));
+
+  await p.evaluate(() => { const T = window.__t; T.R.stock[1] = () => { const x = { mats: undefined }; return x.mats.fp }; T.go('stock') });
+  const pant = await p.evaluate(() => document.querySelector('main').innerText); await llegan(p, 1); let e = await env(p);
+  prueba('Una pantalla que se cae queda avisada con su nombre y equipo', /Algo salió mal/.test(pant) && e.length === 1 && e[0].p === 'stock' && /reading 'fp'/.test(e[0].m) && e[0].e === 'iPhone' && /render:\d+/.test(e[0].d) && !(await cola(p)).length, JSON.stringify(e));
+  await p.evaluate(() => { const T = window.__t; for (let i = 0; i < 5; i++) T.render() }); await p.waitForTimeout(2800);
+  prueba('El mismo error muchas veces seguidas no llena la lista', (await env(p)).length === 1, (await env(p)).length);
+  // botón que falla, al instante y después de esperar
+  await p.evaluate(() => { const T = window.__t; T.go('inicio'); T.ACT.pruebaUno = () => { null.uno }; T.ACT.pruebaDos = async () => { await 0; null.dos }; for (const a of ['pruebaUno', 'pruebaDos']) { const x = document.createElement('button'); x.dataset.a = a; document.querySelector('main').append(x); x.click() } });
+  await llegan(p, 3); e = (await env(p)).slice(1);
+  prueba('Un botón que falla queda avisado, también si falla después de esperar', e.length === 2 && e[0].a === 'pruebaUno' && e[0].p === 'inicio' && /'dos'/.test(e[1].m), JSON.stringify(e));
+  // sin internet: se guarda y sale después
+  await p.evaluate(() => { window.__z.sinRed = true; window.__t.anotar({ message: 'sin red aun' }) }); await p.waitForTimeout(2900); const q1 = await cola(p);
+  await p.evaluate(() => { window.__z.sinRed = false; window.dispatchEvent(new Event('online')) }); const l4 = await llegan(p, 4);
+  prueba('Sin internet se guarda y se envía cuando vuelve', q1.length === 1 && l4 && !(await cola(p)).length, JSON.stringify(q1));
+  // el servidor rechaza un guardado
+  await p.evaluate(() => { window.__z.malo = true; window.__t.save() }); await llegan(p, 5); e = (await env(p)).pop();
+  prueba('Un guardado que el servidor rechaza queda avisado, sin los datos', /No se guardó en línea/.test(e.m) && e.d === 'codigo 22023' && !/Juan/.test(JSON.stringify(e)), JSON.stringify(e));
+  const no = await p.evaluate(() => { window.__t.go('admin-ruta'); return document.querySelector('main').innerText });
+  prueba('Quien no es dueño de Ruta no ve los errores', !/Errores de la app/.test(no), no.slice(0, 200)); await ctx.close();
+
+  ({ p, ctx } = await abre(false, false)); await p.evaluate(() => { window.__t.anotar({ message: 'demo' }); setTimeout(() => { null.x }, 0) }); await p.waitForTimeout(2800);
+  prueba('Sin cuenta (demo) no se guarda ni se envía nada', !(await env(p)).length && !(await cola(p)).length); await ctx.close();
+
+  const F = { huella: 'h1', mensaje: "TypeError: <img src=x onerror=alert(1)> (reading 'fp')", pantalla: 'despachos', donde: 'vDesp:100', accion: 'pick', equipo: 'iPhone', veces: 4, personas: 2, primera: '2026-12-30T10:00:00Z', ultima: '2026-12-31T10:00:00Z' };
+  ({ p, ctx } = await abre(true, true, [F, { ...F, huella: 'h2', pantalla: 'otra', veces: 1, personas: 1 }]));
+  await p.waitForFunction(() => /La app falló/.test(document.querySelector('main').innerText)).catch(() => {}); const ini = await p.evaluate(() => document.querySelector('main').innerText);
+  await p.evaluate(() => window.__t.go('admin-ruta')); await p.waitForSelector('#t-errs'); const ad = await p.evaluate(() => ({ t: document.querySelector('#t-errs').innerText, img: document.querySelectorAll('#t-errs img').length, w: document.documentElement.scrollWidth <= innerWidth }));
+  prueba('El dueño lo ve en Inicio y en Administración de Ruta', /La app falló de 2 formas distintas/.test(ini) && /Despachos/i.test(ad.t) && /4 veces · 2 personas/.test(ad.t) && /1 vez · 1 persona/.test(ad.t) && /Otra pantalla/.test(ad.t) && !ad.img && ad.w, JSON.stringify([ini.slice(0, 200), ad]));
+  if (process.env.FOTO) await (await p.$('#t-errs')).screenshot({ path: process.env.FOTO });
+  await p.click('[data-a=errOk][data-v=h1]'); await p.waitForTimeout(200);
+  prueba('«Resuelto» lo quita de la lista', await p.evaluate(() => window.__z.ok.join() === 'h1' && !/Despachos/i.test(document.querySelector('#t-errs').innerText)));
+  await ctx.close();
+}
+
+const G = { humo, tactil, sitio, remuneraciones, archivos, folios, proveedores, importar, numeros, precios, metas, permisos, criticas, nube, dospasos, errores };
 if (GRUPO === '--grupos') { console.log(Object.keys(G).join('\n')); fs.rmSync(TMP, { recursive: true, force: true }); process.exit(0) }
 if (GRUPO && !G[GRUPO]) { console.error(`No existe el grupo «${GRUPO}».`); process.exit(2) }
 

@@ -372,7 +372,27 @@ function rutFmt(r){r=String(r||'').replace(/[^0-9kK]/g,'').toUpperCase();if(r.le
 /* con sesión (cuenta en línea) Ruta parte vacío; sin cuenta, con datos de ejemplo */
 const CUENTA=()=>!!LS.get(PFX+'auth');
 /* equipo en línea: empresa activa, sus miembros e invitaciones (los llena el módulo de guardado en línea) */
-let NEMP=LS.get(PFX+'nemp')||'';const EQ={yo:null,miembros:[],inv:[],empresas:[],dueno:false,panel:null,pago:'',solic:[],dos:false};
+let NEMP=LS.get(PFX+'nemp')||'';const EQ={yo:null,miembros:[],inv:[],empresas:[],dueno:false,panel:null,pago:'',solic:[],dos:false,errs:[]};
+
+/* ---------- aviso de errores ----------
+   Si la app le falla a alguien con cuenta, el dueño de Ruta lo ve en «Administración de Ruta». Nunca van datos de la empresa: el mensaje se limpia
+   de textos, correos y números (y la base lo limpia otra vez), y solo se agrega la pantalla, el botón y el tipo de equipo. */
+const ERRQ=PFX+'errs',ERRV={};let ERRN=0,ERRA='',errEnviar=()=>{};
+const errCola=()=>{try{const q=JSON.parse(LS.get(ERRQ)||'[]');return Array.isArray(q)?q:[]}catch(e){return[]}};
+const errLimpio=m=>{const c=[];return String(m||'').slice(0,600)
+ .replace(/evaluating '(.{1,80}?)'(?=\)|$)/g,(_,x)=>{c.push(x.replace(/"[^"]*"?|`[^`]*`?/g,'…'));return`evaluating ~${c.length-1}~`}) /* Safari: es un trozo del código, no un dato */
+ .replace(/"[^"]*("|$)/g,'«…»').replace(/`[^`]*(`|$)/g,'«…»').replace(/'([^']*)('|$)/g,(_,x)=>/^[a-z_$][A-Za-z_$]{0,24}$/.test(x)?`'${x}'`:'«…»')
+ .replace(/\S+@\S+/g,'…').replace(/\d[\d.,-]{2,}/g,'#').replace(/~(\d+)~/g,(_,i)=>`'${c[i]||''}'`).slice(0,200)};
+/* de la pila solo quedan nombres de funciones de la app y líneas; null si el error viene de otro lado (una extensión, por ejemplo) */
+function errDonde(e){const l=String(e&&e.stack||'').split('\n').map(x=>x.match(/^\s*at (?:async )?(?:(.+?) \()?(\S+?):(\d+):\d+\)?$/)||x.match(/^(.*?)@(\S+?):(\d+):\d+$/)).filter(Boolean);if(!l.length)return'';
+ const m=l.filter(x=>x[2].startsWith(location.origin));return m.length?m.slice(0,4).map(x=>`${(x[1]||'').replace(/ \[as .*/,'').replace(/[^\w$.<>]/g,'')||'?'}:${x[3]}`).join(' ').slice(0,200):null}
+const errEquipo=()=>{const u=navigator.userAgent;return/iPhone/.test(u)?'iPhone':/iPad/.test(u)||/Macintosh/.test(u)&&navigator.maxTouchPoints>1?'iPad':/Android/.test(u)?'Android':/Windows/.test(u)?'Windows':/Macintosh/.test(u)?'Mac':'Otro'};
+function anotar(e){try{if(!CUENTA()||!e)return;const m=errLimpio(e.message?(e.name&&e.name!=='Error'?e.name+': ':'')+e.message:typeof e==='string'?e:'');
+ if(!m||/^Script error|ResizeObserver loop|AbortError|NotAllowedError|Failed to fetch|Load failed|NetworkError|Importing a module/i.test(m))return;
+ const d=e.donde?String(e.donde).replace(/[^\w ]/g,'').slice(0,60):errDonde(e);if(d===null)return;let p='arranque';try{p=route()}catch(x){}const k=m+p,ya=Date.now();if(ERRV[k]&&ya-ERRV[k]<10000||++ERRN>40)return;ERRV[k]=ya;
+ const q=errCola(),i=q.find(x=>x.m===m&&x.p===p);if(i)i.n=Math.min(20,i.n+1);else if(q.length<10)q.push({m,p,d,a:ERRA,e:errEquipo(),n:1});LS.set(ERRQ,JSON.stringify(q));errEnviar()}catch(x){}}
+window.addEventListener('error',e=>anotar(e.error));window.addEventListener('unhandledrejection',e=>anotar(e.reason));
+document.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest('[data-a]');ERRA=b?b.dataset.a:''},true);
 /* suscripción de la empresa activa (con cuenta): prueba gratis o pago vigente */
 /* mora: si el pago vence, la cuenta sigue guardando GRACIA días más (lo mismo exige la base de datos); después queda en solo lectura */
 const GRACIA=10,finGracia=pa=>pa?pa+GRACIA*864e5:0;
@@ -1471,11 +1491,12 @@ function vInicio(){
  if(has('banco')){const n=S.bank.filter(b=>!b.match&&!b.desc).length;if(n)T.push(['warn',`${n} pagos en el banco por cuadrar`,'Transferencias de clientes que llegaron a la cuenta.',['banco','','','Cuadrar']])}
  if(has('reparto')){const n=S.en.filter(e=>e.sm&&!e.dlv).length;if(n)T.push(['warn',`${n} ${n>1?'despachos en ruta':'despacho en ruta'}: falta confirmar la entrega`,'El chofer marca cada entrega con el nombre de quien recibió.',['reparto','','','Ver reparto']])}
  if(venc.length)T.push(['bad',`${venc.length} ${venc.length>1?'facturas vencidas':'factura vencida'} por ${CLP(sum(venc,'m'))}`,'Clientes con pagos atrasados.',['cobranza','','','Ver cobranza']]);
+ if(EQ.dueno&&EQ.errs.length)T.push(['bad',EQ.errs.length===1?`La app falló en ${errPant(EQ.errs[0].pantalla)}`:`La app falló de ${EQ.errs.length} formas distintas`,`La última vez fue el ${errFecha(EQ.errs[0].ultima)}.`,['admin-ruta','','','Ver errores']]);
  const TT2=T.filter(t=>allowed(t[3][0])&&(!FEAT[t[3][0]]||has(t[3][0]))).sort((a,b)=>(a[0]==='bad'?0:1)-(b[0]==='bad'?0:1));
  const kpi=(r,l,v,s,c,sel)=>allowed(r)?`<button class="kpi" ${goA(r,sel&&sel[0],sel&&sel[1])}><span class="kl">${l}</span><span class="kv ${c||''}">${v}</span><span class="ks">${s}</span></button>`:'';
  const h=new Date().getHours(),sal=h<12?'Buenos días':h<20?'Buenas tardes':'Buenas noches';
  const fecha=D0.toLocaleDateString('es-CL',{weekday:'long',day:'numeric',month:'long'});
- return{t:`${sal}, ${esc(ME().n.split(' ')[0])}`,d:`${fecha[0].toUpperCase()+fecha.slice(1)} · ${esc(S.emp)}. ${TT2.length?`Hay ${TT2.length} cosas por resolver, las urgentes primero.`:'Todo está al día.'}`,
+ return{t:`${sal}, ${esc(ME().n.split(' ')[0])}`,d:`${fecha[0].toUpperCase()+fecha.slice(1)} · ${esc(S.emp)}. ${TT2.length===1?'Hay una cosa por resolver.':TT2.length?`Hay ${TT2.length} cosas por resolver, las urgentes primero.`:'Todo está al día.'}`,
  act:'',
  b:`<div class="kpis">${kpi('pedidos','Por despachar',pd.length,atr.length?atr.length+' atrasado'+(atr.length>1?'s':''):'al día',atr.length?'bad':'')}
  ${kpi('compras','Por recibir',ocA.length,ocHoy.length?ocHoy.length+' llega hoy':'órdenes de compra','')}
@@ -1672,7 +1693,16 @@ function vAdminRuta(){if(!EQ.dueno)return{t:'Administración de Ruta',b:empty('E
   {k:'tx',t:'Estado',f:r=>chip(r.c,r.tx)+(r.solicitud?`<span class="sub" style="color:var(--bad)">Pidió el plan ${PLN[r.solicitud]}</span>`:'')},
   {k:'plan',t:'Plan',f:r=>`${PLN[r.plan]}<span class="sub">${CLP(r.mens)} + IVA/mes</span>`},
   {k:'x',t:'Activar',ns:1,f:r=>`<div class="row" style="gap:6px;flex-wrap:wrap;min-width:260px"><div style="width:110px">${sl(`adm.${esc(r.id)}.plan`,r.g.plan,PL.map(p=>[p,PLN[p]]),{l:'Plan para '+r.nombre})}</div><div style="width:110px">${sl(`adm.${esc(r.id)}.meses`,r.g.meses,[[1,'1 mes'],[3,'3 meses'],[6,'6 meses'],[12,'12 meses']],{l:'Meses pagados'})}</div><button class="b s p" data-a="admActivar" data-v="${esc(r.id)}">Activar</button><button class="b s" data-a="admPrueba" data-v="${esc(r.id)}" title="Agregar 7 días de prueba">+7 días</button></div>`}],rows,{none:'Todavía no hay empresas.'}))+
- card('Instrucciones de pago que ven tus clientes',`<div class="cb"><textarea class="in" data-b="pago" maxlength="2000" aria-label="Instrucciones de pago">${esc(ui.pago)}</textarea><p class="note" style="margin:8px 0 0">Por ejemplo: banco, tipo y número de cuenta, RUT, nombre y correo para enviar el comprobante.</p></div><div class="cb" style="padding-top:0"><button class="b" data-a="admPago">Guardar instrucciones</button></div>`)}}
+ cardErrores()+card('Instrucciones de pago que ven tus clientes',`<div class="cb"><textarea class="in" data-b="pago" maxlength="2000" aria-label="Instrucciones de pago">${esc(ui.pago)}</textarea><p class="note" style="margin:8px 0 0">Por ejemplo: banco, tipo y número de cuenta, RUT, nombre y correo para enviar el comprobante.</p></div><div class="cb" style="padding-top:0"><button class="b" data-a="admPago">Guardar instrucciones</button></div>`)}}
+
+/* errores de la app que les pasaron a las personas (los junta anotar_errores en la base) */
+const errPant=p=>p==='arranque'?'Al abrir la app':R[p]?R[p][0]:'Otra pantalla';
+const errVeces=r=>`${N(r.veces)} ${+r.veces===1?'vez':'veces'} · ${N(r.personas)} ${+r.personas===1?'persona':'personas'}`;
+const errFecha=t=>new Date(t).toLocaleString('es-CL',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'});
+const errTxt=r=>`Error en ${errPant(r.pantalla)} (${r.pantalla}): ${r.mensaje}\nDónde: ${r.donde||'sin detalle'}${r.accion?'\nÚltimo botón: '+r.accion:''}\nEquipo: ${r.equipo} · ${errVeces(r)}\nPrimera vez: ${errFecha(r.primera)} · última: ${errFecha(r.ultima)}`;
+const cardErrores=()=>card('Errores de la app',tbl('errs',[{k:'pantalla',t:'Dónde falló',f:r=>`<strong>${esc(errPant(r.pantalla))}</strong><span class="sub" style="overflow-wrap:anywhere;white-space:normal">${esc(r.mensaje)}</span>`},
+  {k:'veces',t:'A cuántos',f:r=>`${errVeces(r)}<span class="sub">${esc(r.equipo)}</span>`},{k:'ultima',t:'Última vez',f:r=>esc(errFecha(r.ultima))},
+  {k:'x',t:'',ns:1,f:r=>`<div class="row" style="gap:6px"><button class="b s" data-a="errCopiar" data-v="${esc(r.huella)}">Copiar detalle</button><button class="b s" data-a="errOk" data-v="${esc(r.huella)}">Resuelto</button></div>`}],EQ.errs,{none:'Sin errores. Si a alguien le falla la app, aparece aquí.'}));
 
 /* ---------- WhatsApp: mensajes listos para enviar ---------- */
 /* teléfono chileno a formato internacional: 9 1234 5678 → 56912345678 */
@@ -2942,13 +2972,13 @@ function fixUi(){const m0=S.mats[0]?S.mats[0].m:'',ks=Object.keys(ALM),a0=ks[0]|
  if(!S.cli[ui.portal.cli])ui.portal.cli=Object.keys(S.cli).find(k=>k!=='1000105')||'';if(!ALM[ui.inv.a])ui.inv.a=a0;if(!ALM[ui.dev.a])ui.dev.a=a0;
  if(ui.np&&!ALM[ui.np.a])ui.np.a=a0;if(ui.oc&&!ALM[ui.oc.a])ui.oc.a=a0;if(ui.prod&&ui.prod.prov&&!PRV[ui.prod.prov])ui.prod.prov=Object.keys(PRV)[0]||''}
 function render(){fixUi();const c=route(),ae=document.activeElement,fa=ae&&ae.id&&ae.closest('main')?{id:ae.id,s:ae.selectionStart}:null;
- let r;try{r=!allowed(c)?vSinAcceso(c):FEAT[c]&&!has(c)?vUpsell(c):R[c][1]()}catch(err){console.error(err);r={t:'Algo salió mal',b:empty('No se pudo mostrar esta pantalla.',CUENTA()?`<a class="b" href="#inicio">Volver al inicio</a>`:`<button class="b" data-a="reset">Reiniciar datos de ejemplo</button>`)}}
+ let r;try{r=!allowed(c)?vSinAcceso(c):FEAT[c]&&!has(c)?vUpsell(c):R[c][1]()}catch(err){console.error(err);anotar(err);r={t:'Algo salió mal',b:empty('No se pudo mostrar esta pantalla.',CUENTA()?`<a class="b" href="#inicio">Volver al inicio</a>`:`<button class="b" data-a="reset">Reiniciar datos de ejemplo</button>`)}}
  LIVE=r.live||null;
  const su=SUS(),aviso=(su&&!su.activa&&!EQ.dueno?`<div class="alert"><strong>${su.e.pagado_hasta?'Tu plan venció':'Tu prueba gratis terminó'}.</strong> Puedes ver tus datos, pero los cambios no se guardan en línea hasta que actives un plan. ${lnk('planes','','','Elegir plan')}</div>`:su&&su.gracia&&!EQ.dueno?`<div class="alert warn"><span><strong>El pago de tu plan venció el ${fdn(su.e.pagado_hasta.slice(0,10))}.</strong> Ruta sigue funcionando normalmente hasta el ${fdn(su.finGracia.slice(0,10))} (${su.diasGracia===1?'queda 1 día':'quedan '+su.diasGracia+' días'}). Después podrás ver tus datos, pero no guardar cambios hasta pagar.</span> ${lnk('planes','','','Ver cómo pagar')}</div>`:su&&su.prueba&&c!=='planes'?`<div class="alert inf">Prueba gratis con todo el plan Empresa: te ${su.dias===1?'queda 1 día':'quedan '+su.dias+' días'}. ${lnk('planes','','','Elegir plan')}</div>`:'')+(LOADERR?`<div class="alert">Los datos guardados en este navegador estaban dañados y no se pudieron leer: se cargaron los datos de ejemplo. Si tienes un respaldo, ${lnk('respaldo','','','restáuralo aquí')}.</div>`:'')+(SAVEERR&&c!=='respaldo'?`<div class="alert">El último cambio no se pudo guardar en este navegador. ${lnk('respaldo','','','Copia un respaldo')} para no perder tu trabajo.</div>`:'')+(USR()!==SESU().u?`<div class="alert inf">Estás viendo Ruta como ${esc(ME().n)} (${ROLN[ROLE()]}). Lo que hagas queda registrado a tu nombre. <button class="b s" data-a="verComoFin">Volver a ${esc(SESU().n)}</button></div>`:'');
  document.getElementById('main').innerHTML=aviso+`<header class="ph"><div>${r.back?`<button class="bk" ${goA(r.back[0])}>← ${r.back[1]}</button>`:''}<h1>${r.t||R[c][0]}</h1>${r.d?`<p class="pd">${r.d}</p>`:''}</div><div class="pa">${r.act||''}${r.sap&&SAPV?`<span class="sap" title="Pantalla equivalente en SAP">En SAP: ${r.sap}</span>`:''}</div></header>${r.b}`;
  document.getElementById('nav').innerHTML=navHTML(c);{const pr=document.querySelector('#main [data-primary]');if(pr)pr.classList.add('pfix');document.body.classList.toggle('conpfix',!!pr)}navInert();document.getElementById('abajo').innerHTML=abajoHTML(c);document.getElementById('meN').textContent=`${ME().n} · ${S.emp}`;document.getElementById('meA').textContent=ME().n.split(' ').map(w=>w[0]).join('').slice(0,2);
  document.getElementById('pp').textContent='Plan '+PLN[PLAN];document.title=(c==='inicio'?'':document.querySelector('#main h1').textContent+' · ')+'Ruta ERP';
- if(LIVE)try{LIVE()}catch(err){}
+ if(LIVE)try{LIVE()}catch(err){anotar(err)}
  if(fa){const el=document.getElementById(fa.id);if(el){el.focus({preventScroll:true});try{if(fa.s!=null)el.setSelectionRange(fa.s,fa.s)}catch(e){}}}}
 function navOpen(o){const n=document.getElementById('nav');n.classList.toggle('open',o);const m=document.getElementById('mas');if(m){m.setAttribute('aria-expanded',o);m.dataset.v=o}navInert();if(o)n.scrollTop=0}
 /* en celular el menú cerrado queda fuera de pantalla: también fuera del teclado y del lector de pantalla */
@@ -3079,6 +3109,7 @@ async function upload(k,j){if(!user||!j)return false;
  if(res.error&&res.error.code==='RU409'){conflicto(k,j);return false}
  if(res.error&&res.error.code==='RU403'){LS.set(L('copia',k),j);LS.set(L('dirty',k),'0');await pull(true);
   toast('e',/historial/.test(res.error.message)?'El historial de auditoría no se puede cambiar ni borrar. Se cargó la versión guardada.':/movimientos|stock/.test(res.error.message)?'Ese cambio borraba movimientos de bodega que ya registró el equipo, o cambiaba el stock sin un movimiento, y descuadraría el inventario: no se guardó. Se cargó la versión guardada; vuelve a hacer tu último cambio.':`Tu rol (${EQ.yo?ROLN[EQ.yo.rol]:''}) no permite ese cambio, así que no se guardó. Se cargó la versión guardada.`);return false}
+ if(res.error&&res.error.code&&!/^PGRST3/.test(res.error.code))anotar({message:'No se guardó en línea: el servidor rechazó los datos',donde:'codigo '+res.error.code});
  if(res.error){lastErr=/datos_data_check/.test(res.error.message||'')?'los datos de la empresa superan el tamaño máximo. Escríbenos para resolverlo':res.error.message||String(res.error);setE('err');if(!pend)pend={k,j};clearTimeout(timer);timer=setTimeout(flush,15000);return false}
  const row=Array.isArray(res.data)?res.data[0]:res.data;LS.set(L('ver',k),row.version);LS.set(L('sync',k),row.updated_at);if(!pend||pend.k!==k)LS.set(L('dirty',k),'0');
  if(esAdm()&&rem&&!await subirRem(k,rem))return false;
@@ -3156,7 +3187,7 @@ async function entrar0(){setE('sync');
  if(!EQ.empresas.some(e=>e.id===NEMP))NEMP=EQ.empresas[0].id;LS.set(PFX+'nemp',NEMP);
  const k=NEMP,ver=verDe(k),adm=EQ.empresas.find(e=>e.id===k).rol==='admin';
  const pre={ver,datos:pedirDatos(k,ver),rem:adm&&!ver?pedir(()=>sb.from('remuneraciones').select('data,version').eq('empresa_id',k).maybeSingle()):null};
- await cargarMiembros(adm);pulled='';load0();await pull(false,false,NEMP===k?pre:null);suscribir();setTimeout(dteTimbrar,0);if(!LS.get(PFX+'tour')&&!document.getElementById('nubev'))setTimeout(()=>tour(0),500)}
+ await cargarMiembros(adm);pulled='';load0();await pull(false,false,NEMP===k?pre:null);suscribir();setTimeout(dteTimbrar,0);errEnviar();ACT.errCargar();if(!LS.get(PFX+'tour')&&!document.getElementById('nubev'))setTimeout(()=>tour(0),500)}
 const pedirEquipo=()=>Promise.all([pedir(()=>sb.from('miembros').select('empresa_id,rol,empresas(nombre,plan,prueba_hasta,pagado_hasta,created_at)').eq('user_id',user.id)),
  pedir(()=>sb.from('duenos').select('user_id').eq('user_id',user.id)),pedir(()=>sb.from('ajustes').select('valor').eq('clave','pago'))]);
 async function cargarEquipo(pre){const [r,d,a]=await(pre||pedirEquipo());
@@ -3197,7 +3228,7 @@ ACT.nubeMenu=()=>chip.click();
 ACT.pedirPlan=async el=>{if(!user||!EQ.yo||EQ.yo.rol!=='admin')return toast('e','Solo un administrador puede elegir el plan.');const pl=el.dataset.v;
  const {error}=await sb.from('solicitudes').insert({empresa_id:NEMP,plan:pl});if(error)return toast('e','No se pudo enviar la solicitud. Revisa tu conexión.');await cargarMiembros();
  toast('s',`Listo, pediste el plan ${PLN[pl]}. Sigue las instrucciones de «Cómo pagar» y, cuando se confirme el pago, el plan queda activo.`)};
-ACT.panelCargar=async()=>{if(!EQ.dueno)return;const r=await sb.rpc('panel_empresas');if(r.error)return toast('e','No se pudo cargar el panel: '+msgES(r.error.message));EQ.panel=r.data||[];if(route()==='admin-ruta')render()};
+ACT.panelCargar=async()=>{if(!EQ.dueno)return;ACT.errCargar();const r=await sb.rpc('panel_empresas');if(r.error)return toast('e','No se pudo cargar el panel: '+msgES(r.error.message));EQ.panel=r.data||[];if(route()==='admin-ruta')render()};
 ACT.admActivar=async el=>{const id=el.dataset.v,g=ui.adm[id],e=EQ.panel.find(x=>x.id===id);const r=await sb.rpc('fijar_plan',{p_empresa:id,p_plan:g.plan,p_meses:+g.meses});if(r.error)return toast('e','No se pudo activar: '+msgES(r.error.message));
  await ACT.panelCargar();if(id===NEMP){await cargarEquipo();render()}toast('s',`${e?e.nombre:'La empresa'} tiene el plan ${PLN[g.plan]} activo por ${g.meses} ${+g.meses===1?'mes':'meses'} más.`)};
 ACT.admPrueba=async el=>{const r=await sb.rpc('extender_prueba',{p_empresa:el.dataset.v,p_dias:7});if(r.error)return toast('e',msgES(r.error.message));await ACT.panelCargar();toast('s','Se agregaron 7 días de prueba.')};
@@ -3310,7 +3341,7 @@ async function salir(){cerrar();flush();while(busy)await new Promise(r=>setTimeo
 /* al salir no quedan datos de la cuenta en este navegador ni en memoria: tampoco los sueldos ni el certificado digital */
 function limpiarSesion(){clearTimeout(timer);pend=null;user=null;pulled='';APLI='';ENMEM='';if(canal){sb.removeChannel(canal);canal=null}
  empLocales().forEach(borrarLocal);try{localStorage.removeItem(CERTK())}catch(e){}CERT=null;TOKEN=null;MIOS.clear();REVIS.clear();
- NEMP='';LS.set(PFX+'nemp','');EQ.yo=null;EQ.miembros=[];EQ.inv=[];EQ.empresas=[];EQ.dueno=false;EQ.panel=null;EQ.solic=[];EQ.dos=RECUP=false;PLAN=LS.get(PFX+'plan')||'empresa';if(!PL.includes(PLAN))PLAN='empresa';
+ NEMP='';LS.set(PFX+'nemp','');EQ.yo=null;EQ.miembros=[];EQ.inv=[];EQ.empresas=[];EQ.dueno=false;EQ.panel=null;EQ.solic=[];EQ.errs=[];LS.set(ERRQ,'[]');EQ.dos=RECUP=false;PLAN=LS.get(PFX+'plan')||'empresa';if(!PL.includes(PLAN))PLAN='empresa';
  load0();ui.edit=null;ui.pick={};ui.pickS={};ui.rec={pc:'',guia:'',rows:[]};for(const k of ['rem','ntr','rt','fin','aus','sii'])delete ui[k];prepRes();dlQ();go('inicio');setE('off')}
 
 function nuevaClave(bienv){const d=ventana(`<h2>${bienv?'Bienvenido a Ruta: crea tu contraseña':'Crea tu contraseña nueva'}</h2>${bienv?'<p>Con tu correo y esta contraseña vas a entrar a Ruta desde cualquier computador o celular.</p>':''}
@@ -3319,6 +3350,18 @@ function nuevaClave(bienv){const d=ventana(`<h2>${bienv?'Bienvenido a Ruta: crea
  const f=d.querySelector('form'),er=d.querySelector('.er');
  f.onsubmit=async e=>{e.preventDefault();if(f.p.value.length<8){er.textContent='La contraseña debe tener al menos 8 caracteres.';return}
   const {error}=await sb.auth.updateUser({password:f.p.value});if(error){er.textContent=msgES(error.message);return}RECUP=false;cerrar();toast('i','Tu contraseña quedó cambiada.')}}
+
+/* ---------- aviso de errores: envío ---------- */
+let errT=null,errYa=false;
+errEnviar=()=>{clearTimeout(errT);errT=setTimeout(errSube,2500)};
+async function errSube(){if(errYa||!user||!NEMP||E==='cod')return;const q=errCola();if(!q.length)return;errYa=true;LS.set(ERRQ,'[]');
+ const r=await pedir(()=>sb.rpc('anotar_errores',{p:q}));errYa=false;
+ /* sin internet se guarda para después; si el servidor lo rechazó, no se insiste */
+ if(r.error&&!r.error.code&&user)LS.set(ERRQ,JSON.stringify([...q,...errCola()].slice(0,10)))}
+ACT.errCargar=async()=>{if(!EQ.dueno)return;const r=await pedir(()=>sb.rpc('panel_errores'));if(r.error||!EQ.dueno)return;const antes=JSON.stringify(EQ.errs);EQ.errs=r.data||[];
+ if(READY&&JSON.stringify(EQ.errs)!==antes&&(route()==='inicio'||route()==='admin-ruta'))render()};
+ACT.errCopiar=el=>{const r=EQ.errs.find(x=>x.huella===el.dataset.v);if(r)copiar(errTxt(r),'Detalle copiado. Pégalo donde vayas a pedir el arreglo.')};
+ACT.errOk=async el=>{const r=await pedir(()=>sb.rpc('error_resuelto',{p_huella:el.dataset.v}));if(r.error)return toast('e',msgES(r.error.message));EQ.errs=EQ.errs.filter(x=>x.huella!==el.dataset.v);render();toast('s','Marcado como resuelto. Si vuelve a pasar, aparecerá de nuevo.')};
 
 /* ---------- verificación en dos pasos ----------
    Es voluntaria. Quien la activa no lee ni guarda nada con la contraseña sola: lo exige la base de datos (error RU401), no esta pantalla. */
@@ -3387,7 +3430,7 @@ function iniciar(){
   if(!u)setE(LS.get(PFX+'nube-no')==='1'?'local':'off');
   primera=false});
  /* volver a intentar cuando vuelve internet */
- window.addEventListener('online',()=>{if(user){if(pend)flush();else if(E==='err')(NEMP&&EQ.yo?pull():entrar());setTimeout(dteTimbrar,1500)}});
+ window.addEventListener('online',()=>{if(user){if(pend)flush();else if(E==='err')(NEMP&&EQ.yo?pull():entrar());setTimeout(dteTimbrar,1500);errEnviar()}});
  window.addEventListener('beforeunload',e=>{if(pend){flush();e.preventDefault();e.returnValue=''}});
  /* si los avisos en vivo fallan: al volver a la pestaña o abrir Usuarios, se revisa si hay cambios del equipo */
  document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&user&&NEMP&&EQ.yo&&!pend&&!busy){pull();cargarMiembros()}});
