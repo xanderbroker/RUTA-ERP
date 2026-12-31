@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /* Pruebas de navegador de Ruta ERP (Playwright, sin dependencias nuevas).
    Uso:  node tests/run.js            → todas
-         node tests/run.js humo       → solo las de un grupo (humo | tactil | sitio | remuneraciones | archivos | folios | proveedores | importar | numeros | criticas | nube)
+         node tests/run.js humo       → solo las de un grupo (humo | tactil | sitio | remuneraciones | archivos | folios | proveedores | importar | numeros | precios | criticas | nube)
    Sirve una copia de app.html con un gancho de prueba (window.__t) desde una carpeta temporal:
    el app.html del repositorio no se modifica. Sale con código 1 si alguna prueba falla. */
 const fs = require('fs'), os = require('os'), path = require('path'), http = require('http');
@@ -689,6 +689,55 @@ async function numeros(b, base) {
 }
 
 /* ---------- errores críticos corregidos en diciembre de 2026 (con datos de ejemplo) ---------- */
+/* ---------- listas de precios por cliente ---------- */
+async function precios(b, base) {
+  const { p, ctx, errs } = await abrir(b, base, 390, false, true);
+  const S = f => p.evaluate(f), txt = () => p.evaluate(() => document.querySelector('main').innerText);
+  const ir = async (r, sel) => { await p.evaluate(([r, sel]) => window.__t.go(r, sel), [r, sel]); await p.waitForTimeout(60); return txt() };
+  const pedido = async (cli, m) => { await p.evaluate(([cli, m]) => { window.__t.ui.np = { cli, a: '0001', fe: '2026-12-05', ref: '', rows: [{ m, q: 1 }] } }, [cli, m]); return ir('nuevo-pedido') };
+  // el reloj está fijo: el aviso de cambio evita que la app tome el siguiente clic como doble toque
+  const guarda = async (cli, m) => { await pedido(cli, m); await p.evaluate(() => document.dispatchEvent(new Event('change'))).catch(() => 0); await p.locator('[data-a=npSave]').click(); return S(() => window.__t.S.va[window.__t.S.va.length - 1].pos[0].pr) };
+  // crear con porcentaje, desde la pantalla
+  await p.evaluate(() => window.__t.go('precios')); await p.fill('[data-b="nlp.n"]', 'Restaurantes'); await p.fill('[data-b="nlp.pct"]', '10'); await p.locator('[data-a=lisAdd]').click();
+  const l2 = await S(() => { const T = window.__t; return { r: location.hash, l: T.S.cfg.listas.L2, n: T.S.mats.length } });
+  prueba('Listas de precios: crear una con 10 % menos llena todos los productos', l2.l && l2.l.n === 'Restaurantes' && Object.keys(l2.l.p).length === l2.n && l2.l.p['100001'] === 22050, JSON.stringify(l2.l));
+  // asignar cliente (El Fogón tiene además 3 % de descuento) y cambiar un precio a mano
+  await p.selectOption('[data-b="lp.cli"]', '1000103'); await p.locator('[data-a=lisCliAdd]').click();
+  await p.fill('[data-x="cfg.listas.L2.p.100001"]', '20000'); await p.locator('[data-x="cfg.listas.L2.p.100001"]').blur();
+  await p.fill('[data-x="cfg.listas.L2.p.100004"]', ''); await p.locator('[data-x="cfg.listas.L2.p.100004"]').blur();
+  const t1 = await pedido('1000103', '100001'), pr1 = await guarda('1000103', '100001');
+  prueba('El pedido usa el precio de la lista, sin sumar el descuento', pr1 === 20000 && /lista Restaurantes, normal \$24\.500/.test(t1), pr1 + ' ' + (t1.match(/.{0,20}IVA por.{0,60}/) || ''));
+  prueba('Un producto sin precio en la lista usa el normal menos el descuento', await guarda('1000103', '100004') === Math.round(12900 * .97));
+  prueba('Un cliente sin lista sigue igual', await guarda('1000100', '100001') === 24500 && await guarda('1000102', '100001') === 23275);
+  await p.evaluate(() => { window.__t.ui.nc = null }); await ir('nueva-cotizacion'); await p.selectOption('[data-b="nc.cli"]', '1000103');
+  const cot = await p.evaluate(() => { const T = window.__t; return { pr: T.ui.nc.rows[0].pr, m: T.ui.nc.rows[0].m, t: document.querySelector('main').innerText } });
+  prueba('La cotización parte con el precio de la lista', cot.m === '100001' && cot.pr === 20000 && /Lista Restaurantes: \$20\.000/.test(cot.t), JSON.stringify(cot.pr));
+  await p.evaluate(() => { window.__t.ui.portal.cli = '1000103' }); const por = await ir('portal');
+  prueba('El portal muestra al cliente su precio', /20\.000/.test(por));
+  await ir('clientes'); await p.locator('#t-cl [data-go=lista-precios]', { hasText: 'Restaurantes' }).click(); await p.waitForTimeout(60);
+  prueba('Clientes muestra la lista de cada uno y lleva a ella', /^Restaurantes/m.test(await txt()));
+  // precio bajo el costo, y nombre con caracteres de HTML
+  await p.evaluate(() => { const T = window.__t; T.S.cfg.listas.L2.p['100001'] = 100; T.S.cfg.listas.L2.n = '<img src=x onerror=window.__xss=1>' });
+  const bajo = await ir('lista-precios', { lis: 'L2' }); for (const r of ['precios', 'clientes', 'nueva-cotizacion']) await ir(r); await pedido('1000103', '100001'); await p.waitForTimeout(80);
+  prueba('Avisa si el precio queda bajo el costo', /precio menor que su costo/.test(bajo)); prueba('El nombre de la lista se muestra como texto', !(await S(() => window.__xss)));
+  // guardar los datos de la empresa no borra las listas
+  await p.evaluate(() => { window.__t.ui.cfg = null }); await ir('empresa'); await p.locator('[data-a=cfgSave]').first().click();
+  prueba('Guardar los datos de la empresa conserva las listas', await S(() => Object.keys(window.__t.S.cfg.listas).join() === 'L1,L2'));
+  // un vendedor las ve y no las cambia; bodega no las ve
+  const como = async r => { await p.evaluate(r => { const s = document.querySelector('[data-g=who]'); s.value = window.__t.S.users.find(u => u.r === r).u; s.dispatchEvent(new Event('change', { bubbles: true })) }, r); await p.waitForTimeout(60) };
+  await como('ventas'); await ir('lista-precios', { lis: 'L2' });
+  const rol = await p.evaluate(() => { const T = window.__t, m = document.querySelector('main'), a = { rol: T.ROLE && T.ROLE(), campos: m.querySelectorAll('[data-x],[data-a=lisDel],[data-a=lisFill],[data-a=lisCliAdd],[data-a=lisCliDel]').length, ve: /En esta lista/i.test(m.innerText) }; T.ACT.lisDel({ dataset: { v: 'L2' } }); a.sigue = !!T.S.cfg.listas.L2; return a });
+  await como('bodega'); rol.bodega = /En esta lista/i.test(await ir('lista-precios', { lis: 'L2' })); await como('admin');
+  prueba('Un vendedor ve la lista y no la puede cambiar; bodega no la ve', rol.ve && !rol.campos && rol.sigue && !rol.bodega, JSON.stringify(rol));
+  // eliminar pide confirmar y devuelve a los clientes al precio normal
+  await ir('lista-precios', { lis: 'L2' }); await p.locator('[data-a=lisDel]').click(); const antes = await S(() => !!window.__t.S.cfg.listas.L2); await p.locator('[data-a=cfmOk]').click();
+  prueba('Eliminar la lista pide confirmar y el cliente vuelve a su precio de antes', antes && await S(() => !window.__t.S.cfg.listas.L2 && !('lp' in window.__t.S.cli['1000103'])) && await guarda('1000103', '100001') === Math.round(24500 * .97));
+  // plan Básico: no aplica
+  await ir('planes'); await p.locator('[data-a=setPlan]', { hasText: 'Básico' }).click();
+  prueba('En el plan Básico la pantalla ofrece el plan Pro y se cobra el precio normal', /función es del plan Pro/.test(await ir('precios')) && await guarda('1000101', '100001') === 24500);
+  prueba('Listas de precios sin errores de JavaScript', !errs.length, errs.join(' | ')); await ctx.close();
+}
+
 async function criticas(b, base) {
   const { p, ctx, errs } = await abrir(b, base, 1280);
   // 1. confirmar un despacho no le quita lo reservado a otro pedido
@@ -867,7 +916,7 @@ async function nube(b, base) {
   const srv = await servir(), base = 'http://127.0.0.1:' + srv.address().port;
   // el entorno puede tener un proxy de salida: el servidor local se pide directo
   const b = await chromium.launch({ args: ['--proxy-bypass-list=127.0.0.1;localhost'] });
-  const G = { humo, tactil, sitio, remuneraciones, archivos, folios, proveedores, importar, numeros, criticas, nube };
+  const G = { humo, tactil, sitio, remuneraciones, archivos, folios, proveedores, importar, numeros, precios, criticas, nube };
   try {
     for (const [k, f] of Object.entries(G)) if (!GRUPO || GRUPO === k) try { await f(b, base) } catch (e) { prueba(`El grupo «${k}» llega hasta el final`, false, String(e.message).split('\n')[0]) }
   } finally { await b.close(); srv.close(); fs.rmSync(TMP, { recursive: true, force: true }) }
