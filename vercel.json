@@ -1,5 +1,8 @@
 {
   "cleanUrls": true,
+  "redirects": [
+    { "source": "/compartir", "destination": "/app", "statusCode": 303 }
+  ],
   "headers": [
     {
       "source": "/(.*)",

@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /* Pruebas de navegador de Ruta ERP (Playwright, sin dependencias nuevas).
    Uso:  node tests/run.js            → todas
-         node tests/run.js humo       → solo las de un grupo (humo | tactil | sitio | remuneraciones | archivos | folios | proveedores | importar | numeros | precios | metas | permisos | criticas | nube | dospasos | errores | portal | avisos | mensajes)
+         node tests/run.js humo       → solo las de un grupo (humo | tactil | sitio | remuneraciones | archivos | folios | proveedores | importar | numeros | precios | metas | permisos | criticas | nube | dospasos | errores | portal | avisos | mensajes | remitente)
    Todos los grupos a la vez: tests/navegador.sh
    Sirve una copia de app.html con un gancho de prueba (window.__t) desde una carpeta temporal:
    el app.html del repositorio no se modifica. Sale con código 1 si alguna prueba falla. */
@@ -17,7 +17,7 @@ function copiaConGancho() {
   const s = fs.readFileSync(path.join(RAIZ, 'app.html'), 'utf8');
   const i = s.lastIndexOf('}\n\n</script>');
   if (i < 0) throw new Error('No encontré el cierre del script principal en app.html');
-  const gancho = 'window.__t={get S(){return S},set S(v){S=v},liqCalc,go,render,ui,R,remArch,remT,remGenMes,TREM,dteTimbrar,DTE,setSii:f=>{siiFn=f},setSubir:f=>{subirYa=f},setCert:c=>{CERT=c},setTok:t=>{TOKEN=t},recSubir,ACT_SII,rutN,finCalc,licMes,remDias,habiles,ferSin,afc11,recACxp,f29Mes,f29Rem,licBase,afIngreso,polE,POL_DEF,afTr,dj1887,ACT,SCAN,EQ,vRemun,vLiq,SUS,setNemp:v=>{NEMP=v},hoy:()=>HOY,dteNuevo,dteEnviar,CONF,CERTK,asientos,prep,cert:()=>CERT,save:()=>save(),anotar,errLimpio,errDonde,penPed,disp,precio,leerPedido,lmAprende};\n';
+  const gancho = 'window.__t={get S(){return S},set S(v){S=v},liqCalc,go,render,ui,R,remArch,remT,remGenMes,TREM,dteTimbrar,DTE,setSii:f=>{siiFn=f},setSubir:f=>{subirYa=f},setCert:c=>{CERT=c},setTok:t=>{TOKEN=t},recSubir,ACT_SII,rutN,finCalc,licMes,remDias,habiles,ferSin,afc11,recACxp,f29Mes,f29Rem,licBase,afIngreso,polE,POL_DEF,afTr,dj1887,ACT,SCAN,EQ,vRemun,vLiq,SUS,setNemp:v=>{NEMP=v},hoy:()=>HOY,dteNuevo,dteEnviar,CONF,CERTK,asientos,prep,cert:()=>CERT,save:()=>save(),anotar,errLimpio,errDonde,penPed,disp,precio,leerPedido,lmAprende,lmSobre,lmQuien};\n';
   fs.writeFileSync(path.join(TMP, 'app.html'), s.slice(0, i) + gancho + s.slice(i));
   fs.copyFileSync(path.join(RAIZ, 'pedir.html'), path.join(TMP, 'pedir.html'));
 }
@@ -696,7 +696,7 @@ async function precios(b, base) {
   const { p, ctx, errs } = await abrir(b, base, 390, false, true);
   const S = f => p.evaluate(f), txt = () => p.evaluate(() => document.querySelector('main').innerText);
   const ir = async (r, sel) => { await p.evaluate(([r, sel]) => window.__t.go(r, sel), [r, sel]); await p.waitForTimeout(60); return txt() };
-  const pedido = async (cli, m) => { await p.evaluate(([cli, m]) => { window.__t.ui.np = { cli, a: '0001', fe: '2026-12-05', ref: '', rows: [{ m, q: 1 }] } }, [cli, m]); return ir('nuevo-pedido') };
+  const pedido = async (cli, m) => { await p.evaluate(([cli, m]) => { window.__t.ui.np = { ...window.__t.ui.np, cli, a: '0001', fe: '2026-12-05', ref: '', rows: [{ m, q: 1 }] } }, [cli, m]); return ir('nuevo-pedido') };
   // el reloj está fijo: el aviso de cambio evita que la app tome el siguiente clic como doble toque
   const guarda = async (cli, m) => { await pedido(cli, m); await p.evaluate(() => document.dispatchEvent(new Event('change'))).catch(() => 0); await p.locator('[data-a=npSave]').click(); return S(() => window.__t.S.va[window.__t.S.va.length - 1].pos[0].pr) };
   // crear con porcentaje, desde la pantalla
@@ -1267,7 +1267,49 @@ async function mensajes(b, base) {
   prueba('Mensajes: nada sale del equipo y sin errores de JavaScript', !pedidos.length && !errs.length, pedidos.concat(errs).join(' | ')); await ctx.close();
 }
 
-const G = { humo, tactil, sitio, remuneraciones, archivos, folios, proveedores, importar, numeros, precios, metas, permisos, criticas, nube, dospasos, errores, portal, avisos, mensajes };
+/* ---------- mensaje pegado: quién escribe, para cuándo, pegar con un toque y compartir desde Android ---------- */
+async function remitente(b, base) {
+  const { p, ctx, errs } = await abrir(b, base, 390, false, true);
+  /* hoy es miércoles 2-12-2026. Se espera: fechas | cliente (último dígito) | productos */
+  const lee = t => p.evaluate(t => { const T = window.__t, M = T.lmSobre(t, ''), c = M.q && M.q.c || ''; return [[...new Set(M.F.map(x => x.f.slice(5)))].join(), M.elige ? 'elige' : c.slice(-1), T.leerPedido(M.t, c).L.map(x => (x.m ? x.m.slice(-1) : '?') + 'x' + x.q).join(' ')].join('|') }, t);
+  const F = [['Hola, para el viernes 3 aceites', '12-04||1x3'], ['para mañana 2 leche y 1 azucar', '12-03||5x2 2x1'], ['necesito 2 leche pasado mañana', '12-04||5x2'], ['2 leche para hoy', '12-02||5x2'], ['para el viernes 4 cajas de aceite', '12-04||1x4'], ['para el viernes 11, 2 leche', '12-11||5x2'], ['2 leche para el miercoles', '12-09||5x2'],
+    ['3 aceite para el 15', '12-15||1x3'], ['3 aceite para el 5 de enero', '01-05||1x3'], ['3 aceite para el 10/12', '12-10||1x3'], ['mándame el lunes 2 leche', '12-07||5x2'], ['2 leche\npara el sábado porfa', '12-05||5x2'], ['2 leche a más tardar el jueves', '12-03||5x2'], ['no te olvides, para el viernes 2 leche', '12-04||5x2'],
+    ['para el 20 necesito 2 leche', '12-20||5x2'], ['2 leche, los paso a buscar el sábado', '12-05||5x2'], ['para el 3 aceite', '||1x3'], ['2 leche, te pago el viernes', '||5x2'], ['2 leche. Nos vemos mañana', '||5x2'], ['2 leche, hasta mañana', '||5x2'], ['1/2 caja de leche', '||5x1'], ['2 leche en la mañana', '||5x2'], ['2 leche, el lunes no abrimos', '||5x2'], ['lo mismo que el viernes pasado', '||'], ['buenos dias, 2 leche', '||5x2'], ['3 aceite 5 azucar', '||1x3 2x5'], ['2 leche para el 31 de febrero', '||5x2 ?x31'],
+    ['2 leche para el viernes, 3 aceite para el lunes', '12-04,12-07||5x2 1x3']];
+  const Q = [['[02/12, 10:22] Rosa: 2 leche\n[02/12, 10:23] Rosa: para mañana', '12-03|1|5x2'], ['[10:22, 1/12/2026] Rosa: 2 leche para mañana', '12-02|1|5x2'], ['[12/1/26, 10:22:01 AM] Rosa Doña: 2 leche para mañana', '12-02|1|5x2'], ['1/12/2026, 10:22 a. m. - El Fogón: 2 leche\ny 3 azucar', '|3|5x2 2x3'], ['[02/12, 10:22] Los Aromos Maipú: 2 leche', '|0|5x2'],
+    ['[02/12, 10:22] Juan Pérez: 2 leche', '||5x2'], ['[02/12, 10:22] Minimarket: 2 leche', '||5x2'], ['[02/12, 10:22] Rosa: 2 leche\n[02/12, 10:23] Yo: te mando 9 azucar', '|1|5x2'], ['[02/12, 10:22] Ana: 2 leche\n[02/12, 10:23] Luis: 3 aceite', '|elige|'], ['Hola, soy la Rosa, 2 leche', '|1|5x2'], ['soy cliente nuevo, 2 leche', '||5x2'], ['[02/12, 10:22] constructor: 2 leche', '||5x2'], ['[02/12, 10:22] __proto__: 2 leche', '||5x2']];
+  for (const [n, L] of [['entiende para cuándo es y no confunde pagos ni saludos', F], ['reconoce a quien escribe', Q]]) { const mal = []; for (const [t, e] of L) { const g = await lee(t); if (g !== e) mal.push(`${t.replace(/\n/g, '⏎')} → ${g} (esperado ${e})`) } prueba(`Remitente: ${n} (${L.length} casos)`, !mal.length, mal.join(' ; ')) }
+
+  // --- pegar con un toque: contacto desconocido, se elige una vez y se recuerda
+  await ctx.grantPermissions(['clipboard-read', 'clipboard-write']); const copia = t => p.evaluate(t => navigator.clipboard.writeText(t), t), np = () => p.evaluate(() => { const g = window.__t.ui.np; return { cli: g.cli, fe: g.fe, n: g.rows.filter(r => r.t).length, msg: g.msg } });
+  const pega = async t => { await copia(t); await p.evaluate(() => window.__t.go('pedidos')); await p.waitForTimeout(750); await p.click('[data-a=npPega]'); await p.waitForFunction(t => window.__t.ui.np.msg === t && document.querySelector('#toast,.toast'), t); return p.innerText('main') };
+  const m1 = await pega('[02/12, 10:22] Juan <i>P</i>: para el sábado 3 aceite y 2 leche'), g1 = await np(); prueba('Remitente: un toque pega, arma y pone la fecha; si no conoce al contacto no inventa el cliente', g1.cli === '' && g1.fe === '2026-12-05' && g1.n === 2 && /¿Qué cliente es\?/.test(m1) && /sábado,? 5 de diciembre/.test(m1) && !(await p.locator('main i').count()), JSON.stringify(g1) + m1.slice(0, 500));
+  prueba('Remitente: en el celular nada se desborda', await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth)); if (process.env.FOTO) await p.screenshot({ path: process.env.FOTO, fullPage: true });
+  const nv = () => p.evaluate(() => window.__t.S.va.length), n0 = await nv(); await p.waitForTimeout(750); await p.click('[data-a=npSave]'); prueba('Remitente: sin cliente no se guarda', /Elige el cliente/.test(await p.innerText('#tw')) && await nv() === n0);
+  await p.selectOption('[data-b="np.cli"]', '1000102'); await p.waitForTimeout(750); await p.click('[data-a=npSave]'); const v = await p.evaluate(() => { const v = window.__t.S.va.at(-1); return v.cli + ' ' + v.fe }); prueba('Remitente: guarda con el cliente elegido y la fecha pedida', v === '1000102 2026-12-05', v);
+  await pega('[02/12, 11:00] Juan <i>P</i>: 1 leche'); const g2 = await np(); prueba('Remitente: la próxima vez reconoce al contacto, y la fecha del mensaje anterior no se queda', g2.cli === '1000102' && g2.n === 1 && g2.fe === '2026-12-04', JSON.stringify(g2));
+
+  // --- no pisa lo que la persona eligió
+  await p.selectOption('[data-b="np.cli"]', '1000103'); await p.fill('[data-b="np.fe"]', '2026-12-20'); await p.fill('#np-msg', '[02/12, 11:00] Rosa: para el viernes 1 leche'); await p.waitForTimeout(750); await p.click('[data-a=npLee]'); const m3 = await p.innerText('main'), g3 = await np();
+  prueba('Remitente: si ya elegiste cliente y fecha no los cambia, te avisa', g3.cli === '1000103' && g3.fe === '2026-12-20' && /parece ser otro cliente/.test(m3) && /sería el viernes/.test(m3), JSON.stringify(g3));
+  await p.click('[data-a=npCli]'); prueba('Remitente: el botón cambia al cliente del mensaje', (await np()).cli === '1000101');
+  await pega('[02/12, 10:22] Ana: 2 leche\n[02/12, 10:23] Luis: 3 aceite'); const g4 = await np(); await p.waitForTimeout(750); await p.click('[data-a=npDe][data-v=Luis]'); const m5 = await p.innerText('main'), r5 = await p.evaluate(() => window.__t.ui.np.rows.map(r => r.m + 'x' + r.q).join());
+  prueba('Remitente: con varias personas pregunta de quién es y lee solo sus mensajes', g4.n === 0 && g4.cli === '' && g4.fe === '2026-12-04' && r5 === '100001x3' && /No leí los mensajes de:\s*Ana/.test(m5), JSON.stringify(g4) + r5);
+  const fut = await p.evaluate(() => { const T = window.__t, S = T.S; S.quien = { rosa: '9999999' }; const a = T.lmQuien('Rosa').c; S.cli['1000104'].tel = '9 8765 4321'; return [a, T.lmQuien('+56 9 8765 4321').c, T.lmQuien('+56 9 1111 1111').c] }); prueba('Remitente: reconoce el número si está en la ficha, y olvida clientes borrados', fut.join() === '1000101,1000104,', fut.join());
+  prueba('Remitente: sin errores de JavaScript', !errs.length, errs.join(' | ')); await ctx.close();
+
+  // --- sin permiso para leer lo copiado, se puede pegar a mano
+  const c2 = await abrir(b, base, 390, false, true); await c2.p.evaluate(() => { navigator.clipboard.readText = () => Promise.reject(new Error('no')); window.__t.go('pedidos') }); await c2.p.click('[data-a=npPega]'); await c2.p.waitForSelector('#np-msg'); await c2.p.click('[data-a=npPortapapeles]'); await c2.p.waitForSelector('.toast');
+  prueba('Remitente: si el navegador no deja leer lo copiado, explica cómo pegar', /Mantén apretado/.test(await c2.p.innerText('#tw')) && !c2.errs.length, c2.errs.join()); await c2.ctx.close();
+
+  // --- compartir desde Android: lo recibe el service worker y no llega al servidor
+  const srv = await servirRepo(), o = 'http://127.0.0.1:' + srv.address().port, llegan = []; srv.on('request', q => { if (q.method !== 'GET' || /compartir|leche/.test(q.url)) llegan.push(q.method + ' ' + q.url) });
+  const c3 = await b.newContext(), q = await c3.newPage(); await q.addInitScript(() => { localStorage.setItem('ruta-v4-nube-no', '1'); localStorage.setItem('ruta-v4-tour', '1') }); await q.goto(o + '/app'); await q.evaluate(async () => { await navigator.serviceWorker.register('/sw.js'); await navigator.serviceWorker.ready; if (!navigator.serviceWorker.controller) await new Promise(r => navigator.serviceWorker.addEventListener('controllerchange', r, { once: true })) });
+  await q.evaluate(() => { const f = document.createElement('form'); f.method = 'POST'; f.action = '/compartir'; f.enctype = 'multipart/form-data'; f.innerHTML = '<textarea name="texto">Hola 2 leche para mañana</textarea>'; document.body.appendChild(f); f.submit() });
+  await q.waitForSelector('#np-msg'); const t3 = await q.inputValue('#np-msg'), h3 = await q.evaluate(async () => [location.hash, !!(await caches.match('/_compartido'))].join()); prueba('Compartir: el mensaje llega al pedido nuevo, se borra del teléfono y no pasa por el servidor', t3 === 'Hola 2 leche para mañana' && h3 === '#nuevo-pedido,false' && !llegan.length, [t3, h3, llegan].join(' / ')); await c3.close(); srv.close();
+}
+
+const G = { humo, tactil, sitio, remuneraciones, archivos, folios, proveedores, importar, numeros, precios, metas, permisos, criticas, nube, dospasos, errores, portal, avisos, mensajes, remitente };
 if (GRUPO === '--grupos') { console.log(Object.keys(G).join('\n')); fs.rmSync(TMP, { recursive: true, force: true }); process.exit(0) }
 if (GRUPO && !G[GRUPO]) { console.error(`No existe el grupo «${GRUPO}».`); process.exit(2) }
 

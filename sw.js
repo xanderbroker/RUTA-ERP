@@ -28,6 +28,15 @@ self.addEventListener('notificationclick', e => {
 });
 self.addEventListener('fetch', e => {
   const r = e.request, u = new URL(r.url);
+  /* mensaje compartido desde otra app (manifest: share_target): se guarda aquí y no se envía a ninguna parte */
+  if (r.method === 'POST' && u.origin === self.location.origin && u.pathname === '/compartir') {
+    e.respondWith(r.formData().then(async f => {
+      const t = [f.get('titulo'), f.get('texto'), f.get('enlace')].filter(x => typeof x === 'string' && x.trim()).join('\n').slice(0, 3000);
+      await (await caches.open(CACHE)).put('/_compartido', new Response(t));
+      return Response.redirect('/app#compartido', 303);
+    }).catch(() => Response.redirect('/app#nuevo-pedido', 303)));
+    return;
+  }
   if (r.method !== 'GET') return;
   if (u.hostname.endsWith('supabase.co')) return;
   const propio = u.origin === self.location.origin, recurso = u.hostname === 'cdn.jsdelivr.net';
