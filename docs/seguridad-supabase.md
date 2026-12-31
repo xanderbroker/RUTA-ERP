@@ -14,7 +14,7 @@ No se encontraron accesos de una empresa a los datos de otra. La aislación entr
 |---|---|
 | RLS en las tablas de `public` | Activado en las 12 tablas. |
 | Lectura de datos | Solo miembros de la empresa (`privado.es_miembro`). Remuneraciones, solo administradores. |
-| Escritura de datos | No hay políticas de INSERT/UPDATE sobre `datos`. Se escribe solo con `guardar_datos`, que exige ser miembro, que la empresa esté activa y que no se borren movimientos ni historial, y limita lo que cada rol puede cambiar. |
+| Escritura de datos | No hay políticas de INSERT/UPDATE sobre `datos`. Se escribe solo con `guardar_datos`, que exige ser miembro, que la empresa esté activa y que no se borren movimientos ni historial, y limita lo que cada rol puede cambiar. La contabilidad solo la crea y la cambia un administrador. |
 | Funciones con permisos elevados (SECURITY DEFINER) que puede llamar un usuario | Las 9 validan quién llama antes de actuar. `fijar_plan`, `extender_prueba`, `fijar_ajuste` y `panel_empresas` exigen ser dueño de Ruta. Todas fijan `search_path`. |
 | Funciones sin validación propia (`usuario_por_correo`, `reservar_folio`, `reservar_folio_doc`, `folio_libre`) | Solo las puede ejecutar el servidor (`service_role`). Ni `anon` ni `authenticated` tienen permiso. |
 | Esquema `privado` | `anon` no tiene acceso. |

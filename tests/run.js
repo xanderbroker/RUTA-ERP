@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /* Pruebas de navegador de Ruta ERP (Playwright, sin dependencias nuevas).
    Uso:  node tests/run.js            → todas
-         node tests/run.js humo       → solo las de un grupo (humo | tactil | sitio | remuneraciones | archivos | folios | proveedores | importar | numeros | precios | metas | criticas | nube)
+         node tests/run.js humo       → solo las de un grupo (humo | tactil | sitio | remuneraciones | archivos | folios | proveedores | importar | numeros | precios | metas | permisos | criticas | nube)
    Todos los grupos a la vez: tests/navegador.sh
    Sirve una copia de app.html con un gancho de prueba (window.__t) desde una carpeta temporal:
    el app.html del repositorio no se modifica. Sale con código 1 si alguna prueba falla. */
@@ -781,6 +781,31 @@ async function metas(b, base) {
   prueba('Metas sin errores de JavaScript', !errs.length, errs.join(' | ')); await ctx.close();
 }
 
+/* ---------- mirar una pantalla no cambia lo que el servidor protege ---------- */
+async function permisos(b, base) {
+  // las mismas secciones que revisa guardar_datos: si una cambia, a esa persona se le rechaza el guardado
+  const COMUN = ['cfg', 'emp', 'prov', 'alm', 'bank', 'integ', 'ven', 'sii', 'asi', 'fp', 'af', 'pres', 'cierre', 'cierreH', 'cc', 'ctas', 'bh', 'remE', 'recv'], MAS = { bodega: ['cli', 'cot', 'fac'], ventas: ['pc'] };
+  const { p, ctx, errs } = await abrir(b, base, 1280);
+  await p.evaluate(() => { const s = document.querySelector('[data-g=plan]'); s.value = 'corporativo'; s.dispatchEvent(new Event('change', { bubbles: true })) }); await p.waitForTimeout(80);
+  for (const rol of ['bodega', 'ventas']) for (const falta of [false, true]) {
+    const r = await p.evaluate(async ({ rol, falta, claves }) => {
+      const T = window.__t, espera = ms => new Promise(ok => setTimeout(ok, ms)), que = x => { const s = document.querySelector('[data-g=who]'); s.value = T.S.users.find(u => u.r === x).u; s.dispatchEvent(new Event('change', { bubbles: true })) };
+      que(rol); await espera(60);
+      // con las secciones que nacen al usarlas, y sin ellas
+      if (falta) { delete T.S.pres; delete T.S.sii; delete T.S.recv; delete T.S.remE } else T.S.pres = { '2026-01': { '5201|ADM': 1000 } };
+      const foto = () => claves.map(k => JSON.stringify(T.S[k])), mal = [], vistas = new Set(); let a = foto();
+      const abierta = () => !/no tiene acceso a esta pantalla/.test(document.querySelector('#main').innerText);
+      const mira = async n => { await espera(20); if (abierta()) vistas.add(document.querySelector('#main h1')?.textContent); const c = foto(); c.forEach((x, i) => { if (x !== a[i]) mal.push(n + ':' + claves[i]) }); a = c };
+      for (const x in T.R) { T.go(x); await mira(x) }
+      // la contabilidad es solo del administrador: ninguna de sus pestañas se abre
+      let conta = 0; for (const tab of ['panel', 'resultados', 'balance', 'diario', 'mayor', 'plan', 'asiento', 'cierre', 'pres', 'af']) { T.ui.cnt = { ...(T.ui.cnt || {}), tab }; T.go('contabilidad'); await mira('contabilidad:' + tab); if (abierta()) conta++ }
+      que('admin'); await espera(60); T.go('contabilidad'); await espera(40); return { mal, conta, adm: abierta() && /Balance/.test(document.querySelector('#main').innerText), vistas: vistas.size };
+    }, { rol, falta, claves: [...COMUN, ...MAS[rol]] });
+    prueba(`Permisos: ${rol} recorre todas las pantallas sin cambiar nada de lo que no puede guardar${falta ? ' (empresa nueva)' : ''}`, !r.mal.length && !r.conta && r.adm && r.vistas > 10, `${r.vistas} pantallas · ${r.mal.join(', ')} · contabilidad ${r.conta} · administrador ${r.adm}`);
+  }
+  prueba('Permisos sin errores de JavaScript', !errs.length, errs.join(' | ')); await ctx.close();
+}
+
 async function criticas(b, base) {
   const { p, ctx, errs } = await abrir(b, base, 1280);
   // 1. confirmar un despacho no le quita lo reservado a otro pedido
@@ -954,7 +979,7 @@ async function nube(b, base) {
   prueba('En línea sin errores de JavaScript', !errs.length, errs.join(' | '));
 }
 
-const G = { humo, tactil, sitio, remuneraciones, archivos, folios, proveedores, importar, numeros, precios, metas, criticas, nube };
+const G = { humo, tactil, sitio, remuneraciones, archivos, folios, proveedores, importar, numeros, precios, metas, permisos, criticas, nube };
 if (GRUPO === '--grupos') { console.log(Object.keys(G).join('\n')); fs.rmSync(TMP, { recursive: true, force: true }); process.exit(0) }
 if (GRUPO && !G[GRUPO]) { console.error(`No existe el grupo «${GRUPO}».`); process.exit(2) }
 

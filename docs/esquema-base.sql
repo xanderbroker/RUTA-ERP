@@ -2,6 +2,7 @@
 -- Solo DDL: funciones, tablas, RLS, triggers y grants. Sin datos ni secretos.
 -- Fuente de referencia para auditar/reconstruir; las migraciones por fecha aplican los cambios encima.
 
+-- Al día con las migraciones hasta 2026-12-31-contabilidad-solo-admin.sql.
 -- Se puede cargar completo en una base que ya tenga auth.users y los roles de Supabase (lo hace tests/respaldo.sh).
 create schema if not exists privado;
 set check_function_bodies = off;
@@ -522,7 +523,8 @@ begin
     end loop;
     if v_bad is null then
       foreach k in array array['asi','fp','af','pres','cierre','cierreH','cc','ctas','bh'] loop
-        if (o->k) is not null and (o->k) is distinct from (p_data->k) then v_bad := k; exit; end if;
+        if (o->k) is null then p_data := p_data - k; -- contab: lo que falta no lo crea quien no es administrador
+        elsif (o->k) is distinct from (p_data->k) then v_bad := k; exit; end if;
       end loop;
     end if;
     if v_bad is null and (o->'remE') is distinct from (p_data->'remE') then v_bad := 'remE'; end if;

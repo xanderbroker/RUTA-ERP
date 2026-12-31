@@ -1,4 +1,4 @@
--- Prueba local de docs/migraciones/2026-12-29-guardado-valida-movimientos-y-dte.sql en un Postgres vacío (no Supabase).
+-- Prueba local de guardar_datos (docs/migraciones/2026-12-29-guardado-valida-movimientos-y-dte.sql y 2026-12-31-contabilidad-solo-admin.sql) en un Postgres vacío (no Supabase).
 -- Uso (desde la raíz del repo):
 --   createdb ruta_prueba && psql -v ON_ERROR_STOP=1 -q -d ruta_prueba -f tests/guardar-datos.sql
 -- Imita lo mínimo de Supabase y ejecuta casos con assert; termina con «guardar-datos: OK».
@@ -13,6 +13,7 @@ create or replace function privado.sin_llaves(d jsonb) returns jsonb language sq
 create or replace function privado.mats_fijos(d jsonb) returns jsonb language sql immutable as $$ select d->'mats' $$;
 \i docs/migraciones/2026-12-06-stock-solo-por-movimientos.sql
 \i docs/migraciones/2026-12-29-guardado-valida-movimientos-y-dte.sql
+\i docs/migraciones/2026-12-31-contabilidad-solo-admin.sql
 
 insert into public.miembros values
   ('00000000-0000-0000-0000-00000000000e', '00000000-0000-0000-0000-0000000000a1', 'admin'),
@@ -33,9 +34,21 @@ begin
   raise exception 'guardado' using errcode = 'P9999';
 exception when sqlstate 'P9999' then return null; when others then return sqlstate || ' ' || sqlerrm;
 end $$;
+-- lo mismo, pero devuelve cómo quedaron los datos (y se deshace igual)
+create or replace function pg_temp.queda(quien text, dat jsonb) returns jsonb language plpgsql as $$
+declare r jsonb;
+begin
+  begin
+    perform set_config('prueba.uid', '00000000-0000-0000-0000-0000000000' || quien, true);
+    perform * from public.guardar_datos('00000000-0000-0000-0000-00000000000e', dat, 1);
+    select data into r from public.datos;
+    raise exception 'guardado' using errcode = 'P9999';
+  exception when sqlstate 'P9999' then null; end;
+  return r;
+end $$;
 
 do $$
-declare d jsonb; v text; x jsonb; adm text := 'a1'; bod text := 'b1'; ven text := 'c1'; q text;
+declare d jsonb; v text; x jsonb; k text; adm text := 'a1'; bod text := 'b1'; ven text := 'c1'; q text;
   mov jsonb := '{"n":"2","f":"2026-12-02","txt":"","pos":[{"i":1,"bw":"601","m":"P","a":"B1","q":4}]}';
   dt jsonb := '{"td":52,"f":2,"k":"en","n":"800","est":"timbrado","d":{"folio":2,"items":[]}}';
 begin
@@ -108,6 +121,19 @@ begin
 
   -- 8. contabilidad: un no-admin no puede ALTERAR libros existentes, pero sí enviar los vacíos por defecto (empresa nueva)
   assert pg_temp.guarda(bod, d || '{"cc":[["ADM","Administración"]],"asi":[],"fp":[]}') is null, '8 bodega envia contab por defecto (empresa nueva)';
+  -- 9. una sección contable que falta: solo la crea el administrador. A los demás se les guarda el resto de su trabajo
+  foreach q in array array[bod, ven] loop
+    foreach k in array array['asi','fp','af','pres','cierre','cierreH','cc','ctas','bh'] loop
+      foreach x in array array['[{"n":1,"m":999}]', '{"2026-12":{"5201|ADM":1}}', '[]', '{}', 'null', '"x"']::jsonb[] loop
+        dt := pg_temp.queda(q, jsonb_set(jsonb_set(d, '{docs}', d->'docs' || mov), '{st,P,B1}', '6') || jsonb_build_object(k, x));
+        assert not dt ? k, '9 ' || q || ' crea ' || k || ' con ' || x;
+        assert dt = jsonb_set(jsonb_set(d, '{docs}', d->'docs' || mov), '{st,P,B1}', '6'), '9 ' || q || ' pierde otra cosa con ' || k;
+      end loop;
+    end loop;
+  end loop;
+  foreach k in array array['asi','fp','af','pres','cierre','cierreH','cc','ctas','bh'] loop
+    assert pg_temp.queda(adm, d || jsonb_build_object(k, '[{"n":1}]'::jsonb)) -> k = '[{"n":1}]', '9 el administrador sí crea ' || k;
+  end loop;
   update public.datos set data = data || '{"fp":[{"n":1,"folio":"5","m":100}],"asi":[{"n":"M00001","gl":"x"}]}';
   assert pg_temp.guarda(bod, (select data from public.datos) || '{"fp":[{"n":1,"folio":"5","m":999}]}') = 'RU403 sin_permiso:fp', '8 bodega altera fp';
   assert pg_temp.guarda(ven, (select data from public.datos) || '{"asi":[]}') = 'RU403 sin_permiso:asi', '8 ventas borra asi';
