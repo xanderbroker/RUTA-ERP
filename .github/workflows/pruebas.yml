@@ -32,10 +32,11 @@ jobs:
         run: |
           npm install --no-save --no-package-lock --ignore-scripts --no-audit --no-fund playwright@1.63.0 node-forge@1.4.4
           npx playwright install --with-deps --only-shell chromium
-      - name: Firma y timbre de documentos
+      - name: Firma y timbre de documentos, y avisos al celular
         run: |
           node tests/firma-servidor.js
           node tests/sii-timbrar.js
+          node tests/avisar.js
       - name: Pantallas de la app
         if: ${{ !cancelled() }}
         run: tests/navegador.sh 4

@@ -12,6 +12,20 @@ const CACHE = 'ruta-v5', ESPERA = 2000;
 const BASE = ['/', '/app', '/manifest.webmanifest', '/icon-192.png', '/icon-512.png', '/lib/supabase-2.120.0.js', '/fonts/archivo-v25.woff2', '/fonts/plexmono-400-v23.woff2', '/fonts/plexmono-500-v23.woff2', '/fonts/plexmono-600-v23.woff2'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => Promise.all(BASE.map(u => c.add(u).catch(() => {})))).then(() => self.skipWaiting())); });
 self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim())); });
+/* aviso de un pedido (supabase/functions/avisar). iPhone exige mostrar siempre algo por cada aviso que llega */
+self.addEventListener('push', e => {
+  let d = {}; try { d = e.data.json() || {}; } catch (x) {}
+  e.waitUntil(self.registration.showNotification(String(d.t || 'Tienes un pedido nuevo'), { body: String(d.b || 'Abre Ruta para revisarlo.'), icon: '/icon-192.png', tag: String(d.id || 'pedido'), lang: 'es-CL' }));
+});
+self.addEventListener('notificationclick', e => {
+  e.notification.close();
+  e.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(async cs => {
+    const c = cs.find(c => /^\/app(\.html)?$/.test(new URL(c.url).pathname));
+    if (!c) return self.clients.openWindow('/app#pedidos');
+    c.postMessage({ ir: 'pedidos' });
+    return c.focus().catch(() => {});
+  }));
+});
 self.addEventListener('fetch', e => {
   const r = e.request, u = new URL(r.url);
   if (r.method !== 'GET') return;

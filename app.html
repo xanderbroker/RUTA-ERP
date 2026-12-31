@@ -1679,7 +1679,8 @@ function equipoCard(){const admin=EQ.yo.rol==='admin',roles=has('roles'),n=EQ.mi
   (EQ.inv.length?`<div class="cb"><p class="small" style="margin:0 0 8px"><strong>Invitaciones pendientes</strong></p>${EQ.inv.map(i=>`<div class="row" style="justify-content:space-between;margin-bottom:6px"><span>${esc(i.email)} <span class="muted small">· ${ROLN[i.rol]}</span></span><button class="b s" data-a="invDel" data-v="${esc(i.email)}">Cancelar</button></div>`).join('')}</div>`:'')+
   (admin?`<div class="cb"><div class="form">${fl('Correo de la persona',inp('ninv.mail',ui.ninv.mail,{type:'email',l:'Correo de la persona',max:80,ph:'Ej.: ana@tuempresa.cl'}))}${roles?fl('Rol',sl('ninv.r',ui.ninv.r,Object.entries(ROLN),{l:'Rol'})):''}</div><p class="note" style="margin:12px 0 0">La persona crea su cuenta en Ruta con ese correo y, al entrar, queda en tu empresa. El plan ${PLN[PLAN]} incluye ${inclTxt(PLAN)}; cada una adicional suma ${usrTxt}.</p></div><div class="cb" style="padding-top:0"><button class="b p" data-a="invAdd">Invitar</button></div>`:'')+
   `<div class="cb" style="border-top:1px solid var(--line)"><div class="row" style="align-items:end"><div style="width:min(280px,100%)">${fl('Tu nombre',inp('minom.n',ui.minom.n,{l:'Tu nombre',max:60,ph:'Ej.: Dylan Méndez'}))}</div><button class="b" data-a="miNombre">Guardar nombre</button></div></div>`+
-  `<div class="cb" style="border-top:1px solid var(--line)"><div class="row" style="justify-content:space-between"><div style="flex:1 1 220px"><strong>Verificación en dos pasos</strong> ${EQ.dos?chip('ok','Activada'):chip('neu','Desactivada')}<span class="sub">Al entrar, además de tu contraseña se pide un código de tu celular.</span></div><button class="b" data-a="dosPasos">${EQ.dos?'Ver':'Activar'}</button></div></div>`)}
+  `<div class="cb" style="border-top:1px solid var(--line)"><div class="row" style="justify-content:space-between"><div style="flex:1 1 220px"><strong>Verificación en dos pasos</strong> ${EQ.dos?chip('ok','Activada'):chip('neu','Desactivada')}<span class="sub">Al entrar, además de tu contraseña se pide un código de tu celular.</span></div><button class="b" data-a="dosPasos">${EQ.dos?'Ver':'Activar'}</button></div></div>`+filaAv())}
+const filaAv=()=>{const e=avEst();return e?`<div class="cb" style="border-top:1px solid var(--line)"><div class="row" style="justify-content:space-between"><div style="flex:1 1 220px"><strong>Avisos en este equipo</strong> ${e==='on'?chip('ok','Activados'):chip('neu','Desactivados')}<span class="sub">Una notificación cuando un cliente manda un pedido por su enlace, aunque Ruta esté cerrada.</span></div><button class="b" data-a="avisos">${e==='on'?'Ver':'Activar'}</button></div></div>`:''};
 
 /* ---------- administración de Ruta (solo el dueño) ---------- */
 function vAdminRuta(){if(!EQ.dueno)return{t:'Administración de Ruta',b:empty('Esta pantalla es solo para quien administra Ruta.')};
@@ -2190,7 +2191,7 @@ const porEnviar=()=>(S.dte||[]).filter(x=>x.est==='timbrado');
 const totDte=x=>{const n=((x.d&&x.d.items)||[]).reduce((a,i)=>a+Math.round(i.qty*i.prc),0);return n+Math.round(n*IVA)};
 let TIMB=false,PENDT=false;
 /* sube lo que falte guardar en línea y dice si quedó guardado; lo define la parte de guardado en línea */
-let subirYa=async()=>false;
+let subirYa=async()=>false,avEst=()=>''; // los reemplaza el bloque en línea
 async function dteTimbrar(){const bor=()=>(S.dte||[]).filter(x=>x.est==='borrador');if(TIMB||!bor().length)return;TIMB=true;
  const nube=CUENTA();let n=0,mov=0,av='';
  try{if(!nube)await lib('forge');
@@ -2476,7 +2477,7 @@ const txtEnl=c=>`${saludo(c)}\nDesde ahora puedes hacer tus pedidos aquí, a la 
 function vEnlaces(){if(!EQ.enl){setTimeout(()=>ACT.enlCargar&&ACT.enlCargar(),0);return{t:'Portal de clientes',b:empty('Cargando enlaces…')}}
  const sel=ui.sel.pcli,rows=Object.entries(S.cli).map(([k,c])=>({k,n:c.n,tel:c.tel||'',e:enlDe(k)})).sort((a,b)=>(b.k===sel)-(a.k===sel)||!!b.e-!!a.e||a.n.localeCompare(b.n));
  return{t:'Portal de clientes',d:'Cada cliente tiene su enlace privado. Lo abre en su celular, sin crear una cuenta, ve tus productos con sus precios y te manda el pedido. Nada se reserva ni se despacha hasta que lo confirmes en Pedidos.',act:'<button class="b" data-a="enlCargar">Actualizar</button>',
- b:card('',tbl('enl',[{k:'n',t:'Cliente',f:r=>`<strong>${esc(r.n)}</strong><span class="sub">${r.e?r.e.ultimo?'Se abrió por última vez el '+esc(errFecha(r.e.ultimo)):'Todavía no se abre':'Sin enlace'}</span><div class="row" style="gap:6px;flex-wrap:wrap;margin-top:8px">${r.e?waBtn(r.tel,txtEnl(r.k),'Enviar por WhatsApp').replace('class="b"','class="b s p"')+`<button class="b s" data-a="enlCopiar" data-v="${esc(r.k)}">Copiar enlace</button><a class="b s" href="${esc(enlUrl(r.e.token))}" target="_blank" rel="noopener">Ver como cliente</a><button class="b s d" data-a="enlAnular" data-v="${esc(r.k)}">Anular</button>`:`<button class="b s" data-a="enlCrear" data-v="${esc(r.k)}">Crear enlace</button>`}</div>`}],rows))+
+ b:(avEst()?card('',filaAv().replace('border-top:1px solid var(--line)','')):'')+card('',tbl('enl',[{k:'n',t:'Cliente',f:r=>`<strong>${esc(r.n)}</strong><span class="sub">${r.e?r.e.ultimo?'Se abrió por última vez el '+esc(errFecha(r.e.ultimo)):'Todavía no se abre':'Sin enlace'}</span><div class="row" style="gap:6px;flex-wrap:wrap;margin-top:8px">${r.e?waBtn(r.tel,txtEnl(r.k),'Enviar por WhatsApp').replace('class="b"','class="b s p"')+`<button class="b s" data-a="enlCopiar" data-v="${esc(r.k)}">Copiar enlace</button><a class="b s" href="${esc(enlUrl(r.e.token))}" target="_blank" rel="noopener">Ver como cliente</a><button class="b s d" data-a="enlAnular" data-v="${esc(r.k)}">Anular</button>`:`<button class="b s" data-a="enlCrear" data-v="${esc(r.k)}">Crear enlace</button>`}</div>`}],rows))+
  '<p class="note">Quien tenga el enlace puede ver los precios de ese cliente y mandarte pedidos a su nombre. Si se perdió o lo tiene otra persona, anúlalo y crea uno nuevo: el anterior deja de funcionar al instante. El cliente no ve su deuda, tus costos ni cuánto stock tienes.</p>'}}
 /* pedidos que llegaron por enlace y nadie ha confirmado. Al confirmar, el pedido guarda su origen en «pid»: así, si dos personas lo confirman a la vez o el guardado falla, no queda repetido ni se pierde */
 const penPed=()=>verEnl()?EQ.pen.filter(r=>!S.va.some(v=>v.pid===r.id)):[];
@@ -3208,7 +3209,7 @@ async function entrar0(){setE('sync');
  if(!EQ.empresas.some(e=>e.id===NEMP))NEMP=EQ.empresas[0].id;LS.set(PFX+'nemp',NEMP);
  const k=NEMP,ver=verDe(k),adm=EQ.empresas.find(e=>e.id===k).rol==='admin';
  const pre={ver,datos:pedirDatos(k,ver),rem:adm&&!ver?pedir(()=>sb.from('remuneraciones').select('data,version').eq('empresa_id',k).maybeSingle()):null};
- await cargarMiembros(adm);pulled='';load0();await pull(false,false,NEMP===k?pre:null);suscribir();setTimeout(dteTimbrar,0);errEnviar();ACT.errCargar();cargarPen();if(!LS.get(PFX+'tour')&&!document.getElementById('nubev'))setTimeout(()=>tour(0),500)}
+ await cargarMiembros(adm);pulled='';load0();await pull(false,false,NEMP===k?pre:null);suscribir();setTimeout(dteTimbrar,0);errEnviar();ACT.errCargar();cargarPen();avRevisar();if(!LS.get(PFX+'tour')&&!document.getElementById('nubev'))setTimeout(()=>tour(0),500)}
 const pedirEquipo=()=>Promise.all([pedir(()=>sb.from('miembros').select('empresa_id,rol,empresas(nombre,plan,prueba_hasta,pagado_hasta,created_at)').eq('user_id',user.id)),
  pedir(()=>sb.from('duenos').select('user_id').eq('user_id',user.id)),pedir(()=>sb.from('ajustes').select('valor').eq('clave','pago'))]);
 async function cargarEquipo(pre){const [r,d,a]=await(pre||pedirEquipo());
@@ -3340,8 +3341,9 @@ function menu(){const k=K(),last=LS.get(L('sync',k)),copia=LS.get(L('copia',k));
  <div class="row"><button class="b p" type="button" data-m="ya">Guardar ahora</button><button class="b" type="button" data-m="salir">Cerrar sesión</button></div>
  ${copia?'<button class="lk" type="button" data-m="copia">Usar la copia anterior de esta empresa</button>':''}
  <button class="lk" type="button" data-m="dos">Verificación en dos pasos: ${EQ.dos?'activada':'desactivada'}</button>
+ ${avEst()?`<button class="lk" type="button" data-m="avisos">Avisos en este equipo: ${avEst()==='on'?'activados':'desactivados'}</button>`:''}
  <button class="lk" type="button" data-m="x">Volver</button>`);
- d.querySelector('[data-m=x]').onclick=cerrar;d.querySelector('[data-m=dos]').onclick=()=>ACT.dosPasos();
+ d.querySelector('[data-m=x]').onclick=cerrar;d.querySelector('[data-m=dos]').onclick=()=>ACT.dosPasos();const av=d.querySelector('[data-m=avisos]');if(av)av.onclick=()=>ACT.avisos();
  d.querySelector('[data-m=ya]').onclick=async()=>{cerrar();if(!pend)pend={k,j:local(k)||JSON.stringify(S)};flush()};
  d.querySelector('[data-m=salir]').onclick=salir;
  const c=d.querySelector('[data-m=copia]');if(c)c.onclick=()=>{let data;try{data=JSON.parse(copia)}catch(e){}
@@ -3358,10 +3360,10 @@ const empLocales=()=>[...new Set([...EMPS.map(e=>e[0]),...EQ.empresas.map(e=>e.i
 let saliendo=false;
 async function salir(){cerrar();flush();while(busy)await new Promise(r=>setTimeout(r,100));
  if(empLocales().some(k=>LS.get(L('dirty',k))==='1')&&!confirm('Hay cambios que no se alcanzaron a guardar en línea. Si cierras sesión ahora, se pierden. ¿Cerrar sesión igual?'))return;
- saliendo=true;try{if(canal){sb.removeChannel(canal);canal=null}await sb.auth.signOut()}finally{saliendo=false}
+ saliendo=true;try{if(canal){sb.removeChannel(canal);canal=null}await Promise.race([avQuitar(),new Promise(r=>setTimeout(r,3000))]);await sb.auth.signOut()}finally{saliendo=false}
  limpiarSesion();toast('i','Cerraste sesión. Tus datos siguen guardados en línea.')}
 /* al salir no quedan datos de la cuenta en este navegador ni en memoria: tampoco los sueldos ni el certificado digital */
-function limpiarSesion(){clearTimeout(timer);pend=null;user=null;pulled='';APLI='';ENMEM='';if(canal){sb.removeChannel(canal);canal=null}
+function limpiarSesion(){avQuitar();clearTimeout(timer);pend=null;user=null;pulled='';APLI='';ENMEM='';if(canal){sb.removeChannel(canal);canal=null}
  empLocales().forEach(borrarLocal);try{localStorage.removeItem(CERTK())}catch(e){}CERT=null;TOKEN=null;MIOS.clear();REVIS.clear();
  NEMP='';LS.set(PFX+'nemp','');EQ.yo=null;EQ.miembros=[];EQ.inv=[];EQ.empresas=[];EQ.dueno=false;EQ.panel=null;EQ.solic=[];EQ.errs=[];EQ.pen=[];EQ.enl=null;LS.set(ERRQ,'[]');EQ.dos=RECUP=false;PLAN=LS.get(PFX+'plan')||'empresa';if(!PL.includes(PLAN))PLAN='empresa';
  load0();ui.edit=null;ui.pick={};ui.pickS={};ui.rec={pc:'',guia:'',rows:[]};for(const k of ['rem','ntr','rt','fin','aus','sii'])delete ui[k];prepRes();dlQ();go('inicio');setE('off')}
@@ -3386,6 +3388,37 @@ async function cargarPen(vivo){if(!user||!NEMP||!EQ.yo||!verEnl()||EQ.yo.rol==='
 /* los que ya están en Pedidos y guardados en línea se marcan como confirmados: la base lo comprueba */
 async function cerrarPen(){if(pend||busy||!EQ.pen.length)return;const k=NEMP;for(const x of EQ.pen.filter(x=>S.va.some(v=>v.pid===x.id))){const r=await pedir(()=>sb.rpc('pedido_resolver',{p_id:x.id,p_rechazar:false}));if(NEMP!==k)return;if(!r.error&&r.data!=='nuevo')EQ.pen=EQ.pen.filter(y=>y.id!==x.id)}}
 ACT.penNo=async el=>{const id=el.dataset.v,r=await pedir(()=>sb.rpc('pedido_resolver',{p_id:id,p_rechazar:true}));if(r.error)return toast('e',errEnl(r.error));await cargarPen();toast(r.data==='rechazado'?'s':'w',r.data==='rechazado'?'Pedido rechazado. Si quieres, escríbele al cliente para explicarle.':'Otra persona del equipo ya lo confirmó.')};
+
+/* ---------- avisos al celular: una notificación cuando un cliente manda un pedido por su enlace (supabase/functions/avisar) ---------- */
+const AVK=PFX+'avisos',avSW=()=>'serviceWorker' in navigator&&'PushManager' in window&&'Notification' in window,avB=s=>Uint8Array.from(atob(s.replace(/-/g,'+').replace(/_/g,'/')),c=>c.charCodeAt(0));
+const avReg=async()=>await navigator.serviceWorker.getRegistration()||(await navigator.serviceWorker.register('/sw.js'),navigator.serviceWorker.ready);
+const avPuede=()=>!!user&&!!EQ.yo&&EQ.yo.rol!=='bodega'&&verEnl();
+avEst=()=>!avPuede()?'':!avSW()?/iPhone|iPad/.test(errEquipo())?'iphone':'no':Notification.permission==='denied'?'bloq':Notification.permission==='granted'&&LS.get(AVK)===user.id?'on':'off';
+const avMal=e=>e&&e.code==='RU429'?'Acabas de pedir uno. Espera unos segundos.':e&&e.code==='RU404'?'Este equipo ya no tenía los avisos activados. Actívalos de nuevo.':e&&e.name==='NotAllowedError'?'No diste permiso para los avisos.':'No se pudo. Revisa tu conexión e intenta de nuevo.';
+/* deja este equipo inscrito con la llave actual del servidor; si estaba inscrito con otra, se inscribe de nuevo */
+async function avInscribir(){const c=await sb.functions.invoke('avisar',{method:'GET'});if(c.error||!c.data||!c.data.clave)throw c.error||new Error('sin clave');
+ const k=avB(c.data.clave),g=await avReg();let s=await g.pushManager.getSubscription();
+ if(s){const v=s.options&&s.options.applicationServerKey;if(v&&String(new Uint8Array(v))!==String(k)){await s.unsubscribe();s=null}}
+ s=s||await g.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:k});const j=s.toJSON(),r=await sb.rpc('aviso_activar',{p_endpoint:s.endpoint,p_p256dh:j.keys.p256dh,p_auth:j.keys.auth});if(r.error)throw r.error;return s}
+/* al salir de la cuenta este equipo deja de recibir avisos */
+async function avQuitar(){LS.set(AVK,'');if(!avSW())return;try{const g=await navigator.serviceWorker.getRegistration(),s=g&&await g.pushManager.getSubscription();if(!s)return;if(user)await pedir(()=>sb.rpc('aviso_quitar',{p_endpoint:s.endpoint}));await s.unsubscribe()}catch(e){}}
+/* al entrar: si estaban activados se renuevan con esta sesión; si los había activado otra persona, se quitan */
+async function avRevisar(){if(!user||!avSW())return;const m=LS.get(AVK);if(m&&m!==user.id)return avQuitar();if(avEst()==='on')try{await avInscribir()}catch(e){}}
+ACT.avisos=()=>{const e=avEst();if(!e)return;const vuelve=t=>`<div class="row"><button class="b" type="button" data-m="x">${t}</button>`,ios=/iPhone|iPad/.test(errEquipo());
+ const d=ventana(`<h2>Avisos en este equipo</h2>${e==='on'?`<p>Están <b>activados</b>. Cuando un cliente mande un pedido por su enlace, te llega una notificación aunque Ruta esté cerrada.</p><p class="er" role="alert"></p><p class="okm" role="status"></p>${vuelve('Volver')}<button class="b p" style="order:-1;flex-basis:100%" type="button" data-m="prueba">Enviar aviso de prueba</button></div><button class="lk" type="button" data-m="no">Desactivar en este equipo</button>`
+ :e==='off'?`<p>Cuando un cliente mande un pedido por su enlace, te llega una notificación aunque Ruta esté cerrada. Muestra el nombre del cliente y el total, también con la pantalla bloqueada.</p><p class="er" role="alert"></p>${vuelve('Ahora no')}<button class="b p" type="button" data-m="si">Activar avisos</button></div>`
+ :e==='iphone'?`<p>En ${errEquipo()} los avisos funcionan cuando Ruta está en tu pantalla de inicio:</p><ol><li>En Safari, toca <b>Compartir</b> y elige <b>Agregar a inicio</b>.</li><li>Abre Ruta desde ese ícono y entra con tu cuenta.</li><li>Vuelve a esta ventana y toca <b>Activar avisos</b>.</li></ol><p>Necesitas iOS 16.4 o más nuevo.</p>${vuelve('Entendido')}</div>`
+ :e==='bloq'?`<p>Los avisos de Ruta están bloqueados en este equipo. ${ios?'Para permitirlos, abre <b>Ajustes</b>, entra a <b>Notificaciones</b>, elige <b>Ruta</b> y activa <b>Permitir notificaciones</b>.':'Para permitirlos, toca el ícono a la izquierda de la dirección del sitio, busca <b>Notificaciones</b> y elige <b>Permitir</b>.'} Después vuelve aquí.</p>${vuelve('Entendido')}</div>`
+ :`<p>Este navegador no permite avisos. Prueba con una versión reciente de Chrome, Edge, Firefox o Safari, fuera del modo privado.</p>${vuelve('Entendido')}</div>`}`);
+ const q=m=>d.querySelector(`[data-m=${m}]`),er=t=>{const x=d.querySelector('.er');if(x)x.textContent=t};q('x').onclick=cerrar;
+ if(q('si'))q('si').onclick=async()=>{const b=q('si');b.disabled=true;b.textContent='Activando…';er('');
+  /* el permiso se pide primero: el iPhone solo lo muestra como respuesta directa al toque */
+  try{const p=await Notification.requestPermission();if(p==='denied')return ACT.avisos();if(p!=='granted')throw{name:'NotAllowedError'};await avInscribir();LS.set(AVK,user.id);if(d.isConnected)ACT.avisos();if(READY)render();toast('s','Avisos activados en este equipo.')}catch(x){b.disabled=false;b.textContent='Activar avisos';er(avMal(x))}};
+ if(q('prueba'))q('prueba').onclick=async()=>{const b=q('prueba'),ok=d.querySelector('.okm');b.disabled=true;er('');ok.textContent='';
+  try{const s=await avInscribir(),r=await sb.rpc('aviso_probar',{p_endpoint:s.endpoint});if(r.error)throw r.error;ok.textContent='Enviado. Debería llegarte en unos segundos.'}catch(x){er(avMal(x))}b.disabled=false};
+ if(q('no'))q('no').onclick=async()=>{q('no').disabled=true;await avQuitar();cerrar();if(READY)render();toast('i','Este equipo ya no recibe avisos.')}};
+/* al tocar la notificación con Ruta abierta */
+if('serviceWorker' in navigator)navigator.serviceWorker.addEventListener('message',e=>{if(e.data&&e.data.ir==='pedidos'&&user){go('pedidos');cargarPen()}});
 
 /* ---------- aviso de errores: envío ---------- */
 let errT=null,errYa=false;

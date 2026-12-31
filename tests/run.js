@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /* Pruebas de navegador de Ruta ERP (Playwright, sin dependencias nuevas).
    Uso:  node tests/run.js            → todas
-         node tests/run.js humo       → solo las de un grupo (humo | tactil | sitio | remuneraciones | archivos | folios | proveedores | importar | numeros | precios | metas | permisos | criticas | nube | dospasos | errores | portal)
+         node tests/run.js humo       → solo las de un grupo (humo | tactil | sitio | remuneraciones | archivos | folios | proveedores | importar | numeros | precios | metas | permisos | criticas | nube | dospasos | errores | portal | avisos)
    Todos los grupos a la vez: tests/navegador.sh
    Sirve una copia de app.html con un gancho de prueba (window.__t) desde una carpeta temporal:
    el app.html del repositorio no se modifica. Sale con código 1 si alguna prueba falla. */
@@ -1180,7 +1180,64 @@ async function portal(b, base) {
   q = await equipo('bodega'); await q.waitForTimeout(400); t = await ir('inicio'); prueba('Portal: bodega no ve estos pedidos ni sus precios', !/mandó un pedido/.test(t) && !/mandó|por confirmar/.test(await ir('pedidos')) && !/Enlace/.test(await ir('portal'))); await q.context().close();
 }
 
-const G = { humo, tactil, sitio, remuneraciones, archivos, folios, proveedores, importar, numeros, precios, metas, permisos, criticas, nube, dospasos, errores, portal };
+/* ---------- avisos al celular: activarlos, probarlos y lo que muestra el service worker (el envío lo prueban tests/avisar.js y tests/avisos.sql) ---------- */
+async function avisos(b, base) {
+  const IPHONE = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1', errs = [];
+  const abre = async ({ rol = 'admin', permiso = 'default', push = true, ua, previo = '', marca = '' } = {}) => {
+    const c = await b.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, ...(ua ? { userAgent: ua } : {}) }); await c.route(/jsdelivr|googleapis|gstatic/, r => r.abort());
+    const q = await c.newPage(); q.on('pageerror', e => errs.push(e.message)); q.on('dialog', d => d.accept());
+    await c.addInitScript(({ rol, permiso, push, previo, marca }) => {
+      localStorage.setItem('ruta-v4-tour', '1'); localStorage.setItem('ruta-v4-auth', '1'); if (marca) localStorage.setItem('ruta-v4-avisos', marca);
+      const Z = window.__z = { rpc: [], pide: permiso, resp: 'granted', clave: 'BP4z9KsN6nGRTbVYI_c7VJSPQTBtkgcy27mlmlMoZIIgDll6e3vCYLocInmYWAmS6TlzAC8wEqKK6PBru3jl7A8', err: {}, sub: null, n: 0 };
+      const nueva = k => ({ endpoint: 'https://fcm.googleapis.com/fcm/send/' + ++Z.n, options: { applicationServerKey: k.buffer || k }, toJSON() { return { keys: { p256dh: 'P', auth: 'A' } } }, async unsubscribe() { Z.sub = null; Z.baja = (Z.baja || 0) + 1; return true } });
+      if (previo) Z.sub = nueva(new Uint8Array([1, 2, 3]));
+      const reg = { pushManager: { getSubscription: async () => Z.sub, subscribe: async o => { if (!o.userVisibleOnly) throw new Error('visible'); Z.largo = o.applicationServerKey.length; return Z.sub = nueva(o.applicationServerKey) } } }, oye = [];
+      Object.defineProperty(navigator, 'serviceWorker', { value: { getRegistration: async () => reg, ready: Promise.resolve(reg), register: async () => reg, addEventListener: (t, f) => oye.push(f) } }); Z.mensaje = d => oye.forEach(f => f({ data: d }));
+      if (push) { window.PushManager = window.PushManager || function () {}; window.Notification = { get permission() { return Z.pide }, requestPermission: async () => Z.pide = Z.resp } } else { delete window.PushManager; delete window.Notification }
+      const m = [{ empresa_id: 'e1', user_id: 'u1', email: 'a@b.cl', nombre: 'Ana', rol, empresas: { nombre: 'Mi empresa', plan: 'empresa', prueba_hasta: '2099-01-10', created_at: '2026-12-28' } }];
+      const t = n => { const o = {}; for (const k of ['select', 'eq', 'order', 'limit', 'neq']) o[k] = () => o; o.maybeSingle = async () => ({ data: n === 'datos' ? { data: JSON.parse(JSON.stringify(Z.d)), version: 1, updated_at: '2026-12-29T10:00:00Z', updated_by: 'u1' } : null }); o.then = (f, g) => Promise.resolve({ data: n === 'miembros' ? m : [] }).then(f, g); return o };
+      const ch = { on: () => ch, subscribe: () => ch }; let aviso;
+      const mk = { createClient: () => ({ auth: { onAuthStateChange(f) { aviso = f; setTimeout(() => f('INITIAL_SESSION', { user: { id: 'u1', email: 'a@b.cl' } }), 50) }, signOut: async () => { Z.rpc.push(['salir']); aviso('SIGNED_OUT', null) } }, from: t, channel: () => ch, removeChannel() {},
+        functions: { invoke: async (n, o) => { Z.rpc.push([n, o.method]); return Z.clave ? { data: { clave: Z.clave } } : { error: { message: 'x' } } } },
+        rpc: async (n, a) => { if (n === 'iniciar_cuenta') { Z.d = { ...a.p_vacio, cli: { 1: { n: 'Almacén Sol', c: 'Maipú', rut: '', tel: '', lim: 0, desc: 0 } }, mats: [{ m: 'P1', d: 'Arroz', um: 'CJ', cont: '12', gr: 'ABARR', pr: 1000, cost: 1, min: 0, prov: '' }] }; return { data: 1 } }
+          if (/^aviso_/.test(n)) { Z.rpc.push([n, a]); if (Z.err[n]) return { error: { code: Z.err[n], message: 'x' } } } return { data: n === 'guardar_datos' ? [{ version: 2, updated_at: '2026-12-29T10:00:00Z' }] : n === 'enlaces_ver' ? [] : null } } }) };
+      Object.defineProperty(window, 'supabase', { get: () => mk, set() {} });
+    }, { rol, permiso, push, previo, marca });
+    await q.goto(base + '/app.html'); await q.waitForFunction(() => window.__t && document.getElementById('nube').dataset.e === 'ok'); await q.waitForTimeout(150); return q;
+  };
+  const dlg = q => q.evaluate(() => { const d = document.getElementById('nubev'); return d ? d.innerText : '' }), Z = (q, f) => q.evaluate(f), abreDlg = async q => { await q.evaluate(() => window.__t.go('portal')); await q.waitForTimeout(720); await q.click('[data-a=avisos]'); return dlg(q) };
+
+  let q = await abre(), t = await abreDlg(q); prueba('Avisos: antes de activar explica qué llega y qué se ve con la pantalla bloqueada', /pantalla bloqueada/.test(t) && /Activar avisos/.test(t) && !(await Z(q, () => window.__z.rpc.length)), t);
+  await Z(q, () => { window.__z.clave = '' }); await q.click('#nubev [data-m=si]'); await q.waitForFunction(() => document.querySelector('#nubev .er').textContent); prueba('Avisos: si falla la conexión lo dice y deja reintentar', /Revisa tu conexión/.test(await dlg(q)) && await q.isEnabled('#nubev [data-m=si]') && !(await Z(q, () => localStorage.getItem('ruta-v4-avisos'))));
+  await Z(q, () => { window.__z.clave = 'BP4z9KsN6nGRTbVYI_c7VJSPQTBtkgcy27mlmlMoZIIgDll6e3vCYLocInmYWAmS6TlzAC8wEqKK6PBru3jl7A8' }); await q.click('#nubev [data-m=si]'); await q.waitForSelector('#nubev [data-m=prueba]');
+  const z = await Z(q, () => ({ r: window.__z.rpc.at(-1), l: window.__z.largo, m: localStorage.getItem('ruta-v4-avisos') })); prueba('Avisos: activar inscribe este equipo con la llave del servidor', z.r[0] === 'aviso_activar' && z.r[1].p_endpoint.endsWith('/1') && z.r[1].p_p256dh === 'P' && z.l === 65 && z.m === 'u1' && /Activados/.test(await q.innerText('main')), JSON.stringify(z));
+  await q.click('#nubev [data-m=prueba]'); await q.waitForFunction(() => /Enviado/.test(document.querySelector('#nubev .okm').textContent)); const pr = await Z(q, () => window.__z.rpc.at(-1)); await Z(q, () => { window.__z.err.aviso_probar = 'RU429' }); await q.click('#nubev [data-m=prueba]'); await q.waitForFunction(() => document.querySelector('#nubev .er').textContent);
+  prueba('Avisos: el aviso de prueba va a este equipo, y si se repite muy seguido pide esperar', pr[0] === 'aviso_probar' && pr[1].p_endpoint.endsWith('/1') && /Espera unos segundos/.test(await dlg(q)) && await q.evaluate(() => document.documentElement.scrollWidth <= innerWidth), JSON.stringify(pr)); if (process.env.FOTO) await q.screenshot({ path: process.env.FOTO });
+  await q.click('#nubev [data-m=no]'); await q.waitForFunction(() => !document.getElementById('nubev')); const no = await Z(q, () => ({ r: window.__z.rpc.at(-1), s: window.__z.sub, m: localStorage.getItem('ruta-v4-avisos') })); prueba('Avisos: desactivar da de baja este equipo', no.r[0] === 'aviso_quitar' && !no.s && !no.m, JSON.stringify(no));
+  await Z(q, () => { window.__z.resp = 'denied' }); await abreDlg(q); await q.click('#nubev [data-m=si]'); await q.waitForFunction(() => /bloqueados/.test(document.getElementById('nubev').innerText)); prueba('Avisos: si se niega el permiso explica cómo volver a darlo', /Notificaciones/.test(await dlg(q))); await q.context().close();
+
+  q = await abre({ permiso: 'granted', previo: '1', marca: 'u1' }); let r = await Z(q, () => ({ r: window.__z.rpc, b: window.__z.baja, l: window.__z.largo })); prueba('Avisos: al volver a entrar se renuevan, también si cambió la llave del servidor', r.r.some(x => x[0] === 'aviso_activar') && r.b === 1 && r.l === 65, JSON.stringify(r));
+  await Z(q, () => window.__z.mensaje({ ir: 'pedidos' })); prueba('Avisos: tocar la notificación con Ruta abierta lleva a Pedidos', await q.evaluate(() => location.hash) === '#pedidos');
+  await q.click('#nube'); prueba('Avisos: también están en el menú de la cuenta', /Avisos en este equipo: activados/.test(await dlg(q))); await q.click('#nubev [data-m=salir]'); await q.waitForFunction(() => window.__z.rpc.some(x => x[0] === 'salir')); await q.waitForTimeout(100); r = await Z(q, () => ({ r: window.__z.rpc.map(x => x[0]), s: window.__z.sub, m: localStorage.getItem('ruta-v4-avisos') }));
+  prueba('Avisos: al cerrar sesión este equipo deja de recibirlos', r.r.indexOf('aviso_quitar') > -1 && r.r.indexOf('aviso_quitar') < r.r.indexOf('salir') && !r.s && !r.m, JSON.stringify(r)); await q.context().close();
+  q = await abre({ permiso: 'granted', previo: '1', marca: 'otra-persona' }); r = await Z(q, () => ({ r: window.__z.rpc.map(x => x[0]), s: window.__z.sub, m: localStorage.getItem('ruta-v4-avisos') })); prueba('Avisos: si los había activado otra persona en este equipo, se quitan', !r.s && !r.m && !r.r.includes('aviso_activar'), JSON.stringify(r)); await q.context().close();
+  q = await abre({ push: false, ua: IPHONE }); t = await abreDlg(q); prueba('Avisos: en el iPhone explica cómo agregar Ruta al inicio', /Agregar a inicio/.test(t) && /16\.4/.test(t), t); await q.context().close();
+  q = await abre({ rol: 'bodega' }); await q.click('#nube'); prueba('Avisos: bodega no los ve', !/Avisos en este equipo/.test(await dlg(q))); await q.context().close(); prueba('Avisos sin errores de JavaScript', !errs.length, errs.join(' | '));
+
+  // --- el service worker de verdad. El navegador de las pruebas no muestra notificaciones: se anota lo que pide mostrar
+  const srv = await servirRepo(), sitio = 'http://127.0.0.1:' + srv.address().port, c = await b.newContext(), p = await c.newPage();
+  await p.goto(sitio + '/privacidad'); await p.evaluate(async () => { await navigator.serviceWorker.register('/sw.js'); await navigator.serviceWorker.ready }); const w = c.serviceWorkers()[0] || await c.waitForEvent('serviceworker');
+  await w.evaluate(() => { self.vistos = []; self.registration.showNotification = async (t, o) => { self.vistos.push([t, o.body, o.tag, o.icon]) } });
+  const llega = data => w.evaluate(async data => { self.vistos.length = 0; self.dispatchEvent(new PushEvent('push', data === null ? {} : { data })); await new Promise(r => setTimeout(r, 50)); return self.vistos }, data);
+  const n1 = await llega('{"id":"i1","t":"Almacén Sol mandó un pedido","b":"$21.420 con IVA · 3 productos"}'); prueba('Avisos: la notificación muestra el cliente y el total', JSON.stringify(n1) === '[["Almacén Sol mandó un pedido","$21.420 con IVA · 3 productos","i1","/icon-192.png"]]', JSON.stringify(n1));
+  const n2 = [await llega('no es json'), await llega('null'), await llega(null)]; prueba('Avisos: si llega algo ilegible igual muestra un aviso', n2.every(x => x.length === 1 && x[0][0] === 'Tienes un pedido nuevo'), JSON.stringify(n2));
+  await p.addInitScript(() => navigator.serviceWorker.addEventListener('message', e => { window.__m = e.data })); await p.goto(sitio + '/app');
+  const toca = () => w.evaluate(async () => { let cerrada = 0, espera; const abre = []; self.clients.openWindow = async u => { abre.push(u) }; self.dispatchEvent(Object.assign(new Event('notificationclick'), { notification: { close() { cerrada++ } }, waitUntil(x) { espera = x } })); await espera; return [cerrada, abre] });
+  const t1 = await toca(); await p.waitForFunction(() => window.__m, null, { timeout: 5000 }).catch(() => {}); prueba('Avisos: al tocarla se cierra y lleva a Pedidos en la ventana abierta', t1[0] === 1 && !t1[1].length && await p.evaluate(() => window.__m && window.__m.ir) === 'pedidos', JSON.stringify(t1));
+  await p.goto(sitio + '/privacidad'); const t2 = await toca(); prueba('Avisos: con Ruta cerrada, la abre en Pedidos', t2[1].join() === '/app#pedidos', JSON.stringify(t2)); await c.close(); srv.close();
+}
+
+const G = { humo, tactil, sitio, remuneraciones, archivos, folios, proveedores, importar, numeros, precios, metas, permisos, criticas, nube, dospasos, errores, portal, avisos };
 if (GRUPO === '--grupos') { console.log(Object.keys(G).join('\n')); fs.rmSync(TMP, { recursive: true, force: true }); process.exit(0) }
 if (GRUPO && !G[GRUPO]) { console.error(`No existe el grupo «${GRUPO}».`); process.exit(2) }
 

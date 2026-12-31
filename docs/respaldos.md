@@ -73,7 +73,7 @@ Restaura siempre en un proyecto **nuevo**, nunca encima del que está funcionand
    .github/respaldo/restaurar.sh CARPETA
    ```
 
-4. Vuelve a desplegar las funciones de `supabase/functions` y sus secretos. Copia los ajustes de Auth del proyecto anterior: confirmación de correo, largo mínimo de contraseña y URLs del sitio.
+4. Vuelve a desplegar las funciones de `supabase/functions` y sus secretos (`avisar` se despliega sin exigir JWT). Activa la extensión `pg_net` en **Database → Extensions** y abre una vez `https://ID_DEL_PROYECTO_NUEVO.supabase.co/functions/v1/avisar`: así los avisos al celular usan la dirección nueva. Copia los ajustes de Auth del proyecto anterior: confirmación de correo, largo mínimo de contraseña y URLs del sitio.
 5. Cambia `SB_URL` y `SB_KEY` en `app.html`, y `URLB` y `KEY` en `pedir.html`, por los del proyecto nuevo y publica.
 
 ## Qué no cubre
