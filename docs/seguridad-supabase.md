@@ -21,6 +21,7 @@ No se encontraron accesos de una empresa a los datos de otra. La aislación entr
 | Función `invitar` | Exige sesión. La invitación se crea con los permisos de quien invita (la base exige que sea administrador). Límite: 20 por hora por empresa. CORS: solo el sitio. |
 | Función `sii` | Exige sesión y ser miembro. Subir CAF y aceptar o reclamar documentos exige ser administrador. La llave del CAF nunca vuelve al navegador. Revisa que la empresa esté activa antes de timbrar. Solo timbra documentos ya guardados como borrador en la empresa, y cada documento usa un solo folio. |
 | Confirmación de correo | Activada: el único usuario recibió el correo de confirmación. Esto es importante porque al entrar se aceptan las invitaciones pendientes para ese correo. |
+| Verificación en dos pasos | Voluntaria, con una app de códigos. A quien la activó, la base de datos no le deja leer ni guardar nada hasta que escribe el código (`privado.sesion_ok`, en las 12 tablas y en las funciones). Tampoco puede cambiar su correo o contraseña sin el código. Una tabla nueva en `public` necesita su política «pide el segundo paso»: `tests/segundo-paso.sql` falla si falta. |
 | Archivos (Storage) | No hay buckets. |
 
 ## Avisos de Supabase
@@ -52,3 +53,12 @@ Desde el 2026-12-09, `privado.empresa_activa` da **10 días de gracia** después
 Las invitaciones se crean en el servidor (`inviteUserByEmail`), y Supabase no admite PKCE en ese caso: con `flowType: 'pkce'` la app rechaza
 el enlace y la persona invitada no puede entrar. Para pasar a PKCE hay que cambiar antes las plantillas de correo de Supabase
 (enlace con `token_hash`) y canjearlo en la app con `verifyOtp`.
+
+## Si alguien pierde el celular de los dos pasos
+
+1. Con la clave que guardó al activarlos, puede agregar la cuenta en la app de códigos de otro celular. No hay que hacer nada más.
+2. Sin esa clave, hay que quitárselos en Supabase: *Authentication → Users →* la persona *→ quitar sus factores de MFA*. Después entra solo con su contraseña y puede activarlos de nuevo.
+
+Antes de quitarlos, confirma por otro medio (una llamada, por ejemplo) que quien lo pide es de verdad esa persona: es justo lo que intentaría alguien que le robó la contraseña.
+
+El respaldo diario no incluye los dos pasos. Si se restaura en un proyecto nuevo, cada persona entra con su contraseña y los vuelve a activar.

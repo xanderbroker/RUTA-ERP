@@ -29,6 +29,8 @@ create table auth.identities (provider_id text not null, user_id uuid not null r
   created_at timestamptz, updated_at timestamptz, email text generated always as (lower(identity_data ->> 'email')) stored, id uuid primary key default gen_random_uuid(), unique (provider_id, provider));
 alter table auth.users owner to supabase_auth_admin; alter table auth.identities owner to supabase_auth_admin; grant all on auth.users, auth.identities to postgres;
 create function auth.uid() returns uuid language sql stable as $$ select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid $$;
+create function auth.jwt() returns jsonb language sql stable as $$ select nullif(current_setting('request.jwt.claims', true), '')::jsonb $$;
+create table auth.mfa_factors (id uuid primary key, user_id uuid not null, status text not null); alter table auth.mfa_factors owner to supabase_auth_admin; grant all on auth.mfa_factors to postgres;
 grant usage on schema public to anon, authenticated, service_role;
 -- un proyecto nuevo da permisos a todos sobre cada tabla y función que se crea en public
 alter default privileges for role supabase_admin in schema public grant all on tables to postgres, anon, authenticated, service_role;

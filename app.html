@@ -307,13 +307,14 @@ td::before{font-family:var(--f-txt)}@media(max-width:600px){table.rt th .th{text
 <style>
 .nb{flex:none;margin-left:auto;display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line);border-radius:999px;padding:4px 12px;font:inherit;font-weight:700;font-size:13px;background:var(--card);color:var(--ink);cursor:pointer}
 .nb i{width:8px;height:8px;border-radius:50%;background:var(--mut);display:inline-block}
-.nb[data-e=ok] i{background:var(--ok)}.nb[data-e=sync] i{background:var(--inf)}.nb[data-e=err] i{background:var(--bad)}.nb[data-e=off] i,.nb[data-e=venc] i{background:var(--warn)}
+.nb[data-e=ok] i{background:var(--ok)}.nb[data-e=sync] i{background:var(--inf)}.nb[data-e=err] i{background:var(--bad)}.nb[data-e=off] i,.nb[data-e=venc] i,.nb[data-e=cod] i{background:var(--warn)}
 .nbf{display:flex;flex-direction:column;gap:12px}
 .nbf h2{margin:0;font-size:20px}
 .nbf p{margin:0;color:var(--mut);font-size:14px}
 .nbf .row{display:flex;gap:8px;flex-wrap:wrap}.nbf .row .b{flex:1 1 140px}
 .nbf .lk{border:0;background:none;color:var(--lnk);font:inherit;font-size:14px;padding:4px 0;cursor:pointer;text-align:left;text-decoration:underline}
 .pw{position:relative}.pw .in{padding-right:92px}.pwv{position:absolute;right:0;top:0;bottom:0;min-width:84px;border:0;background:none;color:var(--lnk);font:inherit;font-weight:600;cursor:pointer;border-radius:10px;touch-action:manipulation}
+#nubev .cfm{max-height:calc(100vh - 40px);max-height:calc(100dvh - 40px);overflow:auto}.nbf ol{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:14px;font-size:14px}.nbf .qr{display:block;width:232px;height:232px;background:#fff;padding:8px;border-radius:8px;margin:8px 0}.nbf .clv{display:block;font:600 15px/1.6 ui-monospace,Menlo,Consolas,monospace;overflow-wrap:anywhere;user-select:all;-webkit-user-select:all;margin:4px 0 8px}.nbf .cod{font-size:22px;letter-spacing:.2em;font-variant-numeric:tabular-nums;max-width:200px}
 .nbf .er{color:var(--bad);font-size:14px;margin:0}.nbf .er:empty{display:none}
 .nbf .okm{color:var(--ok);font-size:14px;margin:0}.nbf .okm:empty{display:none}
 @media (max-width:600px){.nb span{display:none}.nb{padding:0;width:40px;height:40px;justify-content:center;position:relative}.nb i{position:absolute;right:7px;bottom:9px;border:2px solid var(--card);width:10px;height:10px}}
@@ -371,7 +372,7 @@ function rutFmt(r){r=String(r||'').replace(/[^0-9kK]/g,'').toUpperCase();if(r.le
 /* con sesión (cuenta en línea) Ruta parte vacío; sin cuenta, con datos de ejemplo */
 const CUENTA=()=>!!LS.get(PFX+'auth');
 /* equipo en línea: empresa activa, sus miembros e invitaciones (los llena el módulo de guardado en línea) */
-let NEMP=LS.get(PFX+'nemp')||'';const EQ={yo:null,miembros:[],inv:[],empresas:[],dueno:false,panel:null,pago:'',solic:[]};
+let NEMP=LS.get(PFX+'nemp')||'';const EQ={yo:null,miembros:[],inv:[],empresas:[],dueno:false,panel:null,pago:'',solic:[],dos:false};
 /* suscripción de la empresa activa (con cuenta): prueba gratis o pago vigente */
 /* mora: si el pago vence, la cuenta sigue guardando GRACIA días más (lo mismo exige la base de datos); después queda en solo lectura */
 const GRACIA=10,finGracia=pa=>pa?pa+GRACIA*864e5:0;
@@ -1655,7 +1656,8 @@ function equipoCard(){const admin=EQ.yo.rol==='admin',roles=has('roles'),n=EQ.mi
    {k:'x',t:'',ns:1,f:r=>admin&&!r.yo?`<button class="b s" data-a="miemDel" data-v="${esc(r.id)}" data-t="${esc(r.e)}">Quitar</button>`:''}],rows)+
   (EQ.inv.length?`<div class="cb"><p class="small" style="margin:0 0 8px"><strong>Invitaciones pendientes</strong></p>${EQ.inv.map(i=>`<div class="row" style="justify-content:space-between;margin-bottom:6px"><span>${esc(i.email)} <span class="muted small">· ${ROLN[i.rol]}</span></span><button class="b s" data-a="invDel" data-v="${esc(i.email)}">Cancelar</button></div>`).join('')}</div>`:'')+
   (admin?`<div class="cb"><div class="form">${fl('Correo de la persona',inp('ninv.mail',ui.ninv.mail,{type:'email',l:'Correo de la persona',max:80,ph:'Ej.: ana@tuempresa.cl'}))}${roles?fl('Rol',sl('ninv.r',ui.ninv.r,Object.entries(ROLN),{l:'Rol'})):''}</div><p class="note" style="margin:12px 0 0">La persona crea su cuenta en Ruta con ese correo y, al entrar, queda en tu empresa. El plan ${PLN[PLAN]} incluye ${inclTxt(PLAN)}; cada una adicional suma ${usrTxt}.</p></div><div class="cb" style="padding-top:0"><button class="b p" data-a="invAdd">Invitar</button></div>`:'')+
-  `<div class="cb" style="border-top:1px solid var(--line)"><div class="row" style="align-items:end"><div style="width:min(280px,100%)">${fl('Tu nombre',inp('minom.n',ui.minom.n,{l:'Tu nombre',max:60,ph:'Ej.: Dylan Méndez'}))}</div><button class="b" data-a="miNombre">Guardar nombre</button></div></div>`)}
+  `<div class="cb" style="border-top:1px solid var(--line)"><div class="row" style="align-items:end"><div style="width:min(280px,100%)">${fl('Tu nombre',inp('minom.n',ui.minom.n,{l:'Tu nombre',max:60,ph:'Ej.: Dylan Méndez'}))}</div><button class="b" data-a="miNombre">Guardar nombre</button></div></div>`+
+  `<div class="cb" style="border-top:1px solid var(--line)"><div class="row" style="justify-content:space-between"><div style="flex:1 1 220px"><strong>Verificación en dos pasos</strong> ${EQ.dos?chip('ok','Activada'):chip('neu','Desactivada')}<span class="sub">Al entrar, además de tu contraseña se pide un código de tu celular.</span></div><button class="b" data-a="dosPasos">${EQ.dos?'Ver':'Activar'}</button></div></div>`)}
 
 /* ---------- administración de Ruta (solo el dueño) ---------- */
 function vAdminRuta(){if(!EQ.dueno)return{t:'Administración de Ruta',b:empty('Esta pantalla es solo para quien administra Ruta.')};
@@ -3043,10 +3045,10 @@ const L=(p,k)=>PFX+p+'-'+(k||K());
 /* estado visible en la barra superior */
 const chip=document.createElement('button');chip.type='button';chip.className='nb';chip.id='nube';
 {const me=document.querySelector('.top .me');me.parentNode.insertBefore(chip,me)}
-const TXT={off:'Guardar en línea',ok:'Guardado en línea',sync:'Guardando…',err:'Sin conexión',local:'Guardar en línea',venc:'Sin plan activo'};
+const TXT={off:'Guardar en línea',ok:'Guardado en línea',sync:'Guardando…',err:'Sin conexión',local:'Guardar en línea',venc:'Sin plan activo',cod:'Falta tu código'};
 function setE(e){E=e;chip.dataset.e=e;chip.innerHTML=`<svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 18h10a4 4 0 0 0 .5-7.97A6 6 0 0 0 6 9.5 4.25 4.25 0 0 0 7 18z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg><i></i><span>${TXT[e]}</span>`;chip.title=e==='err'&&lastErr?'No se pudo guardar en línea: '+lastErr:TXT[e];chip.setAttribute('aria-label',TXT[e])}
 setE('off');
-chip.onclick=()=>user?menu():login();
+chip.onclick=()=>!user?login():E==='cod'?pedirCodigo():menu();
 
 /* cada vez que la app guarda, se anota el cambio y se sube a los 1,2 s */
 /* si los datos ya no caben en el navegador, la copia local se borra (quedaría vieja) y se trabaja solo con la versión en línea:
@@ -3072,6 +3074,7 @@ async function upload(k,j){if(!user||!j)return false;
  const o=JSON.parse(j),rem=remSacar(o,!!LS.get(L('remj',k)));await cafMigrar(k,o);
  try{res=await sb.rpc('guardar_datos',{p_empresa:k,p_data:o,p_version:verDe(k)})}catch(e){res={error:e}}
  busy=false;
+ if(res.error&&res.error.code==='RU401'){pedirCodigo();return false}
  if(res.error&&res.error.code==='RU402'){lastErr='plan vencido';setE('venc');return false}
  if(res.error&&res.error.code==='RU409'){conflicto(k,j);return false}
  if(res.error&&res.error.code==='RU403'){LS.set(L('copia',k),j);LS.set(L('dirty',k),'0');await pull(true);
@@ -3148,7 +3151,7 @@ function entrar(){if(!entrando)entrando=entrar0().finally(()=>{entrando=null});r
 async function entrar0(){setE('sync');
  /* iniciar_cuenta devuelve en cuántas empresas está la persona: si la lista pedida a la vez trae otra cantidad, se pide de nuevo */
  const eq=pedirEquipo(),r=await pedir(()=>sb.rpc('iniciar_cuenta',{p_vacio:vacio('Mi empresa')}));
- if(r.error){lastErr=r.error.message;setE('err');return}
+ if(r.error){if(r.error.code==='RU401')return pedirCodigo();lastErr=r.error.message;setE('err');return}
  const [m]=await eq;if(!await cargarEquipo(!m.error&&m.data&&m.data.length===r.data?eq:null))return;
  if(!EQ.empresas.some(e=>e.id===NEMP))NEMP=EQ.empresas[0].id;LS.set(PFX+'nemp',NEMP);
  const k=NEMP,ver=verDe(k),adm=EQ.empresas.find(e=>e.id===k).rol==='admin';
@@ -3166,7 +3169,10 @@ function aplicarPlan(){const e=EQ.empresas.find(x=>x.id===NEMP);if(e&&e.plan&&PL
 const pedirInv=()=>Promise.all([sb.from('invitaciones').select('email,rol,created_at').eq('empresa_id',NEMP).order('created_at'),sb.from('solicitudes').select('plan,created_at').eq('empresa_id',NEMP).eq('atendida',false)].map(q=>pedir(()=>q)));
 /* adm: ya se sabe que es administrador, así que las invitaciones se piden a la vez */
 async function cargarMiembros(adm=esAdm()){if(!NEMP||!user)return;const inv=adm?pedirInv():null,r=await pedir(()=>sb.from('miembros').select('user_id,email,nombre,rol').eq('empresa_id',NEMP).order('created_at'));
- if(r.error)return;EQ.miembros=r.data||[];EQ.yo=EQ.miembros.find(x=>x.user_id===user.id)||null;
+ if(r.error)return;
+ /* antes de dar por hecho que la quitaron de la empresa (y borrar lo de este navegador), se confirma: puede ser que falte el código */
+ if(!(r.data||[]).some(x=>x.user_id===user.id)){const g=await pedir(()=>sb.rpc('iniciar_cuenta',{p_vacio:vacio('Mi empresa')}));if(g.error){if(g.error.code==='RU401')pedirCodigo();return}}
+ EQ.miembros=r.data||[];EQ.yo=EQ.miembros.find(x=>x.user_id===user.id)||null;
  if(!EQ.yo){toast('w','Ya no eres parte de esta empresa.');borrarLocal(NEMP);ENMEM='';NEMP='';LS.set(PFX+'nemp','');return entrar()}
  EQ.inv=[];EQ.solic=[];if(EQ.yo.rol==='admin'){const [i,so]=await(inv||pedirInv());EQ.inv=i.data||[];EQ.solic=so.data||[]}
  aplicarPlan();
@@ -3236,6 +3242,8 @@ const msgES=m=>{m=String(m||'');
  if(/Password should be|weak/i.test(m))return'La contraseña debe tener al menos 8 caracteres.';
  if(/rate limit|security purposes/i.test(m))return'Demasiados intentos seguidos. Espera unos minutos y vuelve a probar.';
  if(/Failed to fetch|NetworkError|network/i.test(m))return'No hay conexión con el servidor. Revisa tu internet.';
+ if(/Invalid TOTP|invalid.{0,20}code|code.{0,20}invalid/i.test(m))return'Ese código no es el de ahora. Cambia cada 30 segundos: escribe el que ves en este momento.';
+ if(/session.{0,60}(not exist|missing|not found)/i.test(m))return'Tu sesión venció. Cierra sesión y vuelve a entrar con tu contraseña.';
  if(/valid email|invalid format/i.test(m))return'Revisa el correo: no parece válido.';
  return m};
 
@@ -3278,8 +3286,9 @@ function menu(){const k=K(),last=LS.get(L('sync',k)),copia=LS.get(L('copia',k));
  <p>Última vez guardado: ${esc(cuando)}${E==='err'?`<br><span class="bad">No se pudo guardar: ${esc(msgES(lastErr))}</span>`:''}</p>
  <div class="row"><button class="b p" type="button" data-m="ya">Guardar ahora</button><button class="b" type="button" data-m="salir">Cerrar sesión</button></div>
  ${copia?'<button class="lk" type="button" data-m="copia">Usar la copia anterior de esta empresa</button>':''}
+ <button class="lk" type="button" data-m="dos">Verificación en dos pasos: ${EQ.dos?'activada':'desactivada'}</button>
  <button class="lk" type="button" data-m="x">Volver</button>`);
- d.querySelector('[data-m=x]').onclick=cerrar;
+ d.querySelector('[data-m=x]').onclick=cerrar;d.querySelector('[data-m=dos]').onclick=()=>ACT.dosPasos();
  d.querySelector('[data-m=ya]').onclick=async()=>{cerrar();if(!pend)pend={k,j:local(k)||JSON.stringify(S)};flush()};
  d.querySelector('[data-m=salir]').onclick=salir;
  const c=d.querySelector('[data-m=copia]');if(c)c.onclick=()=>{let data;try{data=JSON.parse(copia)}catch(e){}
@@ -3301,7 +3310,7 @@ async function salir(){cerrar();flush();while(busy)await new Promise(r=>setTimeo
 /* al salir no quedan datos de la cuenta en este navegador ni en memoria: tampoco los sueldos ni el certificado digital */
 function limpiarSesion(){clearTimeout(timer);pend=null;user=null;pulled='';APLI='';ENMEM='';if(canal){sb.removeChannel(canal);canal=null}
  empLocales().forEach(borrarLocal);try{localStorage.removeItem(CERTK())}catch(e){}CERT=null;TOKEN=null;MIOS.clear();REVIS.clear();
- NEMP='';LS.set(PFX+'nemp','');EQ.yo=null;EQ.miembros=[];EQ.inv=[];EQ.empresas=[];EQ.dueno=false;EQ.panel=null;EQ.solic=[];PLAN=LS.get(PFX+'plan')||'empresa';if(!PL.includes(PLAN))PLAN='empresa';
+ NEMP='';LS.set(PFX+'nemp','');EQ.yo=null;EQ.miembros=[];EQ.inv=[];EQ.empresas=[];EQ.dueno=false;EQ.panel=null;EQ.solic=[];EQ.dos=RECUP=false;PLAN=LS.get(PFX+'plan')||'empresa';if(!PL.includes(PLAN))PLAN='empresa';
  load0();ui.edit=null;ui.pick={};ui.pickS={};ui.rec={pc:'',guia:'',rows:[]};for(const k of ['rem','ntr','rt','fin','aus','sii'])delete ui[k];prepRes();dlQ();go('inicio');setE('off')}
 
 function nuevaClave(bienv){const d=ventana(`<h2>${bienv?'Bienvenido a Ruta: crea tu contraseña':'Crea tu contraseña nueva'}</h2>${bienv?'<p>Con tu correo y esta contraseña vas a entrar a Ruta desde cualquier computador o celular.</p>':''}
@@ -3309,7 +3318,54 @@ function nuevaClave(bienv){const d=ventana(`<h2>${bienv?'Bienvenido a Ruta: crea
  <p class="er" role="alert"></p><div class="row"><button class="b p" type="submit">Guardar contraseña</button></div></form>`);
  const f=d.querySelector('form'),er=d.querySelector('.er');
  f.onsubmit=async e=>{e.preventDefault();if(f.p.value.length<8){er.textContent='La contraseña debe tener al menos 8 caracteres.';return}
-  const {error}=await sb.auth.updateUser({password:f.p.value});if(error){er.textContent=msgES(error.message);return}cerrar();toast('i','Tu contraseña quedó cambiada.')}}
+  const {error}=await sb.auth.updateUser({password:f.p.value});if(error){er.textContent=msgES(error.message);return}RECUP=false;cerrar();toast('i','Tu contraseña quedó cambiada.')}}
+
+/* ---------- verificación en dos pasos ----------
+   Es voluntaria. Quien la activa no lee ni guarda nada con la contraseña sola: lo exige la base de datos (error RU401), no esta pantalla. */
+let RECUP=false;
+const con2=u=>!!(u&&(u.factors||[]).some(f=>f.factor_type==='totp'&&f.status==='verified'));
+const campoCod='<label class="fl">Código de 6 números<input class="in cod" name="c" inputmode="numeric" autocomplete="one-time-code" autocorrect="off" spellcheck="false" maxlength="7" required></label><p class="er" role="alert"></p>';
+/* con el sexto número se envía solo; hacer(código) devuelve el error o nada */
+function conCod(d,txt,hacer){const f=d.querySelector('form'),er=d.querySelector('.er'),b=f.querySelector('[type=submit]');let ya=false;
+ f.c.oninput=()=>{const v=f.c.value.replace(/\D/g,'').slice(0,6);if(v!==f.c.value)f.c.value=v;if(v.length===6)f.requestSubmit()};
+ f.onsubmit=async e=>{e.preventDefault();if(ya)return;const c=f.c.value.replace(/\D/g,'');er.textContent='';if(c.length!==6){er.textContent='Escribe los 6 números del código.';f.c.focus();return}
+  ya=true;b.disabled=true;b.textContent='Revisando…';let x;try{x=await hacer(c)}catch(err){x=err}ya=false;if(!d.isConnected)return;b.disabled=false;b.textContent=txt;
+  if(x){er.textContent=msgES(x.message||x);f.c.value='';f.c.focus()}}}
+function pedirCodigo(){setE('cod');if(document.querySelector('#nubev [data-cod]'))return;
+ const d=ventana(`<h2>Escribe tu código</h2><p>Abre la app de códigos de tu celular y escribe los 6 números que muestra para Ruta ERP.</p>
+ <form class="nbf" data-cod novalidate>${campoCod}<div class="row"><button class="b p" type="submit">Entrar</button></div></form>
+ <details><summary>No tengo mi celular</summary><p style="margin-top:8px">En otro celular, abre una app de códigos, elige agregar una cuenta con una clave y escribe la que guardaste al activar los dos pasos. Si no la tienes, escríbenos para ayudarte.</p></details>
+ <button class="lk" type="button" data-m="salir">Cerrar sesión</button>`);
+ d.querySelector('[data-m=salir]').onclick=salir;
+ conCod(d,'Entrar',async code=>{const l=await sb.auth.mfa.listFactors();if(l.error)return l.error;
+  let x=null;for(const f of l.data.totp){x=(await sb.auth.mfa.challengeAndVerify({factorId:f.id,code})).error;if(!x)break}
+  if(x)return x;cerrar();if(RECUP)nuevaClave();entrar()})}
+ACT.dosPasos=async()=>{if(!user)return;const l=await sb.auth.mfa.listFactors();if(l.error)return toast('e',msgES(l.error.message));
+ if(l.data.totp.length){const d=ventana(`<h2>Verificación en dos pasos</h2><p>Está <b>activada</b>. Al entrar, Ruta te pide tu contraseña y un código de tu celular.</p><p>Para cambiar de celular, desactívala y vuelve a activarla en el nuevo.</p><p class="er" role="alert"></p>
+  <div class="row"><button class="b" type="button" data-m="x">Volver</button><button class="b d" type="button" data-m="no">Desactivar</button></div>`);
+  d.querySelector('[data-m=x]').onclick=cerrar;const b=d.querySelector('[data-m=no]');let seguro=false;
+  b.onclick=async()=>{if(!seguro){seguro=true;b.textContent='Sí, desactivar';d.querySelector('.er').textContent='Tu cuenta quedará protegida solo por la contraseña.';return}
+   b.disabled=true;for(const f of l.data.totp){const {error}=await sb.auth.mfa.unenroll({factorId:f.id});if(error){b.disabled=false;d.querySelector('.er').textContent=msgES(error.message);return}}
+   await sb.auth.refreshSession();cerrar();suscribir();if(READY)render();toast('w','Desactivaste la verificación en dos pasos.')};return}
+ const d=ventana(`<h2>Verificación en dos pasos</h2><p>Al entrar, además de tu contraseña, Ruta te pedirá un código que cambia cada 30 segundos en tu celular. Así, aunque alguien consiga tu contraseña, no puede entrar.</p>
+ <p>Necesitas una app de códigos gratis: sirve Contraseñas del iPhone o Google Authenticator.</p><p class="er" role="alert"></p>
+ <div class="row"><button class="b" type="button" data-m="x">Ahora no</button><button class="b p" type="button" data-m="si">Empezar</button></div>`);
+ d.querySelector('[data-m=x]').onclick=cerrar;const b=d.querySelector('[data-m=si]');
+ b.onclick=async()=>{b.disabled=true;b.textContent='Preparando…';
+  /* un intento anterior que quedó a medias impide empezar otro con el mismo nombre */
+  for(const f of l.data.all)if(f.status!=='verified')await sb.auth.mfa.unenroll({factorId:f.id});
+  const {data,error}=await sb.auth.mfa.enroll({factorType:'totp',friendlyName:'Celular',issuer:'Ruta ERP'});
+  if(!d.isConnected)return;if(error){b.disabled=false;b.textContent='Empezar';d.querySelector('.er').textContent=msgES(error.message);return}
+  conectar(data)}};
+function conectar(x){const cel=matchMedia('(pointer:coarse)').matches,s=x.totp.secret,q=x.totp.qr_code,qr=`<img class="qr" alt="Código QR para tu app de códigos" src="data:image/svg+xml,${encodeURIComponent(q.slice(q.indexOf('<')))}">`;
+ const d=ventana(`<h2>Conecta tu celular</h2><ol>
+ <li>${cel?`<b>Agrega Ruta a tu app de códigos.</b><div class="row" style="margin:8px 0"><a class="b p" href="${esc(x.totp.uri)}">Agregar en este celular</a></div><details><summary>Usar otro celular</summary>Escanea este código con su app de códigos.${qr}</details>`:`<b>Escanea este código</b> con la app de códigos de tu celular.${qr}`}</li>
+ <li><b>Guarda esta clave en un lugar seguro.</b> Si pierdes el celular, con ella recuperas tus códigos. No la compartas con nadie.<code class="clv">${esc(s.replace(/(.{4})(?=.)/g,'$1 '))}</code><button class="b s" type="button" data-m="cp">Copiar clave</button></li>
+ <li><b>Escribe el código</b> que aparece en tu app.<form class="nbf" novalidate style="margin-top:8px">${campoCod}<div class="row"><button class="b" type="button" data-m="x">Cancelar</button><button class="b p" type="submit">Activar</button></div></form></li></ol>`);
+ d.querySelector(cel?'a.b':'[data-m=cp]').focus({preventScroll:true});d.firstElementChild.scrollTop=0;
+ d.querySelector('[data-m=x]').onclick=()=>{cerrar();sb.auth.mfa.unenroll({factorId:x.id})};d.querySelector('[data-m=cp]').onclick=()=>copiar(s,'Clave copiada. Guárdala en un lugar seguro.');
+ conCod(d,'Activar',async code=>{const {error}=await sb.auth.mfa.challengeAndVerify({factorId:x.id,code});if(error)return error;
+  cerrar();suscribir();if(READY)render();toast('s','Verificación en dos pasos activada. La próxima vez que entres, te pediremos el código.')})}
 
 /* ---------- inicio ---------- */
 function iniciar(){
@@ -3318,13 +3374,16 @@ function iniciar(){
  SBC=()=>sb;sb=window.supabase.createClient(SB_URL,SB_KEY,{auth:{flowType:'implicit',persistSession:true,autoRefreshToken:true,detectSessionInUrl:true,storageKey:PFX+'auth'}});
  let primera=true;
  sb.auth.onAuthStateChange((ev,ses)=>{
-  if(ev==='PASSWORD_RECOVERY'){setTimeout(nuevaClave,0)}
-  const u=ses&&ses.user||null,antes=user&&user.id;user=u;
+  const u=ses&&ses.user||null,antes=user&&user.id;user=u;EQ.dos=con2(u);
+  /* con dos pasos, primero va el código (lo pide «entrar») y después la contraseña nueva */
+  if(ev==='PASSWORD_RECOVERY'){RECUP=true;if(!EQ.dos)setTimeout(nuevaClave,0)}
   if(u&&u.id!==antes){setTimeout(entrar,0);if(INVITADO){INVITADO=false;setTimeout(()=>nuevaClave(true),600)}}
   if(!u&&primera&&ev==='INITIAL_SESSION'){const h=location.hash;if(h==='#demo'){LS.set(PFX+'nube-no','1');history.replaceState(null,'',location.pathname+'#inicio');if(!LS.get(PFX+'tour'))setTimeout(()=>tour(0),300)}
    else if(h==='#crear'){history.replaceState(null,'',location.pathname+'#inicio');setTimeout(()=>login('crear'),300)}else if(LS.get(PFX+'nube-no')!=='1')setTimeout(()=>login(),300)}
   /* la sesión se cerró en otra pestaña o venció: se limpia igual, salvo que haya cambios sin subir (se conservan hasta volver a entrar) */
   if(ev==='SIGNED_OUT'&&!saliendo&&NEMP){if(empLocales().some(k=>LS.get(L('dirty',k))==='1')){try{localStorage.removeItem(CERTK())}catch(e){}CERT=null;TOKEN=null;toast('w','Tu sesión se cerró y hay cambios sin guardar en línea. Vuelve a entrar en este navegador para no perderlos.')}else{limpiarSesion();toast('i','Tu sesión se cerró.')}}
+  /* activar los dos pasos cierra las sesiones de los otros equipos: ahí se entra de nuevo con contraseña y código */
+  if(ev==='SIGNED_OUT'&&!saliendo&&document.querySelector('#nubev [data-cod]'))setTimeout(()=>login(),0);
   if(!u)setE(LS.get(PFX+'nube-no')==='1'?'local':'off');
   primera=false});
  /* volver a intentar cuando vuelve internet */

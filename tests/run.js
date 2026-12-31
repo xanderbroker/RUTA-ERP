@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /* Pruebas de navegador de Ruta ERP (Playwright, sin dependencias nuevas).
    Uso:  node tests/run.js            → todas
-         node tests/run.js humo       → solo las de un grupo (humo | tactil | sitio | remuneraciones | archivos | folios | proveedores | importar | numeros | precios | metas | permisos | criticas | nube)
+         node tests/run.js humo       → solo las de un grupo (humo | tactil | sitio | remuneraciones | archivos | folios | proveedores | importar | numeros | precios | metas | permisos | criticas | nube | dospasos)
    Todos los grupos a la vez: tests/navegador.sh
    Sirve una copia de app.html con un gancho de prueba (window.__t) desde una carpeta temporal:
    el app.html del repositorio no se modifica. Sale con código 1 si alguna prueba falla. */
@@ -979,7 +979,61 @@ async function nube(b, base) {
   prueba('En línea sin errores de JavaScript', !errs.length, errs.join(' | '));
 }
 
-const G = { humo, tactil, sitio, remuneraciones, archivos, folios, proveedores, importar, numeros, precios, metas, permisos, criticas, nube };
+/* ---------- verificación en dos pasos, con un servidor simulado (la regla de verdad la prueba tests/segundo-paso.sql) ---------- */
+async function dospasos(b, base) {
+  const ctx = await b.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true }); await ctx.route(/jsdelivr|googleapis|gstatic/, r => r.abort());
+  const p = await ctx.newPage(), errs = []; p.on('pageerror', e => errs.push(e.message)); p.on('dialog', d => d.accept());
+  await ctx.addInitScript(() => {
+    localStorage.setItem('ruta-v4-tour', '1'); localStorage.setItem('ruta-v4-auth', '1');
+    // fac: dos pasos activados · nivel: la sesión ya pasó el código
+    const Z = window.__z = { fac: [], nivel: 1, muerta: false, llam: [] }, falta = () => Z.fac.length && Z.nivel < 2, u = () => ({ id: 'u1', email: 'a@b.cl', factors: Z.fac });
+    let datos = null, ver = 1; // la empresa vacía la arma la propia app
+    const m = [{ empresa_id: 'e1', user_id: 'u1', email: 'a@b.cl', nombre: 'Ana', rol: 'admin', empresas: { nombre: 'Mi empresa', plan: 'corporativo', prueba_hasta: '2099-01-10', created_at: '2026-12-28' } }];
+    const q = t => { const o = {}; for (const k of ['select', 'eq', 'order', 'update', 'insert', 'delete', 'neq']) o[k] = () => o; o.maybeSingle = async () => ({ data: !falta() && t === 'datos' ? { data: datos, version: ver, updated_at: '2026-12-29T10:00:00Z', updated_by: 'u1' } : null }); o.then = (f, g) => Promise.resolve({ data: !falta() && t === 'miembros' ? m : [] }).then(f, g); return o };
+    const ch = { on: () => ch, subscribe: () => ch }, ev = e => window.__auth(e, { user: u() });
+    const mfa = {
+      listFactors: async () => Z.muerta ? { error: { message: 'Session from session_id claim in JWT does not exist' } } : { data: { totp: Z.fac, all: Z.fac } },
+      enroll: async a => { Z.llam.push(a.issuer); return { data: { id: 'f1', totp: { secret: 'ABCDEFGHIJKLMNOP', uri: 'otpauth://totp/Ruta%20ERP:a@b.cl?secret=ABCDEFGHIJKLMNOP&issuer=Ruta%20ERP', qr_code: 'data:image/svg+xml;utf-8,<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"><rect width="5" height="5" fill="#000"/></svg>' } } } },
+      challengeAndVerify: async a => { Z.llam.push(a.code); if (a.code !== '123456') return { error: { message: 'Invalid TOTP code entered' } }; Z.fac = [{ id: 'f1', factor_type: 'totp', status: 'verified' }]; Z.nivel = 2; ev('MFA_CHALLENGE_VERIFIED'); return { data: {} } },
+      unenroll: async () => { Z.fac = []; return { data: {} } } };
+    const mk = { createClient: () => ({ auth: { mfa, onAuthStateChange(f) { window.__auth = f; setTimeout(() => ev('INITIAL_SESSION'), 50) }, refreshSession: async () => { ev('TOKEN_REFRESHED'); return {} }, signOut: async () => { window.__auth('SIGNED_OUT', null); return {} } },
+      rpc: async (n, a) => {
+        if (falta()) return { error: { code: 'RU401', message: 'falta_codigo' } }; if (n === 'iniciar_cuenta') { datos = datos || a.p_vacio; return { data: 1 } }
+        if (n === 'guardar_datos') { datos = a.p_data; return { data: [{ version: ++ver, updated_at: '2026-12-29T10:00:00Z' }] } } return { data: null } }, from: q, channel: () => ch, removeChannel() {}, functions: { invoke: async () => ({ data: {} }) } }) };
+    Object.defineProperty(window, 'supabase', { get: () => mk, set() {} });
+  });
+  await p.goto(base + '/app.html');
+  const est = e => p.waitForFunction(x => document.getElementById('nube').dataset.e === x, e, { timeout: 8000 }).then(() => true, () => false);
+  prueba('Sin dos pasos se entra igual que siempre', await est('ok') && !await p.$('[data-cod]'));
+  // activar
+  await p.click('#nube'); await p.click('[data-m=dos]'); await p.click('[data-m=si]'); await p.waitForSelector('.clv');
+  const c = await p.evaluate(() => ({ h: document.querySelector('#nubev a.b').href, k: document.querySelector('.clv').textContent, w: document.querySelector('#nubev .cfm').scrollWidth <= document.querySelector('#nubev .cfm').clientWidth }));
+  prueba('Activar en el celular: botón para la app de códigos y clave para guardar', /^otpauth:.*ABCDEFGHIJKLMNOP/.test(c.h) && c.k === 'ABCD EFGH IJKL MNOP' && c.w, JSON.stringify(c));
+  await p.fill('[name=c]', '000000'); await p.waitForFunction(() => document.querySelector('#nubev .er').textContent);
+  prueba('Un código malo se explica y no activa nada', /no es el de ahora/.test(await p.textContent('#nubev .er')) && !await p.evaluate(() => window.__z.fac.length));
+  await p.fill('[name=c]', '123456'); await p.waitForSelector('#nubev', { state: 'detached' });
+  prueba('Con el código bueno queda activada', await p.evaluate(() => window.__t.EQ.dos));
+  // a la sesión le falta el código: no se borra lo de este navegador ni se da por quitada a la persona
+  await p.evaluate(() => { window.__z.nivel = 1; const T = window.__t; T.S.cfg.nota = 'sin subir'; T.save() });
+  await p.waitForSelector('[data-cod]');
+  await p.evaluate(() => { Object.defineProperty(document, 'visibilityState', { get: () => 'visible', configurable: true }); document.dispatchEvent(new Event('visibilitychange')) }); await p.waitForTimeout(300);
+  const f = await p.evaluate(() => ({ d: /sin subir/.test(localStorage.getItem('ruta-v4-d-e1') || ''), s: localStorage.getItem('ruta-v4-dirty-e1'), yo: !!window.__t.EQ.yo, t: document.getElementById('tw').innerText, e: document.getElementById('nube').innerText }));
+  prueba('Si falta el código, lo que no se había subido sigue ahí', f.d && f.s === '1' && f.yo && !/Ya no eres parte/.test(f.t) && /Falta tu código/.test(f.e + await p.getAttribute('#nube', 'aria-label')), JSON.stringify(f));
+  await p.fill('[name=c]', '123456'); const sube = await p.waitForFunction(() => localStorage.getItem('ruta-v4-dirty-e1') === '0', null, { timeout: 6000 }).then(() => true, () => false);
+  prueba('Con el código, se sube solo lo pendiente', sube && await est('ok') && await p.evaluate(() => window.__t.S.cfg.nota === 'sin subir'));
+  // contraseña olvidada
+  await p.evaluate(() => { window.__auth('PASSWORD_RECOVERY', { user: { id: 'u1', email: 'a@b.cl', factors: window.__z.fac } }) }); await p.waitForTimeout(200);
+  const r0 = await p.$('#nubev [name=p]'); await p.evaluate(() => { window.__z.nivel = 1; window.__t.save() }); await p.waitForSelector('[data-cod]'); await p.fill('[name=c]', '123456');
+  prueba('Contraseña olvidada: primero el código, después la contraseña nueva', !r0 && await p.waitForSelector('#nubev [name=p]', { timeout: 4000 }).then(() => true, () => false));
+  await p.keyboard.press('Escape');
+  // la sesión ya no existe en el servidor
+  await p.evaluate(() => { window.__z.nivel = 1; window.__t.save() }); await p.waitForSelector('[data-cod]'); await p.evaluate(() => window.__auth('SIGNED_OUT', null));
+  prueba('Si la sesión se cerró, pasa directo a entrar con la contraseña', await p.waitForSelector('#nubev [name=e]', { timeout: 4000 }).then(() => true, () => false));
+  prueba('Dos pasos sin errores de JavaScript', !errs.length, errs.join(' | '));
+  await ctx.close();
+}
+
+const G = { humo, tactil, sitio, remuneraciones, archivos, folios, proveedores, importar, numeros, precios, metas, permisos, criticas, nube, dospasos };
 if (GRUPO === '--grupos') { console.log(Object.keys(G).join('\n')); fs.rmSync(TMP, { recursive: true, force: true }); process.exit(0) }
 if (GRUPO && !G[GRUPO]) { console.error(`No existe el grupo «${GRUPO}».`); process.exit(2) }
 

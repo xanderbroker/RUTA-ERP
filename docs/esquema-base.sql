@@ -2,7 +2,7 @@
 -- Solo DDL: funciones, tablas, RLS, triggers y grants. Sin datos ni secretos.
 -- Fuente de referencia para auditar/reconstruir; las migraciones por fecha aplican los cambios encima.
 
--- Al día con las migraciones hasta 2026-12-31-contabilidad-solo-admin.sql.
+-- Al día con las migraciones hasta 2026-12-31-segundo-paso.sql.
 -- Se puede cargar completo en una base que ya tenga auth.users y los roles de Supabase (lo hace tests/respaldo.sh).
 create schema if not exists privado;
 set check_function_bodies = off;
@@ -191,13 +191,23 @@ AS $function$
   select exists(select 1 from public.empresas x where x.id = e and (x.prueba_hasta >= now() or coalesce(x.pagado_hasta, '-infinity') + interval '10 days' >= now())) $function$
 ;
 
+CREATE OR REPLACE FUNCTION privado.sesion_ok()
+ RETURNS boolean
+ LANGUAGE sql
+ STABLE SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+  select coalesce((select auth.jwt())->>'aal', 'aal1') = 'aal2'
+    or not exists(select 1 from auth.mfa_factors f where f.user_id = (select auth.uid()) and f.status = 'verified') $function$
+;
+
 CREATE OR REPLACE FUNCTION privado.es_admin(e uuid)
  RETURNS boolean
  LANGUAGE sql
  STABLE SECURITY DEFINER
  SET search_path TO ''
 AS $function$
-  select exists(select 1 from public.miembros m where m.empresa_id = e and m.user_id = (select auth.uid()) and m.rol = 'admin') $function$
+  select exists(select 1 from public.miembros m where m.empresa_id = e and m.user_id = (select auth.uid()) and m.rol = 'admin') and (select privado.sesion_ok()) $function$
 ;
 
 CREATE OR REPLACE FUNCTION privado.es_dueno()
@@ -206,7 +216,7 @@ CREATE OR REPLACE FUNCTION privado.es_dueno()
  STABLE SECURITY DEFINER
  SET search_path TO ''
 AS $function$
-  select exists(select 1 from public.duenos d where d.user_id = (select auth.uid())) $function$
+  select exists(select 1 from public.duenos d where d.user_id = (select auth.uid())) and (select privado.sesion_ok()) $function$
 ;
 
 CREATE OR REPLACE FUNCTION privado.es_miembro(e uuid)
@@ -215,7 +225,7 @@ CREATE OR REPLACE FUNCTION privado.es_miembro(e uuid)
  STABLE SECURITY DEFINER
  SET search_path TO ''
 AS $function$
-  select exists(select 1 from public.miembros m where m.empresa_id = e and m.user_id = (select auth.uid())) $function$
+  select exists(select 1 from public.miembros m where m.empresa_id = e and m.user_id = (select auth.uid())) and (select privado.sesion_ok()) $function$
 ;
 
 CREATE OR REPLACE FUNCTION privado.lista(v jsonb)
@@ -428,6 +438,7 @@ AS $function$
 declare uid uuid := auth.uid(); v_email text; v_id uuid;
 begin
   if uid is null then raise exception 'sin_sesion' using errcode = '42501'; end if;
+  if not privado.sesion_ok() then raise exception 'falta_codigo' using errcode = 'RU401'; end if;
   if (select count(*) from public.empresas where creada_por = uid) >= 10 then raise exception 'limite_empresas' using errcode = 'RU002'; end if;
   select email into v_email from auth.users where id = uid;
   insert into public.empresas(nombre, creada_por) values (left(coalesce(nullif(trim(p_nombre),''),'Mi empresa'),80), uid) returning id into v_id;
@@ -500,6 +511,7 @@ declare v_rol text; o jsonb; k text; v_bad text; secciones text[]; v_ver bigint;
 begin
   select m.rol into v_rol from public.miembros m where m.empresa_id = p_empresa and m.user_id = auth.uid();
   if v_rol is null then raise exception 'sin_acceso' using errcode = '42501'; end if;
+  if not privado.sesion_ok() then raise exception 'falta_codigo' using errcode = 'RU401'; end if;
   if not privado.empresa_activa(p_empresa) and not privado.es_dueno() then raise exception 'vencida' using errcode = 'RU402'; end if;
   if jsonb_typeof(p_data) is distinct from 'object' then raise exception 'datos_invalidos' using errcode = '22023'; end if;
   p_data := p_data - 'trab' - 'liq' - 'remT';
@@ -571,6 +583,7 @@ AS $function$
 declare uid uuid := auth.uid(); v_email text; v_conf timestamptz; r record; v_id uuid;
 begin
   if uid is null then raise exception 'sin_sesion' using errcode = '42501'; end if;
+  if not privado.sesion_ok() then raise exception 'falta_codigo' using errcode = 'RU401'; end if;
   select lower(email), email_confirmed_at into v_email, v_conf from auth.users where id = uid;
   if v_conf is not null then
     insert into public.miembros(empresa_id, user_id, email, rol)
@@ -596,7 +609,7 @@ CREATE OR REPLACE FUNCTION public.mi_nombre(p_nombre text)
  SECURITY DEFINER
  SET search_path TO ''
 AS $function$
-  update public.miembros set nombre = left(nullif(trim(p_nombre),''),60) where user_id = (select auth.uid()) $function$
+  update public.miembros set nombre = left(nullif(trim(p_nombre),''),60) where user_id = (select auth.uid()) and (select privado.sesion_ok()) $function$
 ;
 
 CREATE OR REPLACE FUNCTION public.miembros_ultimo_admin()
@@ -721,7 +734,7 @@ alter table public.miembros enable row level security;
 alter table public.remuneraciones enable row level security;
 alter table public.ruta_datos enable row level security;
 alter table public.solicitudes enable row level security;
-create policy "leer ajustes" on public.ajustes as PERMISSIVE for SELECT to authenticated using (true);
+create policy "leer ajustes" on public.ajustes as PERMISSIVE for SELECT to authenticated using ((clave = 'pago'::text));
 create policy "miembros ven sus rangos de folios" on public.caf_llaves as PERMISSIVE for SELECT to authenticated using (privado.es_miembro(empresa_id));
 create policy "miembros leen datos" on public.datos as PERMISSIVE for SELECT to authenticated using (privado.es_miembro(empresa_id));
 create policy "miembros guardan dte" on public.dte_xml as PERMISSIVE for INSERT to authenticated with check ((privado.es_miembro(empresa_id) AND (created_by = ( SELECT auth.uid() AS uid))));
@@ -743,6 +756,18 @@ create policy "editar mis datos" on public.ruta_datos as PERMISSIVE for UPDATE t
 create policy "ver mis datos" on public.ruta_datos as PERMISSIVE for SELECT to authenticated using ((( SELECT auth.uid() AS uid) = user_id));
 create policy "admin pide plan" on public.solicitudes as PERMISSIVE for INSERT to authenticated with check ((privado.es_admin(empresa_id) AND (user_id = ( SELECT auth.uid() AS uid)) AND (atendida = false)));
 create policy "admin ve sus solicitudes" on public.solicitudes as PERMISSIVE for SELECT to authenticated using (privado.es_admin(empresa_id));
+create policy "pide el segundo paso" on public.ajustes as RESTRICTIVE for ALL to authenticated using ((select privado.sesion_ok())) with check ((select privado.sesion_ok()));
+create policy "pide el segundo paso" on public.caf_llaves as RESTRICTIVE for ALL to authenticated using ((select privado.sesion_ok())) with check ((select privado.sesion_ok()));
+create policy "pide el segundo paso" on public.datos as RESTRICTIVE for ALL to authenticated using ((select privado.sesion_ok())) with check ((select privado.sesion_ok()));
+create policy "pide el segundo paso" on public.dte_xml as RESTRICTIVE for ALL to authenticated using ((select privado.sesion_ok())) with check ((select privado.sesion_ok()));
+create policy "pide el segundo paso" on public.duenos as RESTRICTIVE for ALL to authenticated using ((select privado.sesion_ok())) with check ((select privado.sesion_ok()));
+create policy "pide el segundo paso" on public.empresas as RESTRICTIVE for ALL to authenticated using ((select privado.sesion_ok())) with check ((select privado.sesion_ok()));
+create policy "pide el segundo paso" on public.folios as RESTRICTIVE for ALL to authenticated using ((select privado.sesion_ok())) with check ((select privado.sesion_ok()));
+create policy "pide el segundo paso" on public.invitaciones as RESTRICTIVE for ALL to authenticated using ((select privado.sesion_ok())) with check ((select privado.sesion_ok()));
+create policy "pide el segundo paso" on public.miembros as RESTRICTIVE for ALL to authenticated using ((select privado.sesion_ok())) with check ((select privado.sesion_ok()));
+create policy "pide el segundo paso" on public.remuneraciones as RESTRICTIVE for ALL to authenticated using ((select privado.sesion_ok())) with check ((select privado.sesion_ok()));
+create policy "pide el segundo paso" on public.ruta_datos as RESTRICTIVE for ALL to authenticated using ((select privado.sesion_ok())) with check ((select privado.sesion_ok()));
+create policy "pide el segundo paso" on public.solicitudes as RESTRICTIVE for ALL to authenticated using ((select privado.sesion_ok())) with check ((select privado.sesion_ok()));
 
 -- == GRANTS (anon / authenticated) ==
 grant usage on schema privado to authenticated, service_role;
@@ -780,6 +805,7 @@ revoke all on function privado.lista(jsonb) from public, anon, authenticated, se
 revoke all on function privado.mats_fijos(jsonb) from public, anon, authenticated, service_role;
 revoke all on function privado.revisar_dte(text, jsonb, jsonb) from public, anon, authenticated, service_role;
 revoke all on function privado.revisar_forma(jsonb, jsonb) from public, anon, authenticated, service_role;
+revoke all on function privado.sesion_ok() from public, anon, authenticated, service_role;
 revoke all on function privado.usuario_por_correo(text) from public, anon, authenticated, service_role;
 revoke all on function public.crear_empresa(text, jsonb) from public, anon, authenticated, service_role;
 revoke all on function public.extender_prueba(uuid, integer) from public, anon, authenticated, service_role;
@@ -806,6 +832,7 @@ grant execute on function public.mi_nombre(text) to authenticated, service_role;
 grant execute on function public.panel_empresas() to authenticated, service_role;
 grant execute on function privado.es_admin(uuid) to authenticated, service_role;
 grant execute on function privado.es_miembro(uuid) to authenticated, service_role;
+grant execute on function privado.sesion_ok() to authenticated, service_role;
 grant execute on function public.folio_libre(uuid, smallint) to service_role;
 grant execute on function public.miembros_ultimo_admin() to service_role;
 grant execute on function privado.usuario_por_correo(text) to service_role;
