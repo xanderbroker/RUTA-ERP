@@ -116,6 +116,7 @@ begin
 
   -- 7. un no-admin no puede CREAR una sección de configuración ausente (sii/ven no las siembra vacio())
   assert pg_temp.guarda(bod, d || '{"sii":{"amb":"prod"}}') = 'RU403 sin_permiso:sii', '7 bodega crea sii';
+  assert pg_temp.guarda(ven, d || '{"voc":{"1":{"bebida":"100001"}}}') is null, '7 ventas guarda cómo llama cada cliente a los productos';
   assert pg_temp.guarda(ven, d || '{"ven":[{"id":1,"n":"x"}]}') = 'RU403 sin_permiso:ven', '7 ventas crea ven';
   assert pg_temp.guarda(adm, d || '{"ven":[{"id":1,"n":"x"}]}') is null, '7 admin si puede crear ven';
 

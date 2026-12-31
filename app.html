@@ -167,6 +167,10 @@ tr[data-go]{cursor:pointer}tr[data-go]:hover td{background:var(--hov)}
 @media(max-width:600px){
  .sap{display:none}
  .stat b{font-size:clamp(19px,5.6vw,26px)}
+ table.lr,table.lr tbody{display:block}table.lr thead{display:none}
+ table.lr tr{display:flex;flex-wrap:wrap;gap:10px 12px;align-items:flex-start;padding:14px 18px;border-bottom:1px solid var(--line)}
+ table.lr td{padding:0;border:0;text-align:left;flex:1 1 84px}table.lr td:first-child{flex:1 1 100%}table.lr td.hs{display:none}table.lr td.q{flex:0 0 auto;align-self:flex-end}table.lr td.q:empty{display:none}
+ table.lr td.n::before{content:attr(data-l);display:block;font:600 12px var(--f-txt);color:var(--mut);margin-bottom:4px}
  table.rt thead tr{display:flex;flex-wrap:wrap;gap:6px;padding:10px 12px 12px}
  table.rt th{padding:0;border:0}
  table.rt th:not(:has(.th)){display:none}
@@ -1381,6 +1385,108 @@ function crearPedido(o){const v={n:String(S.seq.va++),cli:o.cli,a:o.a,f:HOY,fe:o
  for(const r of o.rows){const ex=v.pos.find(p=>p.m===r.m);if(ex)ex.q+=+r.q;else v.pos.push({p:(v.pos.length+1)*10,m:r.m,q:+r.q,conf:0,ent:0,dev:0,pr:r.pr!=null&&r.pr!==''?Math.round(+r.pr):precio(o.cli,r.m)})}
  S.va.push(v);let cr=null;if(has('credito')){cr=credito(v.cli,v.pos.reduce((t,p)=>t+p.q*p.pr,0)*(1+IVA));if(!cr.ok)v.hold=cr.motivo}
  if(!v.hold)for(const p of v.pos)p.conf=Math.max(0,Math.min(p.q,disp(p.m,v.a)));return{v,fal:v.hold?[]:v.pos.filter(p=>p.conf<p.q)}}
+/* ---------- lector de mensajes: «3 cjas de arros y 2 aceite» → líneas de pedido. Son reglas propias: corre en el equipo y no manda nada a nadie.
+   Lo que se elige a mano se recuerda por cliente en S.voc ({cliente:{frase:producto}}), así la próxima vez «bebida» ya se entiende ---------- */
+const lmH=(o,k)=>Object.prototype.hasOwnProperty.call(o,k);
+const LMF=['de','del','la','las','el','los','en','a','al','para','por','con','y','e','o'],
+ LMV=new Set((LMF.join(' ')+' lo pa pal porfa porfavor porfis favor pls plis hola holi ola alo estimado estimada estimados amigo amiga vecino vecina jefe jefa caballero quiero quisiera queria quisieramos necesito necesitamos ocupo mandame mandeme mandenme manda mande mandas mandar enviame envieme envia envie enviar traeme traigame trae traer dame deme ponme pongame pon agrega agregame agregue agregar anota anotame anoteme pedido pedir pido encargo encargar encargue me nos se te le les tambien ademas mas otro otra otros otras esta este estos estas semana hoy ayer manana tarde noche dia dias lunes martes miercoles jueves viernes sabado domingo gracias muchas saludos ok oka okey dale ya bueno buena buenas buenos si un poco solo eso esos seria serian fueron nada que q es son ser puede podria puedes puedo pueden tal como cuando antes hacer hago haceme hagame le quedo atento atenta mi mis su sus tu cada uno unos unas c u urgente rapido aprovecho entonces igual tipo cosas cosa lista favorcito quedaria necesitaria tienes tiene tendra hay').split(' ')),
+ LMU={CJ:'caja cajas cja cjas cj cjs caj cajita cajitas cajon cajones',FAR:'fardo fardos fdo fdos far fard',PAK:'pack packs pak paks',UN:'unidad unidades unid unids und un u'},
+ LMC='botella bolsa paquete paq bidon pote tarro lata sobre saco display bandeja frasco caluga tira sachet barra rollo envase'.split(' '),
+ LMN={un:1,una:1,uno:1,dos:2,tres:3,cuatro:4,cinco:5,seis:6,siete:7,ocho:8,nueve:9,diez:10,once:11,doce:12,trece:13,catorce:14,quince:15,veinte:20,treinta:30,cuarenta:40,cincuenta:50,cien:100},
+ LMM={l:['v',1000],lt:['v',1000],lts:['v',1000],ltr:['v',1000],litro:['v',1000],litros:['v',1000],ml:['v',1],cc:['v',1],kg:['g',1000],kgs:['g',1000],kl:['g',1000],kilo:['g',1000],kilos:['g',1000],g:['g',1],gr:['g',1],grs:['g',1],gramo:['g',1],gramos:['g',1]};
+const lmU={};for(const k in LMU)for(const w of LMU[k].split(' '))lmU[w]=k;
+const lmS=w=>w.length>4&&/[^aeious]es$/.test(w)?w.slice(0,-2):w.length>3&&/[^s]s$/.test(w)?w.slice(0,-1):w,lmC=w=>LMC.includes(w)||LMC.includes(lmS(w))||LMC.includes(w.replace(/s$/,''));
+/* como suena: arros=arroz, aseite=aceite, arina=harina, llogur=yogur */
+const lmF=w=>/\d/.test(w)?w:w.replace(/ch/g,'x').replace(/h/g,'').replace(/qu(?=[ei])/g,'k').replace(/c(?=[ei])/g,'s').replace(/[cq]/g,'k').replace(/z/g,'s').replace(/v/g,'b').replace(/ll/g,'y').replace(/w/g,'u').replace(/gurt(s?)$/,'gur$1').replace(/(.)\1+/g,'$1').replace(/^(.{3,}?)[es]+$/,'$1').replace(/^(..)s$/,(m,a)=>/[aeiou]$/.test(a)?a:m);
+/* palabras y números de un texto; «1,5 litros» y «1500 cc» quedan iguales: v1500 */
+function lmT(t){const a=norm(t).replace(/(\d)[.](\d{3})(?!\d)/g,'$1$2').replace(/(\d),(\d)/g,'$1.$2').match(/\d+(?:\.\d+)?|[a-z]+/g)||[],r=[];
+ for(let i=0;i<a.length;i++){const m=/^\d/.test(a[i])&&a[i+1]&&lmH(LMM,a[i+1])?LMM[a[i+1]]:null;if(m){r.push(m[0]+Math.round(+a[i]*m[1]));i++}else r.push(a[i])}return r}
+const lmZ=w=>/^[vg]\d+$/.test(w);
+/* letras de diferencia entre dos palabras (cambiar, sobrar, faltar o dar vuelta dos) */
+function lmD(a,b){if(Math.abs(a.length-b.length)>2)return 9;const d=[];for(let i=0;i<=a.length;i++){d[i]=[i];for(let j=1;j<=b.length;j++)d[i][j]=i?Math.min(d[i-1][j]+1,d[i][j-1]+1,d[i-1][j-1]+(a[i-1]===b[j-1]?0:1),i>1&&j>1&&a[i-1]===b[j-2]&&a[i-2]===b[j-1]?d[i-2][j-2]+1:9):j}return d[a.length][b.length]}
+const lmQ=(a,b)=>{if(a===b)return 1;if(/\d/.test(a+b))return 0;const n=Math.min(a.length,b.length);if(n<3)return 0;if(n===3)return lmD(a,b)===1?.5:0;if(b.startsWith(a))return .9;const d=lmD(a,b);return d===1?(n>5?.85:.75):d===2&&n>6?.7:0};
+function lmCat(){const P=S.mats.map(x=>{const w=lmT(x.d).filter(t=>!LMF.includes(t));return{x,w,f:w.map(lmF)}}),df=new Map(),par=new Set(),voz=new Set();
+ for(const p of P){for(const f of new Set(p.f))df.set(f,(df.get(f)||0)+1);const w=lmT(p.x.d);w.forEach((t,i)=>{voz.add(t);if(i)par.add(w[i-1]+' '+t)})}
+ return{P,df,par,voz,peso:f=>Math.log(1+(P.length+1)/(df.get(f)||.5))}}
+const lmClave=w=>w.map(lmF).sort().join(' ').slice(0,60);
+const lmVoc=(cli,k)=>{const o=S.voc&&lmH(S.voc,cli)?S.voc[cli]:null,m=o&&lmH(o,k)?o[k]:'';return m&&MAT(m)?m:''};
+/* qué producto es: {m, e:'ok' seguro · 'rev' conviene mirarlo · 'no' hay que elegir, op: parecidos} */
+function lmProd(w,cli,C,hist){const k=lmClave(w);let m=lmVoc(cli,k);if(m)return{m,e:'ok',s:1.2,apr:true,op:[]};
+ const cod=w.find(t=>/^\d{6,}$/.test(t)),xc=cod&&S.mats.find(x=>x.m===cod||x.ean===cod);if(xc)return{m:xc.m,e:'ok',s:1.2,op:[]};
+ const q=w.map(lmF),sim=new Map(),raro=[];
+ for(const a of new Set(q)){const s=new Map();for(const f of C.df.keys()){const v=lmQ(a,f);if(v)s.set(f,v)}sim.set(a,s);if(!s.size&&!lmZ(a))raro.push(a)}
+ const L=C.P.map(p=>{let s=0,t=0,z=1;for(const a of sim.keys()){const S1=sim.get(a);let v=0;for(const f of p.f)v=Math.max(v,S1.get(f)||0);
+   if(lmZ(a)){const o=p.f.filter(f=>lmZ(f)&&f[0]===a[0]);if(v){s+=.5;t+=.5}else if(o.length)z=.6;continue}
+   const pe=S1.size?Math.max(...[...S1.keys()].map(C.peso)):C.peso(a)*.5;s+=pe*v;t+=pe}
+  return{m:p.x.m,s:t?s/t*z*((sim.get(q.find(a=>!lmZ(a)))||sim.values().next().value||new Map()).get(p.f[0])||q.some(a=>(sim.get(a).get(p.f[0])||0)>0)?1:.85):0}}).filter(r=>r.s>=.4).sort((a,b)=>b.s-a.s||(hist.get(b.m)||0)-(hist.get(a.m)||0));
+ const otros=new Set();for(const c in S.voc||{}){const v=lmVoc(c,k);if(v)otros.add(v)}
+ const op=[...new Set([...otros,...L.map(r=>r.m)])].slice(0,4),T=L[0];
+ if(otros.size===1)return{m:op[0],e:'rev',s:.9,du:true,av:'Así le dice otro cliente.',op};
+ /* «galleta soda» cuando ese cliente ya había dicho «galleta»: se propone, pero para revisar */
+ if(!T||T.s<.55){const o=S.voc&&lmH(S.voc,cli)?S.voc[cli]:{},K=k.split(' '),v=new Set(Object.keys(o).filter(x=>{const X=x.split(' ');return MAT(o[x])&&(X.every(a=>K.includes(a))||K.every(a=>X.includes(a)))}).map(x=>o[x]));
+  if(v.size===1){const m=[...v][0];return{m,e:'rev',s:.9,du:true,av:'Antes llamó parecido a este producto.',op:[m,...op].slice(0,4)}}}
+ if(!T||T.s<.55)return{m:'',e:'no',s:T?T.s:0,op};
+ const emp=L.filter(r=>r.s>T.s-.13);
+ if(emp.length===1)return T.s>=.8&&!raro.length?{m:T.m,e:'ok',s:T.s,op:[]}:{m:T.m,e:'rev',s:T.s,du:true,av:'Revisa que sea este producto.',op};
+ const suyo=emp.filter(r=>hist.has(r.m));return suyo.length===1?{m:suyo[0].m,e:'rev',s:T.s,du:true,av:'Hay varios parecidos: este es el que suele pedir.',op}:{m:'',e:'no',s:T.s,op}}
+/* cuántos: si lo dice en botellas o kilos y se vende por caja, lo pasa a cajas */
+function lmCant(x,it){let q=it.q,av='';const n=UMW[x.um]||UMW.UN,ct=/^\s*(\d+)\s+(\S+)/.exec(norm(x.cont)),caben=ct?+ct[1]:0,cajon=x.um!=='UN';
+ const aCaja=(u,dice)=>{if(!cajon)return u;if(!(caben>1)){av=`Dice ${dice} y se vende por ${n[0]}: revisa la cantidad.`;return q}const c=Math.max(1,Math.ceil(u/caben));av=u%caben?`${dice} no dan justo en ${n[1]} de ${caben}: revisa la cantidad.`:`${dice} son ${c} ${n[c===1?0:1]}.`;return c};
+ if(q==null){if(it.z){const o=lmT(x.d).find(t=>lmZ(t)&&t[0]===it.z[0]),u=o?+it.z.slice(1)/+o.slice(1):0;if(u>=1&&u%1===0)return{q:aCaja(u,it.zt),av:av||`Dice ${it.zt}: revisa la cantidad.`}}return{q:1,av:it.z?`Dice ${it.zt}: revisa la cantidad.`:'No dice cuánto.'}}
+ if(it.me)return{q:Math.max(1,q),av:'Dice media: revisa la cantidad.'};
+ if(it.u&&it.u!==x.um){if(it.u==='UN'||it.u==='CT')q=cajon?aCaja(q,`${N(q)} ${it.uw}`):q;else if(!cajon)av=`Dice ${it.uw} y se vende por unidad: revisa la cantidad.`}
+ return{q,av}}
+/* un trozo de mensaje → cosas pedidas. «cola» = la cantidad va después del nombre: «arroz 3 aceite 2» */
+function lmItems(T,C,cola){const R=[],solo=T.every(t=>LMV.has(t)||/^\d/.test(t)||lmH(lmU,t)||lmH(LMN,t));let c={q:null,u:'',uw:'',w:[],t:[]};const cierra=()=>{if(c.w.length||c.q!=null||c.u)R.push(c);c={q:null,u:'',uw:'',w:[],t:[]}};
+ for(let i=0;i<T.length;i++){const t=T[i],pre=T[i-1]||'',sig=T[i+1]||'',nom=C.par.has(pre+' '+t)||C.par.has(t+' '+sig);let n=null,doc=false;
+  if(/^\d{1,3}$/.test(t)&&!nom)n=+t;else if(/^\d{4}$/.test(t)&&!nom&&lmH(lmU,sig))n=+t;else if(/^docenas?$/.test(t)){doc=true;n=12}else if(t==='par'&&!nom)n=2;else if(lmH(LMN,t)&&!nom&&!(/^\d+$/.test(pre)||lmH(LMN,pre)))n=LMN[t];
+  if(n!=null&&!doc&&/^docenas?$/.test(sig)){n*=12;i++;doc=true}
+  if(n!=null&&!doc&&n===1&&sig==='par'){n=2;i++}
+  if(n!=null&&n>0){if(!cola&&(c.w.length||c.q!=null))cierra();c.q=n;c.t.push(t);if(doc){c.u='UN';c.uw='unidades';if(T[i]!==t)c.t.push(T[i]);if(lmC(T[i+1]||'')){c.u='CT';c.uw=T[++i];c.t.push(T[i])}}
+   else{const u=T[i+1]||'';if(lmH(lmU,u)&&!C.par.has(t+' '+u)){c.u=lmU[u];c.uw=u.length<4?UMW[c.u][1]:u;c.t.push(u);i++}else if(lmC(u)){c.u='CT';c.uw=u;c.t.push(u);i++}}
+   if(cola)cierra();continue}
+  if(t==='media'||t==='medio'){if(!cola&&c.w.length)cierra();c.me=true;if(c.q==null)c.q=1;c.t.push(t);const u=T[i+1]||'';if(lmH(lmU,u)){c.u=lmU[u];c.uw=u;c.t.push(u);i++}continue}
+  c.t.push(t);if(lmZ(t)){c.w.push(t);continue}
+  if(LMV.has(t)&&!(C.voz.has(t)&&(nom||!LMF.includes(t)&&!c.w.length&&(c.q!=null&&!sig||solo&&T.some(z=>/^\d/.test(z))))))continue;
+  if(!c.w.length&&c.q==null&&lmH(lmU,t)&&!C.voz.has(t))continue;
+  c.w.push(t)}
+ cierra();
+ for(const x of R){if(!x.w.length&&x.u==='CT')x.w=[x.uw];/* «3 bolsas»: el envase es el producto */
+  if(x.q==null&&x.w.length>1){const z=x.w.find(lmZ);if(z&&T.indexOf(z)<T.indexOf(x.w.find(w=>w!==z))){x.z=z;x.w=x.w.filter(w=>w!==z)}}
+  if(x.z){const v=+x.z.slice(1);x.zt=x.z[0]==='v'?(v%1000?v+' ml':v/1000+(v===1000?' litro':' litros')):(v%1000?v+' g':v/1000+(v===1000?' kilo':' kilos'))}}
+ return R}
+const ultPed=cli=>{for(let i=S.va.length-1;i>=0;i--){const v=S.va[i];if(v.cli===cli&&!v.cancel&&v.pos.some(p=>MAT(p.m)))return v}return null};
+/* devuelve {L:[líneas del pedido], ig:[lo que no se tomó como producto]} */
+function leerPedido(txt,cli){const C=lmCat(),hist=new Map(),tope=new Map(),L=[],ig=[],quita=[];let sie=null;
+ for(const v of S.va)if(v.cli===cli&&!v.cancel)for(const p of v.pos){hist.set(p.m,(hist.get(p.m)||0)+1);tope.set(p.m,Math.max(tope.get(p.m)||0,p.q))}
+ const saca=(s,re)=>s.replace(re,m=>{if(m.trim())ig.push(m.trim());return ' ; '});
+ const puntos=(L1)=>L1.reduce((a,x)=>a+(x.p&&x.p.s>=.55?x.p.s:-.3)+(x.q==null?-.35:0),0);
+ let t=String(txt||'').slice(0,3000).normalize('NFC').replace(/[\u200e\u200f\u202a-\u202e]/g,'');
+ t=t.replace(/^\[?\d{1,2}[\/.-]\d{1,2}(?:[\/.-]\d{2,4})?,? \d{1,2}:\d{2}(?::\d{2})?(?:\s?[ap]\.?\s?m\.?)?\]?\s*(?:-\s*)?[^:\n]{1,40}:\s?/gim,'');/* encabezado al copiar varios mensajes */
+ for(let l of t.split('\n')){l=l.replace(/^\s*(?:(?:hola+|holi+|buen[oa]s?\s+(?:d[ií]as?|tardes|noches)|buenas)\b[\s,.!]*)+/i,'').replace(/\bno (?:se |te |me )?olvid\S*( de)?/gi,' ').replace(/\bno ?m[aá]s\b/gi,' ').replace(/\bte (?=encarg|pid|ped|qued|mand|dej|agrad|pas)/gi,' ');
+  l=saca(l,/\b(?:av|avda|avenida|calle|pasaje|psje|direcci[oó]n)\b\.?\s[^,;\n\d]{2,40}\d{2,5}|\b(?:a|antes de|despu[eé]s de|desde|hasta|tipo)\s+las?\s+\d{1,2}(?:[:.]\d{2})?(?:\s*(?:hrs?|horas?|am|pm))?|\b\d{1,2}(?::\d{2})?\s*(?:hrs|horas)\b|\b\d{1,2}:\d{2}\b|\$\s?\d[\d.]*|\ba\s+\d{1,3}\.?\d{3}\b|\+\d[\d ]{8,}\d|\b\d{1,2}\/\d{1,2}\/\d{2,4}\b/gi);
+  l=l.replace(/\b1\/2\b|½/g,' media ').replace(/\b(?:y|con)\s+medi[ao]\b/gi,' media ').replace(/\bmedia\s+docena\b/gi,' 6 unidades ').replace(/(\d)\s*[x*]\s*(?=[a-záéíóúñ ]|$)/gi,'$1 ').replace(/(^|[^a-z\d])x\s*(?=\d)/gi,'$1 ');
+  const re=/\b(?:(?:lo|el pedido|los) de siempre|lo mismo(?: de siempre| que (?:la|el) \S+(?: (?:vez|pedido|semana))?(?: pasad[ao])?| de la (?:semana pasada|otra vez|[uú]ltima vez))?|rep[ií]t\S* (?:el |mi )?(?:[uú]ltimo )?pedido(?: anterior)?|(?:el )?mismo pedido(?: anterior| de siempre)?)\b/i,ms=re.exec(l);
+  if(ms){l=l.replace(re,';');if(sie==null){const v=ultPed(cli);if(v)sie=v.pos.filter(p=>MAT(p.m)).map(p=>({m:p.m,q:p.q,t:ms[0].trim(),fr:'',e:'ok',av:[],op:[],va:v.n}));else{sie=[];ig.push(ms[0].trim()+' (todavía no tiene pedidos)')}}}
+  const trozos=[];for(const s of l.split(/;|•|·|,(?!\d)|\+|\.(?=\s|$)|(?:^|\s)[-–—*](?=\s)|(?:^\s*[-–—*])|\bpero\b/i)){if(!s||!s.trim())continue;
+   /* « y » separa productos, salvo que sea parte de un nombre («Sal y pimienta») */
+   let cur='';for(const w of s.trim().split(/\s+/)){const a=lmT(cur).pop()||'';if(cur&&/^(?:[ye]|sin|menos|excepto|salvo)$/i.test(w)&&!C.par.has(a+' '+w.toLowerCase())){trozos.push(cur);cur=w.length>1?w:''}else cur+=(cur?' ':'')+w}if(cur)trozos.push(cur)}
+  for(const s of trozos){const T=lmT(s);if(!T.length)continue;
+   /* «coca de 1.5», «coca de 3»: es el tamaño si hay productos de ese tamaño */
+   T.forEach((x,i)=>{if(C.voz.has(x)||!(/^\d+\.\d+$/.test(x)||i>1&&/^\d{1,2}$/.test(x)&&T[i-1]==='de'&&!LMV.has(T[i-2])&&!lmH(lmU,T[i-2])&&!lmC(T[i-2])&&!/^\d/.test(T[i-2])))return;const z=['v','g'].map(k=>k+Math.round(x*1000)).find(k=>C.voz.has(k));if(z)T[i]=z});
+   if(/^(sin|menos|excepto|salvo|cancel\w*|quit\w*|sac\w*|borr\w*)$/.test(T[0])||T.includes('no')){const r=lmItems(T.filter(x=>x!=='no').slice(T[0]==='no'?0:1),C,false).filter(x=>x.w.length&&x.q==null).map(x=>lmProd(x.w,cli,C,hist));if(r.length&&r.every(x=>x.e==='ok'))quita.push([s.trim(),r.map(x=>x.m)]);else ig.push(s.trim());continue}
+   let R=null;for(const cola of [false,true]){const r=lmItems(T,C,cola).filter(x=>x.w.length||x.q!=null);for(const x of r)x.p=x.w.length?lmProd(x.w,cli,C,hist):null;const p=puntos(r);if(!R||p>R.p+.01)R={r,p}}
+   for(const x of R.r){const orig=R.r.length===1?s.trim():x.t.join(' ');
+    if(!x.p){if(x.q!=null)ig.push(orig);continue}
+    if(x.q==null&&!x.z&&(x.p.s<.8||s.includes('?'))){ig.push(orig);continue}
+    const y={m:x.p.m,q:x.q||1,t:orig,fr:lmClave(x.w),e:x.p.e,av:x.p.av?[x.p.av]:[],op:x.p.op,du:!!x.p.du,apr:!!x.p.apr,it:x};
+    if(y.m){const k=lmCant(MAT(y.m),x);y.q=k.q;if(k.av){y.av.push(k.av);y.e='rev'}const mx=tope.get(y.m);if(mx&&y.q>=mx*4&&y.q>9){y.av.push(`Es mucho más que lo habitual (${N(mx)}).`);y.e='rev'}}
+    L.push(y)}}}
+ const T=[...(sie||[]),...L];for(const [s,ms] of quita){const a=T.length;for(let i=T.length-1;i>=0;i--)if(ms.includes(T[i].m)&&T[i].va)T.splice(i,1);if(T.length===a)ig.push(s)}
+ for(const y of T)if(y.m&&T.filter(z=>z.m===y.m).length>1){y.av.push('Aparece dos veces en el mensaje: se van a sumar.');y.e='rev'}
+ return{L:T.slice(0,60),ig:[...new Set(ig)].slice(0,12)}}
+/* al guardar: recuerda lo que se eligió o se dejó tras la duda, solo para ese cliente */
+function lmAprende(cli,rows){let n=0;for(const r of rows){if(!r.t||!r.fr||!MAT(r.m)||(r.m===r.m0&&!r.du)||lmVoc(cli,r.fr)===r.m)continue;if(!S.voc)S.voc={};if(!lmH(S.voc,cli))S.voc[cli]={};const o=S.voc[cli];delete o[r.fr];o[r.fr]=r.m;n++;const k=Object.keys(o);if(k.length>300)delete o[k[0]]}return n}
 function liberar(v){v.hold=null;for(const p of v.pos)p.conf=Math.max(0,Math.min(p.q-p.ent,disp(p.m,v.a)))}
 function pagoErr(sel){const by={};for(const f of sel)(by[f.cli]=by[f.cli]||[]).push(f);for(const c in by){const L=by[c],t=sum(L,'m');if(!L.some(f=>f.m>0))return `Una nota de crédito sola no es un pago. Márcala junto con la factura de ${cliN(c)} que descuenta.`;if(t<=0)return `Las notas de crédito de ${cliN(c)} suman más que sus facturas marcadas: el pago quedaría en ${CLP(t)}. Marca también la factura que corresponde.`}return ''}
 function pagar(list){const by={};for(const f of list)(by[f.cli]=by[f.cli]||[]).push(f);const ns=[];for(const c in by){const n=String(S.seq.pg++);ns.push(n);for(const f of by[c]){f.comp=n;f.cf=HOY}}return ns}
@@ -1394,7 +1500,7 @@ function lineasDoc(fa){if(fa.lines)return fa.lines;const e=fa.en&&S.en.find(x=>x
 
 /* ---------- estado de pantalla ---------- */
 const ocNew=()=>({prov:Object.keys(PRV)[0]||'',a:'0001',fe:ad(3),rows:[{m:'',q:1,pr:0}]});
-const npNew=()=>({cli:S.cli['1000103']?'1000103':Object.keys(S.cli)[0]||'',a:'0001',fe:ad(2),ref:'',rows:[{m:S.mats[0]?S.mats[0].m:'',q:1}]});
+const npNew=()=>({cli:S.cli['1000103']?'1000103':Object.keys(S.cli)[0]||'',a:'0001',fe:ad(2),ref:'',rows:[{m:S.mats[0]?S.mats[0].m:'',q:1}],msg:'',ab:false,ig:[],lc:''});
 const prodNew=()=>({d:'',ean:'',um:'CJ',cont:'',gr:'ABARR',pr:0,cost:0,min:0,prov:Object.keys(PRV)[0]||'',lot:false,vida:30});
 const ui={sel:{mat:'100001',pc:'4500000142',va:'12324',en:'',doc:'',dt:'',dn:''},stock:{q:'',a:'',al:false},mov:{m:'',a:'',t:''},ped:'abiertos',cob:{cli:'',todas:false,sel:{}},
  rec:{pc:'',guia:'',rows:[]},aj:{m:'100001',a:'0001',t:'merma',q:1,txt:''},mv:{m:'100005',de:'0002',a:'0001',q:1},pick:{},pickS:{},sort:{},oc:ocNew(),np:npNew(),prod:prodNew(),
@@ -1895,7 +2001,8 @@ function vOC(){const o=S.pc.find(x=>x.n===ui.sel.pc);if(!o)return{t:'Orden de co
  act:`<button class="b" data-a="verDoc" data-t="oc" data-v="${esc(o.n)}">Ver PDF</button>`+(o.ap!=='pend'&&o.ap!=='rech'?waBtn(PRV[o.prov]&&PRV[o.prov][3],txtOC(o),'Enviar por WhatsApp'):'')+(o.ap==='pend'&&has('aprobaciones')&&ROLE()==='admin'?`<button class="b d" data-a="ocRech" data-v="${esc(o.n)}">Rechazar</button><button class="b p" data-a="ocAprob" data-v="${esc(o.n)}">Aprobar</button>`:'')+(recibible(o)&&allowed('recibir')?btn('recibir','recpc',o.n,'Recibir mercadería','b p'):''),
  b:`<div class="row">${chip(c,t)}${o.ap==='pend'?'<span class="muted small">Supera los $2.000.000 netos: un administrador debe aprobarla antes de recibirla.</span>':''}</div>`+card('Productos',tbl('oci',[{k:'m',t:'Producto',f:r=>prodCell(r.m)},{k:'q',t:'Pedido',n:1},{k:'r',t:'Recibido',n:1},{k:'pe',t:'Falta',n:1,f:r=>r.fin&&r.pe?`<span class="muted">${N(r.pe)} · cerrada</span>`:r.pe?`<strong>${N(r.pe)}</strong>`:'—'},{k:'pr',t:'Precio neto',n:1,hs:1,f:r=>CLP(r.pr)},{k:'v',t:'Valor',n:1,hs:1,f:r=>CLP(r.v),tf:CLP}],o.pos.map(p=>({m:p.m,q:p.q,r:p.r,pe:p.q-p.r,fin:p.fin,pr:p.pr,v:p.q*p.pr})),{tot:['v']}))+
  card('Recepciones',tbl('och',[{k:'f',t:'Fecha',f:r=>fdl(r.f)},{k:'t',t:'Movimiento',f:r=>`${esc(r.t)}<span class="sub">N° ${esc(r.n)}</span>`},{k:'m',t:'Producto',f:r=>esc(MAT(r.m).d)},{k:'q',t:'Cantidad',n:1,f:r=>`<span class="${r.q<0?'neg':'pos'}">${r.q>0?'+':''}${N(r.q)}</span>`}],hist,{row:r=>goA('movimiento','doc',r.n),none:'Todavía no llega nada de esta orden.'}))}}
-function lineRows(t,g,cols,head){return `<div class="tbw"><table><thead><tr>${head}<th></th></tr></thead><tbody>${g.rows.map((r,i)=>`<tr>${cols(r,i)}<td>${g.rows.length>1?`<button class="b s" data-a="delRow" data-t="${t}" data-i="${i}" aria-label="Quitar línea ${i+1}">Quitar</button>`:''}</td></tr>`).join('')}</tbody></table></div><div class="cb"><button class="b s" data-a="addRow" data-t="${t}">+ Agregar producto</button></div>`}
+/* en pantallas chicas cada línea se apila (table.lr): el producto a todo el ancho y abajo cantidad, precio o disponible con su nombre */
+function lineRows(t,g,cols,head){const H=[...head.matchAll(/<th[^>]*>([^<]*)/g)].map(m=>m[1]),conN=(h,k=0)=>h.replace(/<td/g,()=>`<td data-l="${H[k++]||''}"`);return `<div class="tbw"><table class="lr"><thead><tr>${head}<th></th></tr></thead><tbody>${g.rows.map((r,i)=>`<tr>${conN(cols(r,i))}<td class="q">${g.rows.length>1?`<button class="b s" data-a="delRow" data-t="${t}" data-i="${i}" aria-label="Quitar línea ${i+1}">Quitar</button>`:''}</td></tr>`).join('')}</tbody></table></div><div class="cb"><button class="b s" data-a="addRow" data-t="${t}">+ Agregar producto</button></div>`}
 function vNuevaCompra(){if(!S.mats.length||!Object.keys(PRV).length)return{t:'Nueva orden de compra',back:['compras','Órdenes de compra'],b:empty(!S.mats.length?'Para hacer una orden de compra, primero crea al menos un producto.':'Para hacer una orden de compra, primero agrega al menos un proveedor.',!S.mats.length?btn('nuevo-producto','','','Crear producto'):btn('proveedores','','','Agregar proveedor'))};
  if(!PRV[ui.oc.prov])ui.oc.prov=Object.keys(PRV)[0];
  const g=ui.oc;
@@ -1914,7 +2021,7 @@ function vSugerencia(){const g=ui.sug,rows=sugerencias(),pro=has('pronostico');c
 /* ---------- Ventas ---------- */
 const PASOS=['Ingresado','Reservado','En preparación','Despachado','Facturado','Pagado'];
 function vPedidos(){const rows=S.va.filter(v=>ui.ped==='todos'||(!v.cancel&&(estVA(v).k<3||estVA(v).p))).map(v=>{const e=estVA(v);return{c:e.c,t:e.t,n:v.n,nm:cliN(v.cli),or:v.or||'',fe:v.fe,at:activo(v)&&e.k<3&&v.fe<HOY,tot:v.pos.reduce((a,p)=>a+p.q*p.pr,0)*(1+IVA)}}).reverse();
- return{t:'Pedidos de clientes',d:'Cada pedido reserva stock al ingresarse. Desde aquí ves en qué etapa va.',sap:'VA05',act:btn('nuevo-pedido','','','Nuevo pedido','b p'),
+ return{t:'Pedidos de clientes',d:'Cada pedido reserva stock al ingresarse. Desde aquí ves en qué etapa va.',sap:'VA05',act:'<button class="b" data-a="npPega">Pegar un mensaje</button>'+btn('nuevo-pedido','','','Nuevo pedido','b p'),
  b:cardPen()+`<div class="chips" role="group" aria-label="Filtro"><button data-a="pedF" data-v="abiertos" aria-pressed="${ui.ped==='abiertos'}">Por despachar</button><button data-a="pedF" data-v="todos" aria-pressed="${ui.ped==='todos'}">Todos</button></div>`+
  card('',tbl('ped',[{k:'nm',t:'Cliente',f:r=>`<strong>${esc(r.nm)}</strong><span class="sub">Pedido ${esc(r.n)}${r.or&&r.or!=='Venta directa'?' · '+esc(r.or):''}</span>`},{k:'fe',t:'Entrega',f:r=>`<span class="${r.at?'neg':''}">${fdl(r.fe)}${r.at?' · atrasado':''}</span>`},{k:'tot',t:'Total',n:1,hs:1,f:r=>CLP(r.tot)},{k:'t',t:'Etapa',f:r=>chip(r.c,r.t)}],rows,{row:r=>goA('pedido','va',r.n),none:'No hay pedidos por despachar.'}))}}
 function historia(v){const L=[[v.f,`Pedido ingresado${v.or&&v.or!=='Venta directa'?' desde '+esc(v.or):''}`,['pedido','va',v.n],'N° '+v.n]];
@@ -1939,16 +2046,24 @@ function vPedido(){const v=S.va.find(x=>x.n===ui.sel.va);if(!v)return{t:'Pedido'
  (fal.length?`<div class="card cb" style="border-color:var(--bad)"><strong>Falta stock: ${fal.map(p=>`${qty(p.m,abierto(v,p))} de ${esc(MAT(p.m).d)}`).join(', ')}.</strong> <span class="muted">Se reservará automáticamente cuando llegue mercadería. Si despachas antes, lo que falta queda pendiente en este pedido.</span></div>`:'')+
  `<div class="grid-ds">${card(ed?'Modificar cantidades':'Productos',`<div class="${ed?'edit':''}">${tbl('pi',cols,v.pos.map(p=>({p:p.p,m:p.m,q:p.q,c:p.conf,en:enq(v,p),ent:p.ent,dev:p.dev||0,sc:abierto(v,p),pr:p.pr})),{row:ed?null:r=>goA('producto','mat',r.m)})}</div>`+(ed?'<div class="cb"><p class="note">Pon 0 para quitar un producto. Si subes una cantidad, se reserva lo que haya disponible.</p></div>':'')+sumas(neto))}
  ${card('Historial',historia(v))}</div>`}}
+/* pedido escrito por el cliente: se pega el mensaje y se arman las líneas (leerPedido) */
+const cardMsg=g=>!g.ab?`<p style="margin:0 0 16px"><button class="b" data-a="npMsg">Pegar un mensaje de WhatsApp</button></p>`:card('Mensaje del cliente',`<div class="cb"><textarea class="in" id="np-msg" style="padding:12px 14px" data-b="np.msg" rows="5" maxlength="3000" aria-label="Mensaje del cliente" placeholder="Ej.: Hola, mándame 3 cajas de aceite y 2 de azúcar">${esc(g.msg)}</textarea><p class="note" style="margin:8px 0 0">Elige primero el cliente. Ruta busca tus productos aunque estén mal escritos y recuerda cómo los llama cada cliente. El mensaje no sale de este equipo.</p>${g.ig.length?`<p class="small" style="margin:12px 0 0"><strong>No lo tomé como producto:</strong> ${g.ig.map(t=>'«'+esc(t)+'»').join(', ')}</p>`:''}<div class="row" style="margin-top:12px"><button class="b${g.lc?'':' p'}" data-a="npLee">${g.lc?'Leer de nuevo':'Armar pedido de '+esc(cliN(g.cli))}</button><button class="lk" data-a="npMsg">Cerrar</button></div></div>`);
+const npDuda=r=>!!r.t&&r.m===r.m0&&(!r.m||r.av.length>0&&+r.q===r.q0);
+const npDice=(r,i)=>{if(!r.t)return'';const du=npDuda(r),op=du&&(!r.m||r.du)?r.op.filter(m=>m!==r.m&&MAT(m)):[];
+ return `<span class="sub">Escribió «${esc(r.t)}»${r.m&&r.m!==r.m0&&r.fr?'. La próxima vez lo entenderá solo.':r.apr&&!du?' · aprendido':''}</span>${du?`<span class="sub">${chip('warn',r.m?'Revisa':'Elige')} ${esc(r.m?r.av.join(' '):op.length?'¿Cuál es?':'No encontré ese producto.')}</span>`:''}${op.length?`<div class="chips" style="margin:6px 0">${op.map(m=>`<button data-a="npOp" data-i="${i}" data-v="${esc(m)}">${esc(MAT(m).d)}</button>`).join('')}</div>`:''}`};
+function npLeer(){const g=ui.np,{L,ig}=leerPedido(g.msg,g.cli),m0=S.mats[0].m,antes=g.rows.filter(r=>r.t&&(r.m!==r.m0||+r.q!==r.q0)),otras=g.rows.filter(r=>!r.t&&!(g.rows.length===1&&r.m===m0&&+r.q===1));
+ const N1=L.map(({it,...y})=>{const r={...y,m0:y.m,q0:y.q},k=antes.findIndex(a=>a.t===r.t);if(k>-1){const [a]=antes.splice(k,1);if(MAT(a.m))r.m=a.m;r.q=a.q}return r});
+ g.ig=ig;if(!N1.length){g.rows=otras.length?otras:npNew().rows;g.lc='';return 0}g.rows=[...N1,...otras];g.lc=g.cli;return N1.length}
 function vNuevoPedido(){if(!S.mats.length||!Object.keys(S.cli).length)return{t:'Nuevo pedido',back:['pedidos','Pedidos'],b:empty(!S.mats.length?'Para hacer un pedido, primero crea al menos un producto.':'Para hacer un pedido, primero agrega al menos un cliente.',!S.mats.length?btn('nuevo-producto','','','Crear producto'):btn('clientes','','','Agregar cliente'))};
- if(!S.cli[ui.np.cli])ui.np.cli=Object.keys(S.cli)[0];for(const r of ui.np.rows)if(!MAT(r.m))r.m=S.mats[0].m;
+ if(!S.cli[ui.np.cli])ui.np.cli=Object.keys(S.cli)[0];for(const r of ui.np.rows)if(!MAT(r.m))r.m=r.t?'':S.mats[0].m;
  const g=ui.np,cr=has('credito')?credito(g.cli):null,dsc=has('precios')?S.cli[g.cli]?.desc||0:0;
- const cols=(r,i)=>{const x=MAT(r.m),P=`np.rows.${i}.`,dp=x?disp(r.m,g.a):0;return `<td>${sl(P+'m',r.m,matOpts(),{l:'Producto línea '+(i+1)})}<span class="sub">${x?CLP(precio(g.cli,r.m))+' + IVA por '+UMW[x.um][0]+(lisPr(g.cli,r.m)?` (lista ${esc(lisN(g.cli))}, normal ${CLP(x.pr)})`:dsc?` (normal ${CLP(x.pr)}, −${esc(dsc)}%)`:''):''}</span></td><td class="n">${inp(P+'q',r.q,{n:1,l:'Cantidad'})}</td><td class="n"><span class="${dp<=0?'neg':''}">${N(dp)}</span><span class="sub">disponibles</span></td><td class="n hs" id="lv-${i}">${x?CLP((r.q||0)*precio(g.cli,r.m)):''}</td>`};
+ const cols=(r,i)=>{const x=MAT(r.m),P=`np.rows.${i}.`,dp=x?disp(r.m,g.a):0;return `<td>${sl(P+'m',r.m,x?matOpts():[['','Elige el producto'],...matOpts()],{l:'Producto línea '+(i+1)})}${npDice(r,i)}<span class="sub">${x?CLP(precio(g.cli,r.m))+' + IVA por '+UMW[x.um][0]+(lisPr(g.cli,r.m)?` (lista ${esc(lisN(g.cli))}, normal ${CLP(x.pr)})`:dsc?` (normal ${CLP(x.pr)}, −${esc(dsc)}%)`:''):''}</span></td><td class="n">${inp(P+'q',r.q,{n:1,l:'Cantidad'})}</td><td class="n">${x?`<span class="${dp<=0?'neg':''}">${N(dp)}</span><span class="sub">disponibles</span>`:''}</td><td class="n hs" id="lv-${i}">${x?CLP((r.q||0)*precio(g.cli,r.m)):''}</td>`};
  const net=()=>g.rows.reduce((a,r)=>a+(MAT(r.m)?(r.q||0)*precio(g.cli,r.m):0),0);
  const live=()=>{g.rows.forEach((r,i)=>{const el=document.getElementById('lv-'+i);if(el&&MAT(r.m))el.textContent=CLP((r.q||0)*precio(g.cli,r.m))});const n=net();document.getElementById('nn').textContent=CLP(n);document.getElementById('ni').textContent=CLP(n*IVA);document.getElementById('nt').textContent=CLP(n*(1+IVA));
   const w=document.getElementById('crw');if(w&&cr){const c=credito(g.cli,n*(1+IVA));w.innerHTML=c.ok?`<span class="st ok">Crédito OK</span> <span class="muted small">Deuda ${CLP(c.deuda)} de un límite de ${CLP(c.lim)}</span>`:`<span class="st bad">Quedará retenido</span> <span class="muted small">El cliente ${esc(c.motivo)}.</span>`}};
  return{t:'Nuevo pedido',back:['pedidos','Pedidos'],d:'Al guardarlo se reserva lo que haya disponible. Si falta algo, queda pendiente y se reserva solo cuando llegue.',sap:'VA01',act:prim('npSave','Guardar pedido'),live,
- b:card('',`<div class="cb"><div class="form">${fl('Cliente',sl('np.cli',g.cli,Object.entries(S.cli).map(([k,v])=>[k,v.n+' · '+v.c]),{l:'Cliente'}),cr?`<span id="crw"></span>`:'')}${fl('Fecha de entrega',inp('np.fe',g.fe,{type:'date',l:'Fecha de entrega'}))}${fl('Sale de',sl('np.a',g.a,almOpts(),{l:'Bodega'}))}${fl('Referencia del cliente',inp('np.ref',g.ref,{l:'Referencia del cliente',max:20,ph:'Ej.: su N° de OC'}),'Opcional')}</div></div>`)+
- card('Productos',lineRows('np',g,cols,'<th>Producto</th><th class="n">Cantidad</th><th class="n">Disponible</th><th class="n hs">Valor</th>')+`<div class="sums"><span>Neto</span><span class="n" id="nn"></span><span>IVA 19 %</span><span class="n" id="ni"></span><span><strong>Total</strong></span><span class="n g" id="nt"></span></div>`)}}
+ b:card('',`<div class="cb"><div class="form">${fl('Cliente',sl('np.cli',g.cli,Object.entries(S.cli).map(([k,v])=>[k,v.n+' · '+v.c]),{l:'Cliente',h:'npc'}),cr?`<span id="crw"></span>`:'')}${fl('Fecha de entrega',inp('np.fe',g.fe,{type:'date',l:'Fecha de entrega'}))}${fl('Sale de',sl('np.a',g.a,almOpts(),{l:'Bodega'}))}${fl('Referencia del cliente',inp('np.ref',g.ref,{l:'Referencia del cliente',max:20,ph:'Ej.: su N° de OC'}),'Opcional')}</div></div>`)+
+ cardMsg(g)+card('Productos',lineRows('np',g,cols,'<th>Producto</th><th class="n">Cantidad</th><th class="n">Disponible</th><th class="n hs">Valor</th>')+`<div class="sums"><span>Neto</span><span class="n" id="nn"></span><span>IVA 19 %</span><span class="n" id="ni"></span><span><strong>Total</strong></span><span class="n g" id="nt"></span></div>`)}}
 function vDevolucion(){const v=S.va.find(x=>x.n===ui.dev.va);if(!v)return{t:'Devolución',back:['pedidos','Pedidos'],b:empty('Elige un pedido despachado para registrar una devolución.')};const g=ui.dev;
  const ps=v.pos.filter(p=>p.ent-(p.dev||0)>0),fact=S.en.some(e=>e.va===v.n&&e.fac);
  const rows=ps.map(p=>`<tr><td>${prodCell(p.m)}</td><td class="n">${N(p.ent)}</td><td class="n hs">${N(p.dev||0)}</td><td class="n">${inp('dev.q.'+p.p,g.q[p.p]??0,{n:1,l:'Devuelve de '+MAT(p.m).d})}<span class="sub">máx. ${N(p.ent-(p.dev||0))}</span></td><td class="n hs">${CLP(p.pr)}</td></tr>`).join('');
@@ -2659,7 +2774,7 @@ function auditErr(){let prev='';for(let i=0;i<S.log.length;i++){const l=S.log[i]
 function done(t,x,link){log(x);save();render();toast(t,x,link)}
 /* remuneraciones: el registro de auditoría viaja a todos los usuarios, así que solo anota un texto genérico (sin nombres, montos ni datos de salud) */
 function doneP(t,x,gen){log('Remuneraciones: '+gen);save();render();toast(t,x)}
-const HOOK={ocm:el=>{const i=+el.id.split('-')[3],r=ui.oc.rows[i];if(r&&MAT(r.m))r.pr=MAT(r.m).cost},
+const HOOK={npc:()=>{const g=ui.np;if(g.lc&&g.lc!==g.cli)npLeer()},ocm:el=>{const i=+el.id.split('-')[3],r=ui.oc.rows[i];if(r&&MAT(r.m))r.pr=MAT(r.m).cost},
  ncm:el=>{const i=+el.dataset.b.split('.')[2],r=ui.nc.rows[i];if(r&&MAT(r.m))r.pr=precio(ui.nc.cli,r.m)},ncc:()=>{for(const r of ui.nc.rows)if(MAT(r.m))r.pr=precio(ui.nc.cli,r.m)}};
 const PREP={ocm:m=>{const x=MAT(m);ui.oc={prov:x.prov,a:'0001',fe:ad(3),rows:[{m,q:Math.max(x.min*2,falta(m)+x.min),pr:Math.round(x.cost)}]}},recpc:n=>recLoad(n),ajm:m=>{ui.aj.m=m},mvm:m=>{ui.mv.m=m},
  cli:c=>{ui.cob.cli=c},al:v=>{ui.stock.al=v==='1'},movm:m=>{ui.mov={m,a:'',t:''}},devva:n=>{const v=S.va.find(x=>x.n===n);ui.sel.va=n;ui.dev={va:n,q:{},a:v?v.a:'0001',vuelve:true,mot:'Producto dañado'}}};
@@ -2779,8 +2894,13 @@ const ACT={
   const t=`Orden de compra ${n} creada desde la sugerencia: ${rows.length} productos para ${prvN(pv)}.`+(ap==='pend'?' Queda esperando aprobación.':'');log(t);save();go('orden-compra',{pc:n});toast(ap==='pend'?'w':'s',t)},
  ocAprob:el=>{const o=S.pc.find(x=>x.n===el.dataset.v);if(!o)return;o.ap='ok';done('s',`Orden de compra ${o.n} aprobada. Ya se puede recibir.`)},
  ocRech:el=>{const o=S.pc.find(x=>x.n===el.dataset.v);if(!o)return;o.ap='rech';for(const p of o.pos)p.fin=true;done('w',`Orden de compra ${o.n} rechazada.`)},
- npSave:()=>{const g=ui.np,rows=g.rows.filter(r=>MAT(r.m)&&r.q>0);if(!rows.length)return toast('e','Agrega al menos un producto con cantidad.');if(rows.some(r=>!Number.isInteger(+r.q)))return toast('e','Usa cantidades enteras.');if(!g.fe)return toast('e','Indica la fecha de entrega.');
-  const {v,fal}=crearPedido({cli:g.cli,a:g.a,fe:g.fe,ref:g.ref.trim(),rows});ui.np=npNew();
+ npMsg:()=>{ui.np.ab=!ui.np.ab;render();const t=document.getElementById('np-msg');if(t)t.focus()},
+ npPega:()=>{ui.np.ab=true;go('nuevo-pedido')},
+ npLee:()=>{const g=ui.np;if(!String(g.msg||'').trim())return toast('e','Pega primero el mensaje del cliente.');const n=npLeer();render();if(!n)return toast('w','No encontré productos en ese mensaje. Agrégalos a mano abajo.');
+  const d=g.rows.filter(npDuda).length;toast(d?'w':'s',`${n===1?'Encontré un producto':`Encontré ${N(n)} productos`}. ${d?`${d===1?'Uno necesita':N(d)+' necesitan'} que lo${d===1?'':'s'} revises.`:'Revisa las cantidades y guarda.'}`)},
+ npOp:el=>{const r=ui.np.rows[+el.dataset.i];if(!r||!MAT(el.dataset.v))return;r.m=el.dataset.v;render()},
+ npSave:()=>{const g=ui.np,sin=g.rows.find(r=>r.t&&!MAT(r.m));if(sin)return toast('e',`Elige el producto de «${sin.t}» o quita esa línea.`);const rows=g.rows.filter(r=>MAT(r.m)&&r.q>0);if(!rows.length)return toast('e','Agrega al menos un producto con cantidad.');if(rows.some(r=>!Number.isInteger(+r.q)))return toast('e','Usa cantidades enteras.');if(!g.fe)return toast('e','Indica la fecha de entrega.');
+  const {v,fal}=crearPedido({cli:g.cli,a:g.a,fe:g.fe,ref:g.ref.trim(),or:rows.some(r=>r.t)?'Mensaje del cliente':'',rows});lmAprende(g.cli,rows);ui.np=npNew();
   const t=v.hold?`Pedido ${v.n} guardado pero retenido: el cliente ${v.hold}.`:`Pedido ${v.n} de ${cliN(v.cli)} guardado.`+(fal.length?` Falta stock de ${fal.map(p=>MAT(p.m).d).join(', ')}: queda pendiente y se reserva solo cuando llegue.`:' Todo quedó reservado.');log(t);save();go('pedido',{va:v.n});toast(v.hold||fal.length?'w':'s',t)},
  portalSend:()=>{const g=ui.portal,rows=S.mats.filter(x=>(+g.q[x.m]||0)>0).map(x=>({m:x.m,q:+g.q[x.m]}));if(!rows.length)return toast('e','Elige al menos un producto.');if(rows.some(r=>!Number.isInteger(r.q)))return toast('e','Usa cantidades enteras.');
   const {v,fal}=crearPedido({cli:g.cli,a:'0001',fe:ad(2),ref:'',or:'Portal de clientes',rows});g.q={};done(v.hold?'w':'s',`Pedido ${v.n} recibido desde el portal de ${cliN(v.cli)}.`+(v.hold?' Quedó retenido por crédito.':fal.length?' Parte queda pendiente por falta de stock.':''),['pedido','va',v.n,'Ver pedido'])},

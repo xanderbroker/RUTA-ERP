@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /* Pruebas de navegador de Ruta ERP (Playwright, sin dependencias nuevas).
    Uso:  node tests/run.js            → todas
-         node tests/run.js humo       → solo las de un grupo (humo | tactil | sitio | remuneraciones | archivos | folios | proveedores | importar | numeros | precios | metas | permisos | criticas | nube | dospasos | errores | portal | avisos)
+         node tests/run.js humo       → solo las de un grupo (humo | tactil | sitio | remuneraciones | archivos | folios | proveedores | importar | numeros | precios | metas | permisos | criticas | nube | dospasos | errores | portal | avisos | mensajes)
    Todos los grupos a la vez: tests/navegador.sh
    Sirve una copia de app.html con un gancho de prueba (window.__t) desde una carpeta temporal:
    el app.html del repositorio no se modifica. Sale con código 1 si alguna prueba falla. */
@@ -17,7 +17,7 @@ function copiaConGancho() {
   const s = fs.readFileSync(path.join(RAIZ, 'app.html'), 'utf8');
   const i = s.lastIndexOf('}\n\n</script>');
   if (i < 0) throw new Error('No encontré el cierre del script principal en app.html');
-  const gancho = 'window.__t={get S(){return S},set S(v){S=v},liqCalc,go,render,ui,R,remArch,remT,remGenMes,TREM,dteTimbrar,DTE,setSii:f=>{siiFn=f},setSubir:f=>{subirYa=f},setCert:c=>{CERT=c},setTok:t=>{TOKEN=t},recSubir,ACT_SII,rutN,finCalc,licMes,remDias,habiles,ferSin,afc11,recACxp,f29Mes,f29Rem,licBase,afIngreso,polE,POL_DEF,afTr,dj1887,ACT,SCAN,EQ,vRemun,vLiq,SUS,setNemp:v=>{NEMP=v},hoy:()=>HOY,dteNuevo,dteEnviar,CONF,CERTK,asientos,prep,cert:()=>CERT,save:()=>save(),anotar,errLimpio,errDonde,penPed,disp,precio};\n';
+  const gancho = 'window.__t={get S(){return S},set S(v){S=v},liqCalc,go,render,ui,R,remArch,remT,remGenMes,TREM,dteTimbrar,DTE,setSii:f=>{siiFn=f},setSubir:f=>{subirYa=f},setCert:c=>{CERT=c},setTok:t=>{TOKEN=t},recSubir,ACT_SII,rutN,finCalc,licMes,remDias,habiles,ferSin,afc11,recACxp,f29Mes,f29Rem,licBase,afIngreso,polE,POL_DEF,afTr,dj1887,ACT,SCAN,EQ,vRemun,vLiq,SUS,setNemp:v=>{NEMP=v},hoy:()=>HOY,dteNuevo,dteEnviar,CONF,CERTK,asientos,prep,cert:()=>CERT,save:()=>save(),anotar,errLimpio,errDonde,penPed,disp,precio,leerPedido,lmAprende};\n';
   fs.writeFileSync(path.join(TMP, 'app.html'), s.slice(0, i) + gancho + s.slice(i));
   fs.copyFileSync(path.join(RAIZ, 'pedir.html'), path.join(TMP, 'pedir.html'));
 }
@@ -1237,7 +1237,37 @@ async function avisos(b, base) {
   await p.goto(sitio + '/privacidad'); const t2 = await toca(); prueba('Avisos: con Ruta cerrada, la abre en Pedidos', t2[1].join() === '/app#pedidos', JSON.stringify(t2)); await c.close(); srv.close();
 }
 
-const G = { humo, tactil, sitio, remuneraciones, archivos, folios, proveedores, importar, numeros, precios, metas, permisos, criticas, nube, dospasos, errores, portal, avisos };
+/* ---------- pedido desde un mensaje pegado: lector de reglas, dudas, aprendizaje por cliente ---------- */
+async function mensajes(b, base) {
+  const { p, ctx, errs } = await abrir(b, base, 390, false, true), pedidos = []; p.on('request', r => { if (r.method() !== 'GET') pedidos.push(r.url()) });
+  const lee = (t, c = '1000100') => p.evaluate(([t, c]) => { const r = window.__t.leerPedido(t, c); return [r.L.map(x => (x.m ? x.m.slice(-1) : '?') + 'x' + x.q + (x.e === 'rev' ? '*' : '')).join(' '), r.ig.join('|')] }, [t, c]);
+  /* 1 aceite CJ/12 · 2 azúcar FAR/10 · 3 harina FAR · 4 fideos CJ/20 · 5 leche CJ · 6 detergente CJ · 7 arroz grado 2 FAR · 8 yogur PAK · 9 té negro CJ. «*» = pide revisar, «?» = hay que elegir */
+  const casos = [['hola buenas tardes, mándame 3 cjas de arros y 2 de aseite porfa', '7x3 1x2'], ['Buenos dias vecino\nnecesito\n3 fardos azucar\n2 harina\n1 caja de leche\nGracias', '2x3 3x2 5x1'], ['arroz 3 aceite 2 fideos 4', '7x3 1x2 4x4'], ['3 aceite 2 azucar 1 leche', '1x3 2x2 5x1'], ['Aceite (3) azucar x 2', '1x3 2x2'],
+    ['dos cajas de te negro y una de yogurt', '9x2 8x1'], ['arroz grado 2 3 fardos', '7x3'], ['harina sin polvos 2 fardos', '3x2'], ['aceite 1 litro 3 cajas', '1x3'], ['24 botellas de aceite', '1x2*'], ['2 docenas de detergente', '6x6*'], ['5 kilos de azucar', '2x1*'], ['2 cajas y media de aceite', '1x2*'], ['arroz', '7x1*'], ['3 galletas', '?x3'], ['10 de leche, 5 leche', '5x10* 5x5*'],
+    ['[12/30/26, 10:22:01] Rosa: 2 leche\n[12/30/26, 10:23:01] Rosa: llega antes de las 10', '5x2'], ['2 leche a las 10:30 en Av. Las Rosas 1234, $12.000', '5x2'], ['no mandes aceite, si 3 leche', '5x3'], ['no olvides 3 cajas de leche', '5x3'], ['tienes arroz?', ''], ['ya no quiero la leche', ''], ['ok gracias 👍', ''], ['constructor 2, __proto__ 3', '?x2 ?x3'], ['<img src=x onerror=alert(1)>', '?x1']];
+  const mal = []; for (const [t, e] of casos) { const [g] = await lee(t); if (g !== e) mal.push(`${t} → ${g} (esperado ${e})`) } prueba(`Mensajes: lee ${casos.length} formas de pedir`, !mal.length, mal.join(' ; '));
+  prueba('Mensajes: lo que no entiende como producto lo muestra, no lo esconde', (await lee('2 leche, no mandes aceite, te deposité $50.000'))[1] === '$50.000|no mandes aceite|te deposité' || /no mandes aceite/.test((await lee('2 leche, no mandes aceite'))[1]));
+  const ult = await p.evaluate(() => { const v = [...window.__t.S.va].reverse().find(v => v.cli === '1000101' && !v.cancel); return v.pos.map(x => x.m.slice(-1) + 'x' + x.q) });
+  const s1 = (await lee('lo de siempre', '1000101'))[0], s2 = (await lee('lo de siempre pero sin fideos y 2 de aceite', '1000101'))[0]; prueba('Mensajes: «lo de siempre» trae el último pedido, y se le puede quitar o agregar', s1 === ult.join(' ') && s2 === [...ult.filter(x => x[0] !== '4'), '1x2'].join(' '), s1 + ' / ' + s2);
+  prueba('Mensajes: avisa si pide mucho más que lo habitual', (await lee('100 fardos de harina'))[0] === '3x100*');
+
+  // --- en la pantalla
+  await p.evaluate(() => window.__t.go('pedidos')); await p.click('[data-a=npPega]'); await p.waitForSelector('#np-msg'); await p.selectOption('[data-b="np.cli"]', '1000101');
+  await p.fill('#np-msg', 'Hola! 3 cjas de aseite y 2 galletas, que lleguen <b>temprano</b>'); await p.click('[data-a=npLee]'); const m1 = await p.innerText('main');
+  prueba('Mensajes: arma las líneas, muestra lo que escribió el cliente y pregunta lo que no encontró', /Escribió «3 cjas de aseite»/.test(m1) && /No encontré ese producto/.test(m1) && !(await p.locator('main b:text-is("temprano")').count()), m1.slice(0, 900));
+  prueba('Mensajes: en el celular el producto se lee completo y nada se desborda', await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth && document.querySelector('[data-b="np.rows.0.m"]').offsetWidth > 280 && [...document.querySelectorAll('table.lr td')].every(x => x.getBoundingClientRect().right <= innerWidth))); if (process.env.FOTO) await p.screenshot({ path: process.env.FOTO, fullPage: true });
+  await p.waitForTimeout(750); await p.click('[data-a=npSave]'); prueba('Mensajes: no deja guardar si falta elegir un producto', /Elige el producto de/.test(await p.innerText('#tw')) && await p.evaluate(() => location.hash === '#nuevo-pedido'));
+  await p.selectOption('[data-b="np.rows.1.m"]', '100004'); prueba('Mensajes: al elegirlo dice que lo va a recordar', /La próxima vez lo entenderá solo/.test(await p.innerText('main')));
+  await p.fill('[data-b="np.rows.0.q"]', '4'); await p.selectOption('[data-b="np.cli"]', '1000103'); const g = await p.evaluate(() => window.__t.ui.np.rows.map(r => r.m + 'x' + r.q)); prueba('Mensajes: cambiar de cliente vuelve a leer sin perder lo corregido', g.join() === '100001x4,100004x2', g.join()); await p.selectOption('[data-b="np.cli"]', '1000101');
+  await p.waitForTimeout(750); await p.click('[data-a=npSave]'); const v = await p.evaluate(() => { const S = window.__t.S, v = S.va.at(-1); return { cli: v.cli, or: v.or, pos: v.pos.map(x => x.m + 'x' + x.q + 'x' + x.pr).join(), voc: JSON.stringify(S.voc), msg: window.__t.ui.np.msg } });
+  prueba('Mensajes: guarda el pedido con los precios del cliente y sin guardar el mensaje', v.cli === '1000101' && v.or === 'Mensaje del cliente' && v.pos === '100001x4x21900,100004x2x11600' && v.msg === '', JSON.stringify(v));
+  const a1 = (await lee('5 galletas', '1000101'))[0], a2 = (await lee('5 galletas', '1000103'))[0]; const a3 = (await lee('5 galletas soda', '1000101'))[0]; prueba('Mensajes: aprende cómo lo llama ese cliente; a otro, o si lo dice distinto, lo propone para revisar', a1 === '4x5' && a2 === '4x5*' && a3 === '4x5*', [a1, a2, a3, v.voc].join(' / '));
+  const c = await p.evaluate(() => { const T = window.__t, S = T.S, r = m => T.leerPedido('5 galletas', '1000101').L.map(x => ({ ...x, m0: x.m, m })); T.lmAprende('1000101', r('100005')); const d = S.voc['1000101'], n = Object.keys(d).length; for (let i = 0; i < 400; i++) T.lmAprende('1000101', [{ t: 'x', fr: 'f' + i, m: '100001', m0: '' }]); const k = Object.keys(d).length; S.mats = S.mats.filter(x => x.m !== '100001'); return [Object.values(d)[0], n, k, T.leerPedido('2 f399', '1000101').L[0].m] });
+  prueba('Mensajes: si lo corriges, aprende lo nuevo; guarda hasta 300 y olvida productos borrados', c[1] === 1 && c[2] === 300 && c[3] === '', JSON.stringify(c));
+  prueba('Mensajes: nada sale del equipo y sin errores de JavaScript', !pedidos.length && !errs.length, pedidos.concat(errs).join(' | ')); await ctx.close();
+}
+
+const G = { humo, tactil, sitio, remuneraciones, archivos, folios, proveedores, importar, numeros, precios, metas, permisos, criticas, nube, dospasos, errores, portal, avisos, mensajes };
 if (GRUPO === '--grupos') { console.log(Object.keys(G).join('\n')); fs.rmSync(TMP, { recursive: true, force: true }); process.exit(0) }
 if (GRUPO && !G[GRUPO]) { console.error(`No existe el grupo «${GRUPO}».`); process.exit(2) }
 
