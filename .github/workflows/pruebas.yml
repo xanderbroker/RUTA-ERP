@@ -1,0 +1,57 @@
+# Corre todas las pruebas con cada cambio. No usa claves ni toca Supabase: solo datos inventados.
+# Si algo falla, GitHub avisa por correo a quien subió el cambio. No detiene la publicación en Vercel.
+name: Pruebas
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pruebas-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  app:
+    name: App y sitio
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - name: Instalar el navegador de pruebas
+        run: |
+          npm install --no-save --no-package-lock --ignore-scripts --no-audit --no-fund playwright@1.63.0 node-forge@1.4.4
+          npx playwright install --with-deps --only-shell chromium
+      - name: Firma y timbre de documentos
+        run: |
+          node tests/firma-servidor.js
+          node tests/sii-timbrar.js
+      - name: Pantallas de la app
+        if: ${{ !cancelled() }}
+        run: tests/navegador.sh 4
+
+  base:
+    name: Base de datos y respaldo
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Instalar PostgreSQL 17 y age
+        run: |
+          sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y > /dev/null
+          sudo apt-get install -y -q postgresql-17 age > /dev/null
+      - name: Reglas de la base de datos
+        run: sudo PGBIN=/usr/lib/postgresql/17/bin tests/base.sh
+      - name: Respaldar y restaurar
+        if: ${{ !cancelled() }}
+        run: sudo PGBIN=/usr/lib/postgresql/17/bin tests/respaldo.sh

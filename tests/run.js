@@ -2,6 +2,7 @@
 /* Pruebas de navegador de Ruta ERP (Playwright, sin dependencias nuevas).
    Uso:  node tests/run.js            → todas
          node tests/run.js humo       → solo las de un grupo (humo | tactil | sitio | remuneraciones | archivos | folios | proveedores | importar | numeros | precios | metas | criticas | nube)
+   Todos los grupos a la vez: tests/navegador.sh
    Sirve una copia de app.html con un gancho de prueba (window.__t) desde una carpeta temporal:
    el app.html del repositorio no se modifica. Sale con código 1 si alguna prueba falla. */
 const fs = require('fs'), os = require('os'), path = require('path'), http = require('http');
@@ -953,12 +954,15 @@ async function nube(b, base) {
   prueba('En línea sin errores de JavaScript', !errs.length, errs.join(' | '));
 }
 
+const G = { humo, tactil, sitio, remuneraciones, archivos, folios, proveedores, importar, numeros, precios, metas, criticas, nube };
+if (GRUPO === '--grupos') { console.log(Object.keys(G).join('\n')); fs.rmSync(TMP, { recursive: true, force: true }); process.exit(0) }
+if (GRUPO && !G[GRUPO]) { console.error(`No existe el grupo «${GRUPO}».`); process.exit(2) }
+
 (async () => {
   copiaConGancho();
   const srv = await servir(), base = 'http://127.0.0.1:' + srv.address().port;
   // el entorno puede tener un proxy de salida: el servidor local se pide directo
   const b = await chromium.launch({ args: ['--proxy-bypass-list=127.0.0.1;localhost'] });
-  const G = { humo, tactil, sitio, remuneraciones, archivos, folios, proveedores, importar, numeros, precios, metas, criticas, nube };
   try {
     for (const [k, f] of Object.entries(G)) if (!GRUPO || GRUPO === k) try { await f(b, base) } catch (e) { prueba(`El grupo «${k}» llega hasta el final`, false, String(e.message).split('\n')[0]) }
   } finally { await b.close(); srv.close(); fs.rmSync(TMP, { recursive: true, force: true }) }
