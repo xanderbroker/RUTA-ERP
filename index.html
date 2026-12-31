@@ -81,6 +81,8 @@ a{color:var(--lnk)}
 section.s{padding:72px 0}
 section.s h2{font-size:clamp(28px,3.6vw,40px);line-height:1.1;letter-spacing:-.015em;margin:0 0 14px;max-width:22ch}
 section.s p.sub{color:var(--mut);max-width:58ch;margin:0 0 36px}
+.piden{display:grid;gap:40px;align-items:center}.piden .pantalla{max-width:360px}.piden .pantalla>a{-webkit-mask-image:none;mask-image:none}
+@media(min-width:860px){.piden{grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:56px}.piden .pantalla{justify-self:center;width:100%}}
 .antes{display:grid;grid-template-columns:1fr 1fr;border-top:2px solid var(--ink)}
 .antes div{padding:22px 24px 22px 0;border-bottom:1px solid var(--line)}
 .antes div:nth-child(even){padding-left:24px;border-left:1px solid var(--line)}
@@ -170,13 +172,22 @@ footer{padding:40px 0 56px;color:var(--mut);font-size:15px;display:flex;flex-wra
  </div>
 </section>
 
+<section class="s piden" id="portal" aria-labelledby="t7">
+ <div>
+ <h2 id="t7">Tus clientes piden solos, desde su celular</h2>
+ <p class="sub">Le mandas a cada cliente su enlace por WhatsApp. Lo abre sin instalar nada, ve tus productos con sus precios y pide a la hora que quiera. Nada se despacha hasta que tú lo confirmas.</p>
+ <div class="cta"><a class="btn p" href="pedir#demo">Prueba cómo pide tu cliente</a><small>Con un pedido de ejemplo, sin registrarte. Incluido desde el plan Empresa y en los 14 días de prueba.</small></div>
+ </div>
+ <figure class="pantalla"><a href="pedir#demo" aria-label="Abrir la demo del portal de clientes"><img src="capturas/portal-celular.webp" width="780" height="960" loading="lazy" alt="El enlace de un cliente en su celular: productos con su precio, cantidades para elegir y el total del pedido con un botón para revisarlo."></a></figure>
+</section>
+
 <section class="s" id="funciones" aria-labelledby="t3">
  <h2 id="t3">Todo lo que mueve una distribuidora</h2>
  <p class="sub">Pensado para distribuidoras de abarrotes, bebidas, limpieza y consumo masivo, con bodega propia y reparto.</p>
  <div class="areas">
   <div><h3><i></i>Bodega</h3><ul><li>Stock por bodega en tiempo real</li><li>Recibir contra orden de compra</li><li>Lotes, vencimientos y salida por vencimiento</li><li>Conteo de inventario</li><li>Códigos de barras con lector o con la cámara del celular</li></ul></div>
   <div><h3><i></i>Compras</h3><ul><li>Órdenes de compra a proveedores</li><li>Sugerencia de compra según lo que vendes</li><li>Aprobación de compras grandes</li><li>Costo promedio que se actualiza solo</li></ul></div>
-  <div><h3><i></i>Ventas</h3><ul><li>Cotizaciones que pasan a pedido en un clic</li><li>Pedidos que reservan stock</li><li>Despachos y reparto con prueba de entrega</li><li>Portal para que tus clientes pidan solos</li><li>Documentos en PDF con tu logo</li><li>Cotizaciones, pedidos y cobranza por WhatsApp con un clic</li><li class="pronto">Factura, guía y notas de crédito electrónicas: próximamente</li></ul></div>
+  <div><h3><i></i>Ventas</h3><ul><li>Cotizaciones que pasan a pedido en un clic</li><li>Pedidos que reservan stock</li><li>Despachos y reparto con prueba de entrega</li><li>Portal para que tus clientes pidan solos (<a href="pedir#demo">pruébalo</a>)</li><li>Documentos en PDF con tu logo</li><li>Cotizaciones, pedidos y cobranza por WhatsApp con un clic</li><li class="pronto">Factura, guía y notas de crédito electrónicas: próximamente</li></ul></div>
   <div><h3><i></i>Cobranza y equipo</h3><ul><li>Cuentas por cobrar y crédito por cliente</li><li>Cuadrar pagos con el banco</li><li>Indicadores logísticos: OTIF, fill rate, exactitud de inventario y días de stock</li><li>Reportes de margen y productos sin movimiento</li><li>Roles: Administrador, Bodega y Ventas</li><li>Historial de auditoría que nadie puede borrar</li></ul></div>
  </div>
 </section>

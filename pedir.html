@@ -70,10 +70,13 @@ main{padding-block:16px calc(120px + env(safe-area-inset-bottom))}
 .ped .c{display:flex;justify-content:space-between;align-items:flex-start;gap:10px}.ped ul{margin:10px 0;padding-left:18px}.ped .c+ul+div{display:flex;justify-content:space-between;align-items:center;gap:10px}
 label{display:block;font-weight:600;margin:18px 0 6px}
 footer{text-align:center;padding:26px 0 0;font-size:14px;color:var(--mut)}a{color:var(--lnk)}
+.demo{background:var(--sel);font-size:14px}.demo .w{padding-block:9px}
+.gr{display:grid;gap:10px;margin-top:16px}
 [hidden]{display:none!important}
 </style>
 </head>
 <body>
+<div class="demo" id="demo" role="status" hidden></div>
 <header><div class="w"><h1 id="emp">Haz tu pedido</h1><p class="mut" id="cli"></p><div class="tabs" role="tablist" id="tabs" hidden></div></div></header>
 <main class="w" id="m" tabindex="-1" style="outline:0"><p class="mut" role="status">Cargando productos…</p></main>
 <div class="bar" id="bar" hidden></div>
@@ -88,10 +91,17 @@ const norm=s=>String(s).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/
 const uuid=()=>{if(crypto.randomUUID)return crypto.randomUUID();const b=crypto.getRandomValues(new Uint8Array(16));b[6]=b[6]&15|64;b[8]=b[8]&63|128;const h=[...b].map(x=>x.toString(16).padStart(2,'0')).join('');return[h.slice(0,8),h.slice(8,12),h.slice(12,16),h.slice(16,20),h.slice(20)].join('-')};
 /* lo elegido queda en este celular hasta enviarlo: si se cierra la página, no se pierde */
 let C={t:'',q:{},nota:'',id:'',duda:false};
-const leer=()=>{try{const x=JSON.parse(localStorage.getItem(GK));return x&&typeof x==='object'&&x.q&&typeof x.q==='object'?x:null}catch(e){return null}};
-const guardar=()=>{try{localStorage.setItem(GK,JSON.stringify(C))}catch(e){}};
+const DEMO=location.hash==='#demo',ST=()=>DEMO?sessionStorage:localStorage; // la demo no toca el pedido de un cliente real y se olvida al cerrar la pestaña
+const leer=()=>{try{const x=JSON.parse(ST().getItem(GK));return x&&typeof x==='object'&&x.q&&typeof x.q==='object'?x:null}catch(e){return null}};
+const guardar=()=>{try{ST().setItem(GK,JSON.stringify(C))}catch(e){}};
 let D=null,V='pedir',B='',AV='',enviando=false;
-async function rpc(f,a){const c=new AbortController(),t=setTimeout(()=>c.abort(),25000);
+/* demo (/pedir#demo): los productos y precios de «Almacén Doña Rosa» en la demo de la app, sin cuenta y sin pedir nada a internet */
+const DK='ruta-pedir-demo',DP=[['100001','Aceite maravilla 1 L','12 botellas','CJ',21900,'si'],['100002','Azúcar granulada 1 kg','10 bolsas','FAR',13900,'no'],['100003','Harina sin polvos 1 kg','10 bolsas','FAR',10400,'pocas'],['100004','Fideos spaghetti 400 g','20 paquetes','CJ',11600,'si'],['100005','Leche entera 1 L','12 cajas','CJ',14200,'si'],['100006','Detergente líquido 3 L','4 bidones','CJ',18900,'si'],['100007','Arroz grado 2, 1 kg','10 bolsas','FAR',8900,'si'],['100008','Yogur batido 125 g','24 potes','PAK',11900,'no'],['100009','Té negro 100 bolsas','24 cajas','CJ',27500,'si']].map(([m,d,cont,um,pr,disp])=>({m,d,cont,um,pr,disp}));
+let DL=[];if(DEMO)try{DL=JSON.parse(sessionStorage.getItem(DK))||[]}catch(e){}
+const dGuarda=()=>{try{sessionStorage.setItem(DK,JSON.stringify(DL))}catch(e){}};
+function rpcDemo(f,a){if(f==='portal_pedir'){DL.unshift({id:a.p_id,f:new Date().toISOString(),est:'nuevo',n:null,nota:a.p_nota.trim(),items:a.p_items.map(x=>({...DP.find(p=>p.m===x.m),q:x.q}))});dGuarda()}
+ return{data:{empresa:'Distribuidora Ejemplo SpA',tel:'',cliente:'Almacén Doña Rosa',productos:DP,pedidos:DL}}}
+async function rpc(f,a){if(DEMO)return rpcDemo(f,a);const c=new AbortController(),t=setTimeout(()=>c.abort(),25000);
  try{const r=await fetch(URLB+f,{method:'POST',headers:{apikey:KEY,'Content-Type':'application/json'},body:JSON.stringify(a),signal:c.signal,referrerPolicy:'no-referrer',cache:'no-store'});let j=null;try{j=await r.json()}catch(e){}
   return r.ok&&j?{data:j}:{error:j&&j.code||'red'}}catch(e){return{error:'red'}}finally{clearTimeout(t)}}
 const P=m=>D.productos.find(p=>p.m===m),LIN=()=>D.productos.filter(p=>C.q[p.m]>0),neto=()=>LIN().reduce((a,p)=>a+p.pr*C.q[p.m],0);
@@ -100,7 +110,7 @@ const contacto=()=>D&&wa(D.tel)?`<a class="b s" href="https://wa.me/${wa(D.tel)}
 function aviso(t,x,b){$('tabs').hidden=true;$('bar').hidden=true;$('m').innerHTML=`<div class="fin"><h2>${t}</h2><p class="mut">${x}</p>${b||''}</div>`}
 const ERR={RU404:['Este enlace ya no sirve','Pídele a tu distribuidor que te envíe uno nuevo.'],RU402:['Los pedidos por enlace están en pausa','Escríbele a tu distribuidor para hacer tu pedido.'],RU429:['Este enlace se abrió demasiadas veces hoy','Vuelve a intentar mañana o escríbele a tu distribuidor.']};
 async function cargar(){const r=await rpc('portal_ver',{p_token:C.t});
- if(r.error){if(D&&r.error==='red')return false;const e=ERR[r.error];if(r.error==='RU404'){D=null;try{localStorage.removeItem(GK)}catch(x){}}
+ if(r.error){if(D&&r.error==='red')return false;const e=ERR[r.error];if(r.error==='RU404'){D=null;try{ST().removeItem(GK)}catch(x){}}
   aviso(...(e||['No se pudo cargar','Revisa tu conexión a internet y vuelve a intentar.']),e?'':'<button class="b p" data-a="otra">Reintentar</button>');return false}
  D=r.data;$('emp').textContent=D.empresa;$('cli').textContent='Pedidos de '+D.cliente;document.title='Haz tu pedido · '+D.empresa;
  const fuera=Object.keys(C.q).filter(m=>!P(m));if(fuera.length){for(const m of fuera)delete C.q[m];AV='Sacamos de tu pedido un producto que ya no está disponible.'}guardar();return true}
@@ -109,16 +119,23 @@ const fila=p=>{const q=C.q[p.m]||0;return`<li${q?' class="on"':''} data-m="${esc
  <div class="q" role="group" aria-label="Cantidad de ${esc(p.d)}"><button type="button" data-a="menos" aria-label="Quitar"${q?'':' disabled'}>−</button><input inputmode="numeric" maxlength="4" value="${q||''}" placeholder="0" aria-label="Cantidad de ${esc(p.d)}"><button type="button" data-a="mas" aria-label="Agregar">+</button></div></li>`};
 function lista(){const b=norm(B.trim()),L=D.productos.filter(p=>!b||norm(p.d+' '+p.cont).includes(b));$('l').innerHTML=L.length?L.map(fila).join(''):`<li><span class="mut">${b?`No encontramos «${esc(B.trim())}».`:'Todavía no hay productos con precio.'}</span></li>`}
 function barra(){const n=LIN().length,b=$('bar');b.hidden=!(n&&V==='pedir');if(!b.hidden)b.innerHTML=`<div class="w"><div role="status"><span class="mut sm">${N(n)} ${n===1?'producto':'productos'} · IVA incluido</span><b>${CLP(neto()*(1+IVA))}</b></div><button class="b p" data-a="revisar">Revisar pedido</button></div>`}
-function pinta(foco){const pend=D.pedidos.filter(p=>p.est==='nuevo').length;
- $('tabs').hidden=V==='fin'||V==='revisar';$('tabs').innerHTML=[['pedir','Pedir'],['mis','Mis pedidos'+(pend?` (${pend} por confirmar)`:'')]].map(([k,t])=>`<button type="button" role="tab" data-a="tab" data-v="${k}" aria-selected="${V===k}">${t}</button>`).join('');
+/* solo en la demo: el otro lado, lo que ve la distribuidora en Ruta */
+const verDemo='<div class="gr"><button class="b p" data-a="tab" data-v="mis">Ver lo que ve tu cliente</button><a class="b" href="/app#demo">Abrir la demo completa de Ruta</a><a class="b" href="/app#crear">Probar gratis 14 días</a></div>';
+function equipo(){const p=DL[0];if(!p)return'<p class="mut">Todavía no hay pedidos. Haz uno como si fueras tu cliente.</p><div class="gr"><button class="b p" data-a="tab" data-v="pedir">Hacer un pedido</button></div>';
+ if(p.est!=='nuevo'){const si=p.est==='confirmado';return`<h2>${si?`Pedido ${esc(p.n)} confirmado`:'Pedido rechazado'}</h2><p class="mut" style="margin:0">${si?'Ya está en tus pedidos: lo que hay en bodega queda reservado y lo que falta, pendiente.':'No se reservó nada y tu cliente ve que no se pudo tomar.'}</p>${verDemo}`}
+ return`<h2>Un pedido por confirmar</h2><p class="mut" style="margin:0">Nada se reserva ni se despacha hasta que lo confirmes.</p><section class="ped"><div class="c"><div><strong>${esc(D.cliente)} · ${CLP(p.items.reduce((a,x)=>a+x.q*x.pr,0)*(1+IVA))}</strong><div class="mut sm">Pedido por su enlace · IVA incluido</div></div></div><ul>${p.items.map(x=>`<li>${N(x.q)} ${um(x.um,x.q)} de ${esc(x.d)} a ${CLP(x.pr)}</li>`).join('')}</ul>${p.nota?`<p style="margin:0;overflow-wrap:anywhere">Nota: ${esc(p.nota)}</p>`:''}</section><div class="gr"><button class="b p" data-a="dRes" data-v="confirmado">Confirmar</button><button class="b" data-a="dRes" data-v="rechazado">Rechazar</button></div>`}
+function pinta(foco){if(DEMO){const y=V==='equipo';$('demo').hidden=false;$('demo').innerHTML=`<div class="w"><strong>Demo con datos de ejemplo.</strong> ${y?'Ahora ves lo que ves tú en Ruta.':'Esto ve tu cliente al abrir su enlace.'}</div>`;$('emp').textContent=y?'Pedidos':D.empresa;$('cli').textContent=y?'Así te llega a ti, en '+D.empresa:'Pedidos de '+D.cliente}
+const pend=D.pedidos.filter(p=>p.est==='nuevo').length;
+ $('tabs').hidden=V==='fin'||V==='revisar'||V==='equipo';$('tabs').innerHTML=[['pedir','Pedir'],['mis','Mis pedidos'+(pend?` (${pend} por confirmar)`:'')]].map(([k,t])=>`<button type="button" role="tab" data-a="tab" data-v="${k}" aria-selected="${V===k}">${t}</button>`).join('');
  const av=AV?`<p class="av" role="alert">${esc(AV)}</p>`:'';AV='';
  if(V==='pedir'){$('m').innerHTML=av+(D.productos.length>6?`<input class="in" id="b" type="search" placeholder="Buscar un producto" aria-label="Buscar un producto" autocomplete="off" value="${esc(B)}">`:'')+'<ul class="li" id="l"></ul>'+pie();lista()}
  else if(V==='revisar'){const n=neto();$('m').innerHTML=av+`<h2>Revisa tu pedido</h2><p class="mut" style="margin:0">${esc(D.empresa)} lo confirma antes de despacharlo.</p><ul class="li">${LIN().map(p=>`<li><div class="tx"><strong>${esc(p.d)}</strong><span class="mut sm">${N(C.q[p.m])} ${um(p.um,C.q[p.m])} × ${CLP(p.pr)}${p.disp==='no'?' · sin stock por ahora':''}</span></div><span class="pr">${CLP(p.pr*C.q[p.m])}</span></li>`).join('')}</ul>
   <dl class="tot"><div><dt class="mut">Neto</dt><dd>${CLP(n)}</dd></div><div><dt class="mut">IVA</dt><dd>${CLP(Math.round(n*(1+IVA))-n)}</dd></div><div class="t"><dt>Total</dt><dd>${CLP(n*(1+IVA))}</dd></div></dl>
   <label for="nota">Nota para ${esc(D.empresa)} (opcional)</label><textarea class="in" id="nota" rows="3" maxlength="300" placeholder="Ej.: entregar antes de las 12">${esc(C.nota)}</textarea>
   <div style="display:grid;gap:10px;margin-top:18px"><button class="b p" data-a="enviar">Enviar pedido</button><button class="b" data-a="tab" data-v="pedir">Seguir eligiendo</button></div>`}
- else if(V==='fin')$('m').innerHTML=`<div class="fin"><svg width="60" height="60" viewBox="0 0 60 60" aria-hidden="true"><circle cx="30" cy="30" r="27" fill="none" stroke="currentColor" stroke-width="3"/><path d="M18 31l8 8 16-18" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/></svg><h2>Pedido enviado</h2><p class="mut">Ahora ${esc(D.empresa)} tiene que confirmarlo. Abre este mismo enlace cuando quieras para ver cómo va.</p><button class="b p" data-a="tab" data-v="mis">Ver mis pedidos</button></div>`;
- else $('m').innerHTML=av+(D.pedidos.length?D.pedidos.map((p,i)=>{const[c,t]=EST[p.est]||EST.nuevo;return`<section class="ped"><div class="c"><div><strong>${esc(new Date(p.f).toLocaleDateString('es-CL',{day:'numeric',month:'long'}))}</strong>${p.n?`<div class="mut sm">Pedido ${esc(p.n)}</div>`:''}</div><span class="st ${c}">${t}</span></div><ul>${p.items.map(x=>`<li>${N(x.q)} × ${esc(x.d)}</li>`).join('')}</ul><div><span class="pr">${CLP(p.items.reduce((a,x)=>a+x.q*x.pr,0)*(1+IVA))}</span><button class="b s" data-a="repetir" data-v="${i}">Pedir lo mismo</button></div></section>`}).join(''):'<p class="mut">Aquí vas a ver tus pedidos y si ya los confirmaron.</p>')+(contacto()?`<p style="margin-top:18px">${contacto()}</p>`:'')+pie();
+ else if(V==='equipo')$('m').innerHTML=equipo();
+ else if(V==='fin')$('m').innerHTML=`<div class="fin"><svg width="60" height="60" viewBox="0 0 60 60" aria-hidden="true"><circle cx="30" cy="30" r="27" fill="none" stroke="currentColor" stroke-width="3"/><path d="M18 31l8 8 16-18" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/></svg><h2>Pedido enviado</h2>${DEMO?'<p class="mut">Hasta aquí llega tu cliente. Ahora mira el otro lado: cómo te llega a ti.</p><button class="b p" data-a="tab" data-v="equipo">Ver cómo me llega</button>':`<p class="mut">Ahora ${esc(D.empresa)} tiene que confirmarlo. Abre este mismo enlace cuando quieras para ver cómo va.</p><button class="b p" data-a="tab" data-v="mis">Ver mis pedidos</button>`}</div>`;
+ else $('m').innerHTML=av+(D.pedidos.length?D.pedidos.map((p,i)=>{const[c,t]=EST[p.est]||EST.nuevo;return`<section class="ped"><div class="c"><div><strong>${esc(new Date(p.f).toLocaleDateString('es-CL',{day:'numeric',month:'long'}))}</strong>${p.n?`<div class="mut sm">Pedido ${esc(p.n)}</div>`:''}</div><span class="st ${c}">${t}</span></div><ul>${p.items.map(x=>`<li>${N(x.q)} × ${esc(x.d)}</li>`).join('')}</ul><div><span class="pr">${CLP(p.items.reduce((a,x)=>a+x.q*x.pr,0)*(1+IVA))}</span><button class="b s" data-a="repetir" data-v="${i}">Pedir lo mismo</button></div></section>`}).join(''):'<p class="mut">Aquí vas a ver tus pedidos y si ya los confirmaron.</p>')+(DEMO&&pend?'<div class="gr"><button class="b p" data-a="tab" data-v="equipo">Ver cómo me llega</button></div>':'')+(contacto()?`<p style="margin-top:18px">${contacto()}</p>`:'')+pie();
  barra();if(foco){scrollTo(0,0);$('m').focus({preventScroll:true})}}
 const pie=()=>'<footer>Pedidos con <a href="/">Ruta</a> · <a href="/privacidad">Privacidad</a></footer>';
 function cant(m,v,li){v=Math.max(0,Math.min(9999,Math.floor(+v)||0));if(v)C.q[m]=v;else delete C.q[m];guardar();li.classList.toggle('on',!!v);li.querySelector('[data-a=menos]').disabled=!v;barra();return v}
@@ -138,6 +155,7 @@ async function enviar(){if(enviando||!LIN().length)return;enviando=true;const b=
 document.addEventListener('click',e=>{const b=e.target.closest('[data-a]');if(!b||b.disabled||enviando)return;const a=b.dataset.a,li=b.closest('[data-m]');
  if(li){const i=li.querySelector('input'),v=cant(li.dataset.m,(C.q[li.dataset.m]||0)+(a==='mas'?1:-1),li);i.value=v||'';return}
  if(a==='tab'){V=b.dataset.v;pinta(true);if(V==='mis')cargar().then(ok=>{if(ok&&V==='mis')pinta()})}
+ else if(a==='dRes'){const p=DL[0];if(p&&p.est==='nuevo'){p.est=b.dataset.v;if(p.est==='confirmado')p.n=String(12326+DL.filter(x=>x.n).length);dGuarda()}pinta(true)}
  else if(a==='revisar'){V='revisar';pinta(true)}
  else if(a==='enviar')enviar();
  else if(a==='otra')abrir();
@@ -146,7 +164,7 @@ document.addEventListener('input',e=>{const t=e.target;if(t.id==='b'){B=t.value;
 document.addEventListener('focusout',e=>{const li=e.target.closest&&e.target.closest('[data-m]');if(li&&e.target.tagName==='INPUT')e.target.value=C.q[li.dataset.m]||''});
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&D&&V==='mis'&&!enviando)cargar().then(ok=>{if(ok&&V==='mis')pinta()})});
 window.addEventListener('hashchange',()=>location.reload());
-async function abrir(){const h=location.hash.slice(1),x=leer(),t=/^[A-Za-z0-9_-]{22}$/.test(h)?h:!h&&x&&x.t||'';if(!t)return aviso(...ERR.RU404);
+async function abrir(){const h=location.hash.slice(1),x=leer(),t=DEMO?'demo':/^[A-Za-z0-9_-]{22}$/.test(h)?h:!h&&x&&x.t||'';if(!t)return aviso(...ERR.RU404);
  if(x&&x.t===t)C={t,q:x.q,nota:String(x.nota||''),id:String(x.id||''),duda:!!x.duda};else C={t,q:{},nota:'',id:'',duda:false};
  $('m').innerHTML='<p class="mut" role="status">Cargando productos…</p>';if(!await cargar())return;
  if(C.duda){if(D.pedidos.some(p=>p.id===C.id)){C={t,q:{},nota:'',id:'',duda:false};V='mis'}else C.duda=false;guardar()}

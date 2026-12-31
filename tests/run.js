@@ -17,7 +17,7 @@ function copiaConGancho() {
   const s = fs.readFileSync(path.join(RAIZ, 'app.html'), 'utf8');
   const i = s.lastIndexOf('}\n\n</script>');
   if (i < 0) throw new Error('No encontré el cierre del script principal en app.html');
-  const gancho = 'window.__t={get S(){return S},set S(v){S=v},liqCalc,go,render,ui,R,remArch,remT,remGenMes,TREM,dteTimbrar,DTE,setSii:f=>{siiFn=f},setSubir:f=>{subirYa=f},setCert:c=>{CERT=c},setTok:t=>{TOKEN=t},recSubir,ACT_SII,rutN,finCalc,licMes,remDias,habiles,ferSin,afc11,recACxp,f29Mes,f29Rem,licBase,afIngreso,polE,POL_DEF,afTr,dj1887,ACT,SCAN,EQ,vRemun,vLiq,SUS,setNemp:v=>{NEMP=v},hoy:()=>HOY,dteNuevo,dteEnviar,CONF,CERTK,asientos,prep,cert:()=>CERT,save:()=>save(),anotar,errLimpio,errDonde,penPed};\n';
+  const gancho = 'window.__t={get S(){return S},set S(v){S=v},liqCalc,go,render,ui,R,remArch,remT,remGenMes,TREM,dteTimbrar,DTE,setSii:f=>{siiFn=f},setSubir:f=>{subirYa=f},setCert:c=>{CERT=c},setTok:t=>{TOKEN=t},recSubir,ACT_SII,rutN,finCalc,licMes,remDias,habiles,ferSin,afc11,recACxp,f29Mes,f29Rem,licBase,afIngreso,polE,POL_DEF,afTr,dj1887,ACT,SCAN,EQ,vRemun,vLiq,SUS,setNemp:v=>{NEMP=v},hoy:()=>HOY,dteNuevo,dteEnviar,CONF,CERTK,asientos,prep,cert:()=>CERT,save:()=>save(),anotar,errLimpio,errDonde,penPed,disp,precio};\n';
   fs.writeFileSync(path.join(TMP, 'app.html'), s.slice(0, i) + gancho + s.slice(i));
   fs.copyFileSync(path.join(RAIZ, 'pedir.html'), path.join(TMP, 'pedir.html'));
 }
@@ -1130,6 +1130,19 @@ async function portal(b, base) {
   prueba('Portal: sin internet el pedido se conserva y sale después', Z.ped.length === 2); prueba('Portal: la clave del enlace no viaja en ninguna dirección', !Z.urls.some(u => u.includes(K)));
   const p2 = await (await b.newContext(tel)).newPage(); await p2.route('**/rest/v1/rpc/*', r => j(r, { code: 'RU404' }, 400)); await p2.goto(base + '/pedir.html#' + 'x'.repeat(22)); await p2.waitForSelector('.fin'); const no = await p2.innerText('main');
   prueba('Portal: un enlace que no sirve explica qué hacer', /ya no sirve/.test(no) && /Pídele a tu distribuidor/.test(no), no); prueba('Portal: cabe en el celular y sin errores', !errs.length && await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), errs.join()); await ctx.close(); await p2.context().close();
+
+  // --- la demo pública: el pedido de ejemplo, de los dos lados, sin pedir nada a internet y sin tocar un pedido real
+  const cd = await b.newContext(tel), d = await cd.newPage(), fuera = [], ed = []; d.on('pageerror', e => ed.push(e.message)); d.on('request', r => { if (!r.url().startsWith(base) && !r.url().startsWith('data:')) fuera.push(r.url()) });
+  const real1 = '{"t":"AbCdEfGhIjKlMnOpQrSt12","q":{"P1":2}}'; await cd.addInitScript(x => localStorage.setItem('ruta-pedir', x), real1);
+  await d.goto(base + '/pedir.html#demo'); await d.waitForSelector('li[data-m]'); const dt = () => d.evaluate(() => document.body.innerText);
+  const pr = await d.evaluate(() => [...document.querySelectorAll('li[data-m]')].map(l => l.dataset.m + ' ' + l.querySelector('strong').textContent + ' ' + l.querySelector('.pr').textContent + ' ' + (l.querySelector('.st') || { textContent: '' }).textContent));
+  const { p: ap, ctx: ac } = await abrir(b, base, 390), enApp = await ap.evaluate(() => { const T = window.__t, c = Object.keys(T.S.cli).find(k => T.S.cli[k].n === 'Almacén Doña Rosa'); return T.S.mats.map(x => { const h = T.disp(x.m); return `${x.m} ${x.d} $${T.precio(c, x.m).toLocaleString('es-CL')} ${h <= 0 ? 'Sin stock por ahora' : h < x.min ? 'Quedan pocas' : ''}` }) }); await ac.close();
+  prueba('Demo del portal: mismos productos, precios y stock que la demo de la app', pr.join('|') === enApp.join('|'), pr.join('|') + ' ≠ ' + enApp.join('|')); const a1 = await dt();
+  await d.locator('[data-a=mas]').first().click(); await d.click('[data-a=revisar]'); await d.fill('#nota', '<img src=x onerror=alert(1)>'); await d.click('[data-a=enviar]'); await d.click('.fin [data-v=equipo]'); const a2 = await dt();
+  prueba('Demo del portal: se ve cómo le llega el pedido a la distribuidora', /Esto ve tu cliente/.test(a1) && /Ahora ves lo que ves tú/.test(a2) && /Almacén Doña Rosa · \$26\.061/.test(a2) && /1 caja de Aceite/.test(a2) && !(await d.locator('main img').count()), a2);
+  await d.click('[data-a=dRes][data-v=confirmado]'); const a3 = await dt(); await d.click('[data-a=tab][data-v=mis]:visible'); const a4 = await dt(); prueba('Demo del portal: al confirmar, el cliente lo ve confirmado', /Pedido 12326 confirmado/.test(a3) && /Confirmado/.test(a4) && /Pedido 12326/.test(a4), a3 + a4);
+  await d.click('[data-a=repetir]'); await d.click('[data-a=enviar]'); await d.click('.fin [data-v=equipo]'); await d.click('[data-v=rechazado]'); await d.click('[data-a=tab][data-v=mis]:visible'); const a5 = await dt(); prueba('Demo del portal: también se puede rechazar', /No se pudo tomar/.test(a5), a5);
+  prueba('Demo del portal: no pide nada a internet, no toca un pedido real y cabe en el celular', !fuera.length && !ed.length && await d.evaluate(x => localStorage.getItem('ruta-pedir') === x && document.documentElement.scrollWidth <= innerWidth, real1), fuera.join() + ed.join()); await cd.close();
 
   // --- el equipo de la distribuidora
   const equipo = async rol => {
