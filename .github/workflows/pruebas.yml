@@ -1,5 +1,7 @@
 # Corre todas las pruebas con cada cambio. No usa claves ni toca Supabase: solo datos inventados.
-# Si algo falla, GitHub avisa por correo a quien subió el cambio. No detiene la publicación en Vercel.
+# Si algo falla, GitHub avisa por correo a quien subió el cambio.
+# «Listo para publicar» es el control que mira Vercel (Settings → Deployment Checks) antes de pasar un cambio al sitio:
+# si se le cambia el nombre, hay que elegirlo de nuevo allá.
 name: Pruebas
 
 on:
@@ -55,3 +57,18 @@ jobs:
       - name: Respaldar y restaurar
         if: ${{ !cancelled() }}
         run: sudo PGBIN=/usr/lib/postgresql/17/bin tests/respaldo.sh
+
+  listo:
+    name: Listo para publicar
+    needs: [app, base]
+    if: ${{ always() }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Exigir que todo haya pasado
+        env:
+          APP: ${{ needs.app.result }}
+          BASE: ${{ needs.base.result }}
+        run: |
+          echo "App y sitio: $APP · Base de datos y respaldo: $BASE"
+          [ "$APP" = success ] && [ "$BASE" = success ]
